@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0b">
+<title>Action ou Vérité</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#fbfbfa;--surface:#fff;--border:#ebebe8;--text:#1c1c1e;--muted:#8a8a8e;--gold:#a67c37;--btn:#1c1c1e;--onbtn:#fff;--ok:#3f8f66;--ko:#b5544a;--lift:0 1px 2px rgba(0,0,0,.04),0 16px 40px rgba(0,0,0,.05);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0a0a0b;--surface:#141416;--border:#262629;--text:#f5f5f7;--muted:#8e8e93;--gold:#d8b878;--btn:#f5f5f7;--onbtn:#0a0a0b;--ok:#6fc093;--ko:#e0786d;--lift:none}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0a0a0b;--surface:#141416;--border:#262629;--text:#f5f5f7;--muted:#8e8e93;--gold:#d8b878;--btn:#f5f5f7;--onbtn:#0a0a0b;--ok:#6fc093;--ko:#e0786d;--lift:none}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:480px;margin:0 auto;padding:20px 24px 40px;display:grid;gap:24px}
+h1,h2{font-family:Inter,-apple-system,system-ui,sans-serif;font-weight:600;margin:0;letter-spacing:-.03em}
+button:focus-visible,.inp:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.mut{color:var(--muted);font-size:14px;margin:0}.ctr{text-align:center}
+.eyebrow{margin:0;color:var(--muted);font:500 13px Inter,sans-serif}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:4px}
+.brand{display:flex;align-items:center;gap:9px;font:600 15px Inter,sans-serif;letter-spacing:-.01em}
+.brand::before{content:"";width:7px;height:7px;background:var(--gold);transform:rotate(45deg)}
+.status{font-size:13px;color:var(--muted)}
+.hero{display:grid;gap:12px;padding:40px 0 8px}
+.hero h1{font-size:46px;line-height:1.04;letter-spacing:-.04em}
+.hero p{margin:0;color:var(--muted);font-size:17px}
+.list{display:grid;margin-top:6px}
+.row{display:flex;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--border)}
+.nm{font-weight:500;flex:1}
+.tag{font-size:13px;color:var(--muted)}
+.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--surface);border:1px solid var(--border);color:var(--text);font:500 15px Inter,sans-serif}
+.strip{display:flex;gap:24px;overflow-x:auto;scrollbar-width:none}
+.strip::-webkit-scrollbar{display:none}
+.tab{flex:none;display:grid;gap:1px;padding-bottom:9px;border-bottom:1.5px solid transparent;color:var(--muted)}
+.tab.on{border-color:var(--gold);color:var(--text)}
+.tab b{font:600 14px Inter,sans-serif}.tab small{color:var(--muted);font-size:12px}
+.stage{display:grid;justify-items:center;gap:10px;text-align:center;padding:40px 0 4px}
+.stage h2{font-size:30px}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;margin-top:14px}
+.tile{background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:34px 12px;display:grid;gap:6px;color:var(--text);cursor:pointer;font:inherit;box-shadow:var(--lift);transition:transform .15s,border-color .2s}
+.tile:active{transform:scale(.98);border-color:var(--gold)}
+.tile span{font:600 22px Inter,sans-serif;letter-spacing:-.02em}
+.tile small{color:var(--gold);font-size:13px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:28px;padding:36px 24px 24px;display:grid;gap:20px;text-align:center;box-shadow:var(--lift)}
+.card::before{content:"";width:28px;height:1px;background:var(--gold);justify-self:center}
+.card .eyebrow{color:var(--gold)}
+.q{margin:0;font:400 clamp(25px,6.6vw,31px)/1.28 Fraunces,Georgia,"Times New Roman",serif;letter-spacing:-.015em}
+.card footer{display:grid;gap:10px;padding-top:8px}
+.btn{width:100%;min-height:50px;border-radius:999px;border:1px solid transparent;background:var(--btn);color:var(--onbtn);font:500 16px Inter,sans-serif;cursor:pointer;transition:opacity .2s,transform .15s}
+.btn:active{opacity:.85;transform:scale(.99)}.btn:disabled{opacity:.3;cursor:not-allowed}
+.btn.line{background:transparent;color:var(--text);border-color:var(--border)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.link{background:none;border:0;color:var(--muted);font:500 14px Inter,sans-serif;padding:8px;cursor:pointer}
+.inp{width:100%;min-height:50px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:0 16px;font:400 16px Inter,sans-serif;outline:none}
+.inp:focus{border-color:var(--gold)}
+.dots{display:flex;gap:10px;justify-content:center}
+.dot{width:9px;height:9px;border-radius:50%;border:1px solid var(--muted)}
+.dot.ok{background:var(--ok);border-color:var(--ok)}.dot.ko{background:var(--ko);border-color:var(--ko)}
+.wait{display:flex;gap:6px;justify-content:center}
+.wait i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:b 1.2s infinite ease-in-out}
+.wait i:nth-child(2){animation-delay:.15s}.wait i:nth-child(3){animation-delay:.3s}
+.rank{display:flex;align-items:center;gap:16px;padding:16px 0;border-top:1px solid var(--border)}
+.rank .n{font:300 30px Inter,sans-serif;color:var(--muted);width:34px}
+.rank.r0 .n{color:var(--gold)}.rank.r0 .nm{font:600 20px Inter,sans-serif}
+.rank b{font:500 20px Inter,sans-serif}
+.rise{animation:rise .35s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes b{0%,80%,100%{opacity:.25}40%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.rise,.wait i{animation:none}.tile,.btn{transition:none}}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:12px 18px;border-radius:999px;display:none;max-width:90%;font-size:14px}
+.dot.on{background:var(--muted);border-color:var(--muted)}
+.dot.rv{animation:pop .45s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes pop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+.mini{min-height:44px;font-size:15px}
+@media (prefers-reduced-motion:reduce){.dot.rv{animation:none}}
+main.chat{height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:10px;padding:12px 16px}
+.who{flex:1;text-align:center;font:600 17px Inter,sans-serif}
+#thread{overflow-y:auto;display:flex;flex-direction:column;gap:6px;min-height:0;overscroll-behavior:contain;scrollbar-width:none}
+#thread::-webkit-scrollbar{display:none}
+.b{max-width:80%;padding:9px 14px;border-radius:20px;overflow-wrap:anywhere;line-height:1.4}
+.b.me{align-self:flex-end;background:var(--btn);color:var(--onbtn);border-bottom-right-radius:6px}
+.b.th{align-self:flex-start;background:var(--surface);border:1px solid var(--border);border-bottom-left-radius:6px}
+.b time{display:block;font-size:11px;opacity:.55;text-align:right;margin-top:2px}
+.sysm{align-self:center;color:var(--muted);font-size:13px;text-align:center;padding:8px 0 2px}
+.sysm.ok{color:var(--ok)}.sysm.ko{color:var(--ko)}
+.cardm{align-self:center;width:100%;background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:22px 20px;text-align:center;display:grid;gap:10px;box-shadow:var(--lift);margin:6px 0}
+.cardm::before{content:"";width:28px;height:1px;background:var(--gold);justify-self:center}
+.cardm .eyebrow{color:var(--gold)}.cardm .q{font-size:22px}
+.sk{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--border);border-radius:18px;background:var(--surface)}
+.fl{display:inline-flex;align-items:center;gap:4px;color:var(--gold);font-weight:600}.sk .fl b{font-size:20px}
+.skt{display:grid;font-size:14px;font-weight:500}.skt small{color:var(--muted);font-size:12px;font-weight:400}
+.pds{display:flex;gap:6px;margin-left:auto}
+.pd{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:600 12px Inter,sans-serif;border:1px solid var(--border);color:var(--muted)}
+.pd.on{background:var(--gold);border-color:var(--gold);color:var(--bg)}
+.panel{display:grid;gap:8px;padding:12px;border:1px solid var(--border);border-radius:20px;background:var(--surface)}
+.panel .btn{min-height:46px}
+.cmp{display:flex;gap:8px;align-items:center}
+.cmp .inp{flex:1;min-height:46px;border-radius:999px}
+.pill{min-height:46px;padding:0 18px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:500 15px Inter,sans-serif;cursor:pointer}
+.send{width:46px;height:46px;flex:none;border-radius:50%;border:0;background:var(--btn);color:var(--onbtn);font-size:18px;cursor:pointer}
+button.row{background:none;border:0;border-top:1px solid var(--border);width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.nm{min-width:0}.pv{display:block;color:var(--muted);font-size:14px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph{display:block;width:100%;max-height:280px;min-height:90px;object-fit:cover;border-radius:14px;margin:0 0 4px;background:var(--border)}
+.b:has(.ph){width:72%;padding:6px 6px 9px}.b:has(.ph) time{padding-right:8px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
+<script>
+const CARDS = {
+ action:['Fais ta meilleure imitation d’un animal pendant 10 secondes.','Chante le refrain de ta chanson préférée à voix haute.','Fais 10 pompes ou 15 squats.','Parle avec un accent de ton choix jusqu’à ton prochain tour.','Fais un compliment sincère à chaque joueur.','Danse 20 secondes sans musique.','Imite un autre joueur et laisse le groupe deviner qui c’est.','Fais un selfie avec la pire grimace possible.'],
+ verite:['Quelle est ta plus grande peur irrationnelle ?','Quel est le dernier mensonge que tu as raconté ?','Quelle chanson écoutes-tu en secret sans l’assumer ?','Quel est ton pire souvenir de gêne ?','Quelle est la pire excuse que tu aies donnée pour annuler une sortie ?','Quel message regrettes-tu le plus d’avoir envoyé ?','Quelle habitude de toi est la plus bizarre ?','Quel talent caché as-tu que personne ne connaît ?']
+};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const app=document.getElementById('app');
+const LS='aov_v2',DEF={url:'',key:''},AUTO=false;
+let cfg=null,supa=null,db=null,me=localStorage.getItem('aov_player_id');
+if(!me){me=crypto.randomUUID();localStorage.setItem('aov_player_id',me)}
+let room=null,G=null,stop=()=>{},ready=false,name=localStorage.getItem('aov_name')||'';
+let demo=false,ACCT=false,USER=null;const MEM={},SU={};
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3200)}
+function getConfig(){try{const c=JSON.parse(localStorage.getItem(LS)||'{}');return c.url?c:DEF}catch{return DEF}}
+async function signIn(c){const {data:{session}}=await c.auth.getSession();if(session){me=session.user.id;USER=session.user;return}const {data,error}=await c.auth.signInAnonymously();if(error)throw new Error('Active « Anonymous sign-ins » dans Supabase (Authentication > Providers).');me=data.user.id;USER=data.user}
+function saveConfig(url,key){localStorage.setItem(LS,JSON.stringify({url:url.trim(),key:key.trim()}))}
+
+const baseGame=()=>({players:[],tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Paris',host:me,rev:0,msgs:[],game:null,streak:{n:0,best:0,last:'',day:'',done:{}},custom:{action:[],verite:[]},seen:[]});
+// Stockage : Supabase (zip) ou base partagée Claude (artefact)
+const S={
+ async get(c){if(demo)return MEM[c]?structuredClone(MEM[c]):null;if(supa){const {data,error}=await supa.from('aov_rooms').select('state').eq('code',c).maybeSingle();if(error)throw error;return data?data.state:null}const s=await db.doc('rooms/'+c).get();return s.exists?s.data():null},
+ async add(c,g){if(demo){MEM[c]=structuredClone(g);return}if(supa){const {error}=await supa.from('aov_rooms').insert({code:c,state:g,members:[me]});if(error)throw error;return}if(await S.get(c))throw new Error('Code déjà pris, réessaie.');await db.doc('rooms/'+c).set(g)},
+ async put(c,g,rev){if(demo){if((MEM[c]?.rev||0)!==rev)return false;MEM[c]=structuredClone(g);return true}if(supa){const {data,error}=await supa.from('aov_rooms').update({state:g}).eq('code',c).eq('state->>rev',String(rev)).select('code');if(error)throw error;return !!(data&&data.length)}await db.doc('rooms/'+c).set(g);return true},
+ async del(c){if(demo){delete MEM[c];return}if(supa)await supa.from('aov_rooms').delete().eq('code',c);else await db.doc('rooms/'+c).delete()}
+};
+// Lecture, modification, écriture avec contrôle de version : plus de votes perdus
+async function mut(fn,c=room){
+ if(!c)return null;
+ try{for(let i=0;i<5;i++){
+  const cur=await S.get(c);if(!cur){toast('Salon introuvable.');return null}
+  const g=structuredClone(cur),rev=g.rev||0,r=fn(g);
+  if(r===false)return null;if(typeof r==='string'){toast(r);return null}
+  g.rev=rev+1;
+  if(await S.put(c,g,rev)){if(c===room){G=g;render()}return g}
+ }toast('Réseau chargé, réessaie.')}catch(e){toast(e.message||'Synchronisation impossible')}
+ return null}
+function apply(s){if(s&&(s.rev||0)>(G?.rev||0)){G=s;render()}}
+function gone(){if(room){toast('Le salon a été supprimé.');detach()}}
+function detach(){stop();stop=()=>{};room=null;G=null;loadHome()}
+function enter(c,g){room=c;G=g;const l=rooms();if(!l.includes(c))localStorage.setItem('aov_rooms',JSON.stringify([...l,c]));subscribe();render()}
+function subscribe(){stop();if(demo)return;
+ if(supa){const ch=supa.channel('aov-'+room).on('postgres_changes',{event:'*',schema:'public',table:'aov_rooms',filter:'code=eq.'+room},p=>p.eventType==='DELETE'?gone():apply(p.new?.state)).subscribe();stop=()=>supa.removeChannel(ch)}
+ else{const off=db.doc('rooms/'+room).onSnapshot(s=>s.exists?apply(s.data()):gone(),()=>{});stop=typeof off==='function'?off:()=>{}}}
+// Série : un jour compte quand les deux joueurs ont chacun validé un tour
+const dayKey=(tz,d=new Date())=>{try{return d.toLocaleDateString('en-CA',{timeZone:tz})}catch{return d.toISOString().slice(0,10)}};
+const prev=k=>new Date(Date.parse(k+'T00:00:00Z')-864e5).toISOString().slice(0,10);
+function sk(g){const s=g.streak,t=dayKey(g.tz);return{t,n:s.last===t||s.last===prev(t)?s.n:0,ok:s.last===t,by:s.day===t?s.done:{}}}
+const post=(g,m)=>{g.msgs.push({id:Math.random().toString(36).slice(2,9),ts:Date.now(),...m});if(g.msgs.length>100)g.msgs.splice(0,g.msgs.length-100)};
+function credit(g,pid){const s=g.streak,t=dayKey(g.tz);if(s.day!==t){s.day=t;s.done={}}s.done[pid]=1;if(g.players.length===2&&g.players.every(p=>s.done[p.id])&&s.last!==t){s.n=s.last===prev(t)?s.n+1:1;s.best=Math.max(s.best,s.n);s.last=t;post(g,{k:'sys',t:`Série de ${s.n} jour${s.n>1?'s':''}`})}}
+function finish(g,ok,skip){const t=g.game.turn,p=g.players.find(x=>x.id===t.pid);post(g,{k:'res',ok,t:`${t.type==='action'?'Défi':'Question'} de ${p.name} : ${ok?'validé':skip?'passé':'refusé'}`});if(ok)credit(g,p.id);g.game.cur=(g.game.cur+1)%g.players.length;g.game.turn=null}
+function deal(g,type){const own=g.custom[type]||[],all=[...CARDS[type],...own];let pool=all.filter(x=>!g.seen.includes(x));if(!pool.length){g.seen=g.seen.filter(x=>!all.includes(x));pool=all}const mix=pool.filter(x=>own.includes(x)),t=pick(mix.length&&Math.random()<.5?mix:pool);g.seen.push(t);return t}
+const $=id=>document.getElementById(id);
+const val=id=>($(id)?.value||'').trim();
+const rooms=()=>{try{return JSON.parse(localStorage.getItem('aov_rooms')||'[]')}catch{return[]}};
+let HOME=null;
+async function loadHome(){HOME={};await Promise.all(rooms().map(async c=>{try{const s=await S.get(c);if(s&&s.players.some(p=>p.id===me))HOME[c]=s}catch{}}));render()}
+const ACT={
+ setname(){const n=val('nm');if(n.length<2)return toast('2 caractères minimum.');name=n.slice(0,20);localStorage.setItem('aov_name',name);render()},
+ async connect(){const url=val('sburl'),key=val('sbkey');if(!url||!key)return toast('Renseigne l’URL et la clé.');try{const c=window.supabase.createClient(url,key);await signIn(c);const {error}=await c.from('aov_rooms').select('code').limit(1);if(error)throw error;supa=c;saveConfig(url,key);cfg={url,key};loadHome()}catch(e){toast('Connexion impossible : '+e.message)}},
+ async create(){const c=Math.random().toString(36).slice(2,7).toUpperCase().padEnd(5,'X'),g=baseGame();g.players=[{id:me,name}];post(g,{k:'sys',t:'Duo créé. Partage le code '+c+' pour inviter ton partenaire.'});try{await S.add(c,g)}catch(e){return toast(e.message)}enter(c,g);if(demo)setTimeout(()=>mut(x=>{if(x.players.length>1)return false;x.players.push({id:'bot',name:'Léa'});post(x,{k:'sys',t:'Léa a rejoint le duo.'})},c),900)},
+ async join(){const c=val('code').toUpperCase();if(!/^[A-Z0-9]{5}$/.test(c))return toast('Le code contient 5 caractères.');if(supa){const {data,error}=await supa.rpc('aov_join',{p_code:c,p_name:name});if(error)return toast(/not_found/.test(error.message)?'Duo introuvable. Vérifie le code.':/room_full/.test(error.message)?'Ce duo est déjà complet.':error.message);return enter(c,data)}let cur;try{cur=await S.get(c)}catch(e){return toast(e.message)}if(!cur)return toast('Duo introuvable. Vérifie le code.');if(cur.players.some(p=>p.id===me))return enter(c,cur);const r=await mut(g=>{if(g.players.length>=2)return 'Ce duo est déjà complet.';g.players.push({id:me,name});post(g,{k:'sys',t:name+' a rejoint le duo.'})},c);if(r)enter(c,r)},
+ async open(c){const g=await S.get(c).catch(()=>null);if(g)enter(c,g);else toast('Duo introuvable.')},
+ leave(){detach()},
+ demo(){demo=true;loadHome()},acct(){ACCT=true;render()},back(){ACCT=false;render()},pickimg(){$('fi')?.click()},
+ async notif(){if(!('Notification' in window))return toast('Notifications non prises en charge ici.');const r=await Notification.requestPermission();toast(r==='granted'?'Notifications activées':'Notifications refusées');render()},
+ async linkmail(){const e=val('em');if(!/^\S+@\S+\.\S+$/.test(e))return toast('Adresse e-mail invalide.');const {error}=await supa.auth.updateUser({email:e},{emailRedirectTo:location.href.split('#')[0]});toast(error?error.message:'Vérifie ta boîte mail pour confirmer.')},
+ async recover(){const e=val('em');if(!/^\S+@\S+\.\S+$/.test(e))return toast('Adresse e-mail invalide.');const {error}=await supa.auth.signInWithOtp({email:e,options:{shouldCreateUser:false,emailRedirectTo:location.href.split('#')[0]}});toast(error?error.message:'Lien envoyé. Ouvre-le sur cet appareil.')},
+ async img(f){if(!f||!/^image\//.test(f.type))return;$('fi').value='';toast('Envoi de la photo…');try{const cv=await shrink(f);let ref;if(supa){const path=room+'/'+crypto.randomUUID()+'.jpg',blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.8)),{error}=await supa.storage.from('aov-media').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;ref=path}else ref=cv.toDataURL('image/jpeg',.7);await mut(g=>{post(g,{k:'m',by:me,img:ref,t:''})})}catch(e){toast('Photo impossible : '+(e.message||'erreur'))}},
+ copy(){const l=location.href.split('#')[0]+'#'+room;navigator.clipboard?.writeText(l).then(()=>toast('Lien copié')).catch(()=>toast('Code du duo : '+room))},
+ async send(){const el=$('msg'),raw=(el?.value||'').trim();if(!raw)return;const sl=raw.match(/^\/(action|v[ée]rit[ée])\s+(.{8,140})$/i);el.value='';const r=await mut(g=>{if(sl){const k=sl[1].toLowerCase()==='action'?'action':'verite';if(g.custom[k].length>=30)return 'Trop de cartes ajoutées.';g.custom[k].push(sl[2]);post(g,{k:'sys',t:'Une carte a été ajoutée au jeu.'});return}post(g,{k:'m',by:me,t:raw.slice(0,500)})});if(!r&&el&&!el.value)el.value=raw},
+ play(){return mut(g=>{if(g.game)return 'Une partie est déjà en cours.';if(g.players.length<2)return 'Invite ton partenaire pour jouer.';g.game={cur:g.players.findIndex(p=>p.id===me),turn:null};post(g,{k:'sys',t:name+' lance une partie.'})})},
+ draw(type){return mut(g=>{const m=g.game;if(!m||m.turn||g.players[m.cur].id!==me)return false;const text=deal(g,type);m.turn={pid:me,type,state:'wait'};post(g,{k:'card',type,by:me,t:text})})},
+ done(){return mut(g=>{const t=g.game?.turn;if(!t||t.pid!==me||t.state!=='wait')return false;if(t.type==='verite')finish(g,true);else t.state='vote'})},
+ pass(){return mut(g=>{const t=g.game?.turn;if(!t||t.pid!==me)return false;finish(g,false,true)})},
+ vote(a){return mut(g=>{const t=g.game?.turn;if(!t||t.state!=='vote'||t.pid===me)return false;finish(g,a==='1')})},
+ stop(){return mut(g=>{if(!g.game)return false;g.game=null;post(g,{k:'sys',t:'Partie terminée.'})})}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const [a,arg]=b.dataset.a.split(':');if(ACT[a])ACT[a](arg)});
+document.addEventListener('change',e=>{if(e.target.id==='fi')ACT.img(e.target.files[0])});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='msg'&&!e.isComposing){e.preventDefault();ACT.send()}});
+// Affichage
+const shrink=f=>new Promise((ok,ko)=>{const fr=new FileReader();fr.onerror=()=>ko(new Error('Fichier illisible'));fr.onload=()=>{const i=new Image();i.onerror=()=>ko(new Error('Image illisible'));i.onload=()=>{const r=Math.min(1,1280/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*r);c.height=Math.round(i.height*r);c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c)};i.src=fr.result};fr.readAsDataURL(f)});
+const imgTag=r=>r.startsWith('data:')?`<img class="ph" src="${r}" alt="Photo">`:`<img class="ph" data-p="${esc(r)}" alt="Photo">`;
+async function hydrate(){if(!supa)return;for(const i of app.querySelectorAll('img[data-p]')){const p=i.dataset.p;SU[p]=SU[p]||supa.storage.from('aov-media').createSignedUrl(p,3600).then(r=>r.data?.signedUrl||'');const u=await SU[p];if(u&&i.isConnected)i.src=u}}
+function notify(g){const l=g.msgs.filter(m=>m.k==='m'||m.k==='card').pop();if(notify.r!==room){notify.r=room;notify.id=l?.id;return}if(!l||l.id===notify.id)return;notify.id=l.id;if(l.by===me||!document.hidden)return;notify.n=(notify.n||0)+1;document.title='('+notify.n+') Action ou Vérité';if('Notification' in window&&Notification.permission==='granted'){const w=g.players.find(p=>p.id===l.by);try{new Notification(w?.name||'Action ou Vérité',{body:l.k==='card'?(l.type==='action'?'Nouveau défi':'Nouvelle question'):(l.img?'Photo':l.t),tag:room})}catch{}}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){notify.n=0;document.title='Action ou Vérité'}});
+function botStep(){if(!demo||!G?.game||!G.players.some(p=>p.id==='bot'))return;const m=G.game,t=m.turn,k=room+':'+G.rev;if(botStep.k===k)return;botStep.k=k;
+ if(!t&&G.players[m.cur].id==='bot')setTimeout(()=>mut(x=>{const y=x.game;if(!y||y.turn||x.players[y.cur].id!=='bot')return false;const type=Math.random()<.5?'action':'verite';y.turn={pid:'bot',type,state:'wait'};post(x,{k:'card',type,by:'bot',t:deal(x,type)})}),1400);
+ else if(t&&t.pid==='bot'&&t.state==='wait')setTimeout(()=>mut(x=>{const y=x.game?.turn;if(!y||y.pid!=='bot'||y.state!=='wait')return false;if(y.type==='verite')finish(x,true);else y.state='vote'}),2200);
+ else if(t&&t.pid!=='bot'&&t.state==='vote')setTimeout(()=>mut(x=>{const y=x.game?.turn;if(!y||y.state!=='vote'||y.pid==='bot')return false;finish(x,true)}),1500)}
+function account(){const np='Notification' in window?Notification.permission:'x',an=!!(USER&&USER.is_anonymous);
+ const who=demo?'Mode démo : rien n’est enregistré.':an?'Compte anonyme, lié à cet appareil. Ajoute un e-mail pour retrouver tes duos ailleurs.':USER?.email?'Connecté : '+esc(USER.email):'Connecté.';
+ set(hdr()+`<button class="link" data-a="back" style="justify-self:start">‹ Retour</button><section class="hero"><h1>Compte</h1><p>${who}</p></section>`+(supa?`<input id="em" type="email" class="inp" placeholder="ton@email.com" autocomplete="email">${an?'<button class="btn" data-a="linkmail">Sécuriser avec cet e-mail</button>':''}<button class="btn line" data-a="recover">Retrouver mon compte par e-mail</button>`:'')+`<section class="list"><div class="row"><span class="nm">Notifications<span class="pv">${np==='granted'?'Activées quand l’onglet est en arrière-plan':np==='denied'?'Bloquées dans le navigateur':np==='x'?'Non prises en charge ici':'Désactivées'}</span></span>${np==='default'?'<button class="pill" data-a="notif">Activer</button>':''}</div></section>`)}
+const FLAME='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/></svg>';
+const ini=n=>esc([...(n||'?')][0].toUpperCase());
+const fmt=ts=>new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+const hdr=(s='')=>`<header class="top"><div class="brand">Action ou Vérité</div><span class="status">${esc(s)}</span></header>`;
+function set(html){const a=document.activeElement,aid=a&&a.id,k={};app.querySelectorAll('input').forEach(i=>{k[i.id]=i.value});app.innerHTML=html;app.querySelectorAll('input').forEach(i=>{if(k[i.id])i.value=k[i.id]});if(aid){const f=$(aid);if(f)f.focus()}}
+function render(){
+ if(!ready)return;
+ if(!supa&&!db&&!demo)return set(hdr('Configuration')+`<section class="hero"><h1>Connexion</h1><p>Renseigne ton projet Supabase pour jouer en ligne.</p></section><input id="sburl" class="inp" placeholder="https://xxxx.supabase.co" value="${esc(cfg.url||'')}"><input id="sbkey" class="inp" placeholder="Clé anon / publishable"><button class="btn" data-a="connect">Connecter</button><button class="btn line" data-a="demo">Essayer en démo, sans compte</button><p class="mut">Jamais la clé service_role.</p>`);
+ if(!name)return set(hdr()+`<section class="hero"><h1>Bienvenue</h1><p>Comment veux-tu t’appeler ?</p></section><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo"><button class="btn" data-a="setname">Continuer</button>`);
+ if(!room){app.className='';delete app.dataset.m;return ACCT?account():home()}
+ chat()}
+function home(){
+ const rows=HOME===null?'<p class="mut">Chargement…</p>':Object.entries(HOME).map(([c,g])=>{const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>x.k==='m'||x.k==='card');return `<button class="row" data-a="open:${c}"><span class="av">${ini(o?.name)}</span><span class="nm">${o?esc(o.name):'En attente de ton partenaire'}<span class="pv">${m?esc(m.img?'Photo':m.t):'Code '+c}</span></span>${s.n?`<span class="fl">${FLAME}${s.n}</span>`:''}</button>`}).join('')||'<p class="mut">Aucun duo pour l’instant. Crée-en un ou rejoins ton partenaire avec son code.</p>';
+ set(hdr(demo?'Mode démo':'')+`<section class="hero"><h1>Tes duos</h1><p>Une conversation, une série, une partie quand vous voulez.</p></section><section class="list">${rows}</section><button class="btn" data-a="create">Nouveau duo</button><div class="grid2"><input id="code" class="inp" maxlength="5" placeholder="Code du duo" value="${esc(location.hash.slice(1).toUpperCase().slice(0,5))}" style="text-transform:uppercase"><button class="btn line" data-a="join">Rejoindre</button></div><button class="link" data-a="acct">Compte et notifications</button>`)}
+function chat(){
+ const g=G,o=g.players.find(p=>p.id!==me),s=sk(g),first=app.dataset.m!==room;
+ if(first){app.dataset.m=room;app.className='chat';set(`<header class="top"><button class="link" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><span class="av" id="av"></span></header><div id="sk" class="sk"></div><div id="thread" aria-live="polite"></div><div id="panel"></div><div class="cmp"><button class="pill" id="pl" data-a="play">Jouer</button><button class="pill" data-a="pickimg" aria-label="Envoyer une photo" style="width:46px;padding:0">+</button><input type="file" id="fi" accept="image/*" hidden><input id="msg" class="inp" maxlength="500" placeholder="Message" aria-label="Message" autocomplete="off" enterkeyhint="send"><button class="send" data-a="send" aria-label="Envoyer">↑</button></div>`)}
+ $('hd').textContent=o?o.name:'En attente…';$('av').textContent=o?[...o.name][0].toUpperCase():'?';
+ $('sk').innerHTML=`<span class="fl">${FLAME}<b>${s.n}</b></span><span class="skt">${s.ok?'Série validée aujourd’hui':s.n?'À sauver aujourd’hui':'Lance ta série'}<small>${o?(g.streak.best>s.n?'Record : '+g.streak.best+' · ':'')+'Chacun valide un tour avant minuit':'Invite ton partenaire'}</small></span><span class="pds">${g.players.map(p=>`<span class="pd${s.ok||s.by[p.id]?' on':''}" title="${esc(p.name)}">${ini(p.name)}</span>`).join('')}</span>`;
+ const yd=prev(s.t);let last='',h='';
+ g.msgs.forEach(m=>{const d=dayKey(g.tz,new Date(m.ts));if(d!==last){last=d;h+=`<div class="sysm">${d===s.t?'Aujourd’hui':d===yd?'Hier':new Date(m.ts).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:g.tz})}</div>`}
+  if(m.k==='m')h+=`<div class="b ${m.by===me?'me':'th'}">${m.img?imgTag(m.img):''}${esc(m.t)}<time>${fmt(m.ts)}</time></div>`;
+  else if(m.k==='card'){const w=g.players.find(p=>p.id===m.by);h+=`<div class="cardm"><p class="eyebrow">${m.type==='action'?'Défi':'Question'} de ${esc(w?.name||'')}</p><p class="q">“${esc(m.t)}”</p></div>`}
+  else h+=`<div class="sysm${m.k==='res'?(m.ok?' ok':' ko'):''}">${esc(m.t)}</div>`});
+ if(!o)h+=`<div class="cardm"><p class="eyebrow">Invite ton partenaire</p><p class="q">${room}</p><button class="btn line" data-a="copy">Copier le lien</button></div>`;
+ const th=$('thread'),nb=first||th.scrollHeight-th.scrollTop-th.clientHeight<90;th.innerHTML=h;th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight});if(nb)th.scrollTop=th.scrollHeight;hydrate();notify(g);
+ const m=g.game,t=m?.turn,cur=m&&g.players[m.cur],oth=g.players.find(p=>p.id!==cur?.id);let p='';
+ if(m){if(!t)p=cur.id===me?`<p class="eyebrow">À toi de choisir</p><div class="grid2"><button class="btn" data-a="draw:action">Action</button><button class="btn" data-a="draw:verite">Vérité</button></div>`:`<p class="mut ctr">${esc(cur.name)} choisit…</p>`;
+  else if(t.state==='wait')p=t.pid===me?`<div class="grid2"><button class="btn" data-a="done">${t.type==='action'?'C’est fait':'J’ai répondu'}</button><button class="btn line" data-a="pass">Passer</button></div>`:`<p class="mut ctr">${esc(cur.name)} ${t.type==='action'?'relève le défi':'prépare sa réponse'}…</p>`;
+  else p=t.pid===me?`<p class="mut ctr">${esc(oth?.name||'')} valide…</p>`:`<div class="grid2"><button class="btn" data-a="vote:1">Valider</button><button class="btn line" data-a="vote:0">Refuser</button></div>`;
+  p+='<button class="link" data-a="stop">Arrêter la partie</button>'}
+ $('panel').className=p?'panel':'';$('panel').innerHTML=p;$('pl').style.display=m?'none':'';botStep()}
+(async()=>{cfg=getConfig();
+ try{if(cfg.url&&cfg.key&&window.supabase){const c=window.supabase.createClient(cfg.url,cfg.key);await signIn(c);const {error}=await c.from('aov_rooms').select('code').limit(1);if(error)throw error;supa=c}else{db=await claude.use('db')}}catch(e){supa=null;if(cfg.url)toast('Connexion impossible : '+(e.message||'vérifie la configuration'));else if(AUTO)demo=true}
+ ready=true;render();if(supa||db||demo)loadHome()})();
+</script>
