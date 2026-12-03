@@ -68,8 +68,14 @@ main.chat{height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inse
 .who-top span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .who-sub{font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pdot{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block;flex:none}
-.skp{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--gold);font:600 12px "Plus Jakarta Sans",sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;flex:none}
-.skp.ok{border-color:color-mix(in srgb,var(--gold) 50%,transparent)}
+.skp{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--gold);font:600 12px "Plus Jakarta Sans",sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;flex:none;transition:border-color .2s,color .2s}
+.skp.ok{border-color:color-mix(in srgb,var(--gold) 55%,transparent);background:color-mix(in srgb,var(--gold) 9%,var(--surface))}
+.skp.t0{color:var(--muted)}
+.skp.t2,.fl.t2{color:#f07b3f}.skp.t2.ok{border-color:rgba(240,123,63,.45);background:rgba(240,123,63,.10)}
+.skp.t3,.fl.t3{color:#e84a3c}.skp.t3.ok{border-color:rgba(232,74,60,.48);background:rgba(232,74,60,.11)}
+.skp.t4,.fl.t4{color:#b45ef0}.skp.t4.ok{border-color:rgba(180,94,240,.5);background:rgba(180,94,240,.12)}
+.skp.t5,.fl.t5{color:#28b8d5}.skp.t5.ok{border-color:rgba(40,184,213,.5);background:rgba(40,184,213,.12)}
+.skp.urg{animation:skpulse 1.8s ease-in-out infinite}
 .menu{position:absolute;top:100%;right:0;margin-top:4px;min-width:205px;max-width:calc(100vw - 24px);background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:6px;display:grid;grid-template-columns:minmax(0,1fr);gap:2px;box-shadow:var(--lift);z-index:30}
 .menu button{background:none;border:0;color:var(--text);font:500 14px "Plus Jakarta Sans",sans-serif;text-align:left;padding:10px 12px;border-radius:10px;cursor:pointer;min-height:42px}
 .menu button:hover{background:var(--bg)}
@@ -213,6 +219,33 @@ button.row{background:none;border:0;width:100%;text-align:left;font:inherit;colo
 .gal-play{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;pointer-events:none}
 .confetti-layer{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:80}
 .confetti-bit{position:fixed;top:-12px;width:7px;height:11px;border-radius:2px;animation:cfall 1.6s cubic-bezier(.2,.8,.3,1) forwards}
+.urg-bar{display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 12px;border-radius:12px;border:1px solid color-mix(in srgb,#f07b3f 42%,transparent);background:color-mix(in srgb,#f07b3f 10%,var(--surface));color:var(--text);font-size:12px;font-weight:500;text-align:center}
+.streak-card{background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:18px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;box-shadow:var(--lift)}
+.streak-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.streak-big{display:flex;align-items:center;gap:10px;min-width:0}
+.streak-orb{width:46px;height:46px;border-radius:16px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,currentColor 13%,transparent)}
+.streak-orb svg{width:24px;height:24px}
+.streak-num{font:700 28px/1 "Plus Jakarta Sans",sans-serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.streak-prog{height:6px;border-radius:99px;background:var(--border);overflow:hidden}
+.streak-fill{height:100%;border-radius:99px;transition:width .3s ease}
+.streak-who{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.streak-p{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:14px;border:1px solid var(--border);background:var(--bg);font-size:12.5px;min-width:0}
+.streak-p b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.streak-p small{display:block;color:var(--muted);font-size:11px}
+.streak-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;text-align:center}
+.sday{display:grid;justify-items:center;gap:4px;font-size:11px;color:var(--muted)}
+.sday-dot{width:30px;height:30px;border-radius:50%;border:1px solid var(--border);display:grid;place-items:center;font-size:12px;background:var(--bg)}
+.sday-dot.on{border-color:currentColor;background:color-mix(in srgb,currentColor 14%,transparent)}
+.sday-dot.frz{border-color:#5bb8f5;color:#5bb8f5;background:rgba(91,184,245,.12)}
+.sday-dot.now{border-style:dashed;border-color:var(--gold)}
+.streak-miles{display:flex;flex-wrap:wrap;gap:6px}
+.smil{padding:4px 10px;border-radius:999px;border:1px solid var(--border);font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.smil.on{border-color:color-mix(in srgb,var(--gold) 55%,transparent);color:var(--gold);background:color-mix(in srgb,var(--gold) 10%,transparent);font-weight:600}
+.splash{position:fixed;inset:0;z-index:98;background:var(--bg);color:var(--text);display:grid;place-items:center;padding:24px;transition:opacity .42s cubic-bezier(.16,1,.3,1),transform .42s cubic-bezier(.16,1,.3,1)}
+.splash.out{opacity:0;transform:scale(1.03);pointer-events:none}
+.splash-inner{display:grid;justify-items:center;gap:14px;animation:splashIn .65s cubic-bezier(.16,1,.3,1) both}
+.splash-logo{width:min(210px,56vw);height:auto;display:block}
+.splash-tag{margin:0;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:500;opacity:.8}
 @media (max-width:420px){
  main{padding:14px 14px 36px;gap:16px}
  main.chat{padding:6px 10px 10px;gap:6px}
@@ -220,14 +253,22 @@ button.row{background:none;border:0;width:100%;text-align:left;font:inherit;colo
  .grid2 .btn{font-size:13.5px;padding:0 10px}
 }
 @media (max-width:340px){.pref-opts{grid-template-columns:minmax(0,1fr)}}
+@keyframes splashIn{0%{opacity:0;transform:scale(.93) translateY(6px)}100%{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes skpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 @keyframes cfall{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(105dvh) rotate(520deg);opacity:0}}
 @keyframes cardIn{0%{opacity:0;transform:translateY(10px) scale(.97)}100%{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes b{0%,80%,100%{opacity:.25}40%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.cardm,.recap-card,.gage-note{animation:none}.confetti-layer{display:none}}
+@media (prefers-reduced-motion:reduce){.cardm,.recap-card,.gage-note,.skp.urg,.splash-inner{animation:none}.splash{transition:opacity .2s}.confetti-layer{display:none}}
 </style>
 </head>
 <body>
+<div id="splash" class="splash" aria-hidden="true">
+ <div class="splash-inner">
+  <svg class="splash-logo" viewBox="0 0 232 58" aria-label="DUOVA" role="img"><path fill="currentColor" fill-rule="evenodd" d="M32.5 4H42V54H32.5V51.45A19 19 0 1 1 32.5 18.55ZM23 25.5A9.5 9.5 0 1 0 23 44.5A9.5 9.5 0 1 0 23 25.5Z"/><path fill="currentColor" d="M51 16H60.5V36.5A8 8 0 0 0 76.5 36.5V16H86V54H76.5V52.06A17.5 17.5 0 0 1 51 36.5Z"/><path fill="currentColor" d="M129.5 22A19.5 19.5 0 0 0 96.7 41.7L93.5 51.5L106.8 40.7A10 10 0 0 1 122.4 28.3Z"/><path fill="currentColor" d="M100.5 48A19.5 19.5 0 0 0 133.3 28.3L136.5 18.5L123.2 29.3A10 10 0 0 1 107.6 41.7Z"/><rect x="112" y="32" width="6" height="6" transform="rotate(45 115 35)" fill="var(--gold)"/><path fill="currentColor" d="M143 16H153L163 41.5L173 16H183L167.5 54H158.5Z"/><path fill="currentColor" fill-rule="evenodd" d="M217.5 16H227V54H217.5V51.45A19 19 0 1 1 217.5 18.55ZM208 25.5A9.5 9.5 0 1 0 208 44.5A9.5 9.5 0 1 0 208 25.5Z"/></svg>
+  <p class="splash-tag">À deux, en privé</p>
+ </div>
+</div>
 <main id="app"></main>
 <div id="vid-overlay" class="vid-overlay"></div>
 <div id="lock-overlay" class="lock-overlay"></div>
@@ -649,7 +690,7 @@ function celebrate(){
 
 const baseGame=()=>({
  players:[],tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Paris',host:me,rev:0,
- msgs:[],game:null,streak:{n:0,best:0,last:'',day:'',done:{}},
+ msgs:[],game:null,streak:{n:0,best:0,last:'',day:'',done:{},freezes:1,days:[],frozenDays:[]},
  custom:{action:[],verite:[]},seen:[],
  stats:{done:0,passed:0,refused:0,actions:0,verites:0,prefers:0,byPlayer:{}},
  moments:[],history:[]
@@ -658,6 +699,11 @@ function ensureShape(g){
  g.custom=g.custom||{action:[],verite:[]};
  g.custom.action=g.custom.action||[];g.custom.verite=g.custom.verite||[];
  g.seen=g.seen||[];
+ g.streak=g.streak||{n:0,best:0,last:'',day:'',done:{},freezes:1,days:[],frozenDays:[]};
+ if(g.streak.freezes===undefined)g.streak.freezes=1;
+ g.streak.days=Array.isArray(g.streak.days)?g.streak.days:[];
+ g.streak.frozenDays=Array.isArray(g.streak.frozenDays)?g.streak.frozenDays:[];
+ g.streak.done=g.streak.done||{};
  g.stats=g.stats||{done:0,passed:0,refused:0,actions:0,verites:0,prefers:0,byPlayer:{}};
  g.stats.prefers=g.stats.prefers||0;
  g.stats.byPlayer=g.stats.byPlayer||{};
@@ -699,10 +745,11 @@ async function mut(fn,c=room,joinTok='',keyOverride=''){
  if(!c)return null;
  try{for(let i=0;i<5;i++){
   const cur=await S.get(c,joinTok,keyOverride);if(!cur){toast('Salon introuvable.');return null}
+  const prevSk=cur.streak?.n||0;
   const g=ensureShape(structuredClone(cur)),rev=g.rev||0,r=fn(g);
   if(r===false)return null;if(typeof r==='string'){toast(r);return null}
   g.rev=rev+1;
-  if(await S.put(c,g,rev,joinTok)){if(c===room){G=g;render()}return g}
+  if(await S.put(c,g,rev,joinTok)){if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;render()}return g}
  }toast('Réseau chargé, réessaie.')}catch(e){toast(e.message||'Synchronisation impossible')}
  return null}
 
@@ -781,9 +828,78 @@ window.addEventListener('pagehide',()=>{if(room)sendPresence('offline')});
 
 const dayKey=(tz,d=new Date())=>{try{return d.toLocaleDateString('en-CA',{timeZone:tz})}catch{return d.toISOString().slice(0,10)}};
 const prev=k=>new Date(Date.parse(k+'T00:00:00Z')-864e5).toISOString().slice(0,10);
-function sk(g){const s=g.streak,t=dayKey(g.tz);return{t,n:s.last===t||s.last===prev(t)?s.n:0,ok:s.last===t,by:s.day===t?s.done:{}}}
+function msToMidnight(tz){
+ try{
+  const now=new Date();
+  const p=new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).formatToParts(now);
+  const get=t=>Number(p.find(x=>x.type===t)?.value||0);
+  const elapsed=(get('hour')*3600+get('minute')*60+get('second'))*1000;
+  return Math.max(0,86400000-elapsed);
+ }catch{return 12*3600000}
+}
+function fmtLeft(ms){
+ const mins=Math.max(1,Math.ceil(ms/60000)),h=Math.floor(mins/60),m=mins%60;
+ return h>0?`${h}h${String(m).padStart(2,'0')}`:`${m} min`;
+}
+function streakTier(n){
+ if(n>=100)return{cls:'t5',label:'Flamme Légendaire',next:365,base:100,color:'#28b8d5',icon:'💯'};
+ if(n>=30)return{cls:'t4',label:'Super Flamme',next:100,base:30,color:'#b45ef0',icon:''};
+ if(n>=7)return{cls:'t3',label:'Flamme ardente',next:30,base:7,color:'#e84a3c',icon:''};
+ if(n>=3)return{cls:'t2',label:'Flamme naissante',next:7,base:3,color:'#f07b3f',icon:''};
+ if(n>=1)return{cls:'t1',label:'Étincelle',next:3,base:0,color:'var(--gold)',icon:''};
+ return{cls:'t0',label:'À allumer',next:1,base:0,color:'var(--muted)',icon:''};
+}
+function sk(g){
+ const s=g.streak||{n:0,best:0,last:'',day:'',done:{},freezes:1},t=dayKey(g.tz),y=prev(t),yy=prev(y);
+ const freezes=s.freezes===undefined?1:s.freezes;
+ const aliveDirect=s.last===t||s.last===y;
+ const canFreeze=!aliveDirect&&s.last===yy&&(s.n||0)>0&&freezes>0;
+ const n=(aliveDirect||canFreeze)?(s.n||0):0;
+ const ok=s.last===t;
+ const by=s.day===t?(s.done||{}):{};
+ const msLeft=msToMidnight(g.tz);
+ const urgent=n>0&&!ok&&(canFreeze||msLeft<=6*3600000);
+ return{t,y,n,ok,by,freezes,canFreeze,urgent,timeLeft:fmtLeft(msLeft),tier:streakTier(n)};
+}
 const post=(g,m)=>{const msg={id:Math.random().toString(36).slice(2,9),ts:Date.now(),...m};g.msgs.push(msg);if(g.msgs.length>120)g.msgs.splice(0,g.msgs.length-120);return msg};
-function credit(g,pid){const s=g.streak,t=dayKey(g.tz);if(s.day!==t){s.day=t;s.done={}}s.done[pid]=1;if(g.players.length===2&&g.players.every(p=>s.done[p.id])&&s.last!==t){s.n=s.last===prev(t)?s.n+1:1;s.best=Math.max(s.best,s.n);s.last=t;post(g,{k:'sys',t:`Série de ${s.n} jour${s.n>1?'s':''}`})}}
+function credit(g,pid){
+ ensureShape(g);
+ const s=g.streak,t=dayKey(g.tz),y=prev(t),yy=prev(y);
+ if(s.day!==t){s.day=t;s.done={}}
+ s.done[pid]=1;
+ if(g.players.length===2&&g.players.every(p=>s.done[p.id])&&s.last!==t){
+  let usedFreeze=false;
+  if(s.last===y){s.n=(s.n||0)+1}
+  else if(s.last===yy&&(s.n||0)>0&&s.freezes>0){
+   s.freezes-=1;s.n=(s.n||0)+1;usedFreeze=true;
+   s.frozenDays=[...new Set([...(s.frozenDays||[]),y])].slice(-14);
+  }else{s.n=1}
+  s.best=Math.max(s.best||0,s.n);
+  s.last=t;
+  s.days=[...new Set([...(s.days||[]),t])].slice(-14);
+  if(usedFreeze)post(g,{k:'sys',t:`❄️ Bouclier utilisé : flamme de ${s.n} jours sauvée !`});
+  if(s.n>0&&s.n%7===0&&s.freezes<2){
+   s.freezes+=1;
+   post(g,{k:'sys',t:`❄️ Bouclier de série gagné (${s.freezes}/2)`});
+  }
+  const miles=[3,7,14,30,50,100,200,365];
+  if(miles.includes(s.n)){
+   post(g,{k:'sys',t:`${s.n>=100?'💯':'🔥'} Palier atteint : ${s.n} jours de flamme ensemble !`});
+  }else{
+   post(g,{k:'sys',t:`🔥 Flamme du jour validée · ${s.n} jour${s.n>1?'s':''}`});
+  }
+ }
+}
+function demoBotStreakReply(c){
+ if(!demo||!c)return;
+ setTimeout(()=>mut(x=>{
+  if(!x.players.some(p=>p.id==='bot'))return false;
+  const info=sk(x);
+  if(info.ok||info.by.bot)return false;
+  post(x,{k:'m',by:'bot',t:'Bien reçu 🔥 On garde notre série vivante !'});
+  credit(x,'bot');
+ },c),1100);
+}
 
 function finish(g,ok,skip,choiceText){
  ensureShape(g);
@@ -1121,8 +1237,10 @@ const ACT={
   const rep=REPLY;REPLY=null;
   const r=await mut(g=>{
    if(sl){const k=sl[1].toLowerCase()==='action'?'action':'verite';if(g.custom[k].length>=30)return 'Trop de cartes ajoutées.';g.custom[k].push(sl[2]);post(g,{k:'sys',t:'Une carte a été ajoutée au jeu.'});return}
-   post(g,{k:'m',by:me,img:imgRef||undefined,once:once||undefined,kind:imgRef&&once?'img':undefined,t:raw.slice(0,500),replyTo:rep||undefined})
+   post(g,{k:'m',by:me,img:imgRef||undefined,once:once||undefined,kind:imgRef&&once?'img':undefined,t:raw.slice(0,500),replyTo:rep||undefined});
+   credit(g,me);
   });
+  if(r&&!sl)demoBotStreakReply(room);
   if(!r){PENDING_IMG=imgRef;IMG_ONCE=once;if(el&&!el.value)el.value=raw;render()}
  },
  delmsg(id){
@@ -1345,7 +1463,7 @@ function recordVid(){
   if(!shouldSend||blob.size<1000)return;
   if(blob.size>9*1024*1024)return toast('Vidéo trop lourde, essaie un clip plus court.');
   const fr=new FileReader();
-  fr.onload=()=>{const rep=REPLY;REPLY=null;mut(g=>{post(g,{k:'m',by:me,video:fr.result,once:onceSend||undefined,kind:onceSend?'video':undefined,dur,t:'',replyTo:rep||undefined})})};
+  fr.onload=()=>{const rep=REPLY;REPLY=null;const c=room;mut(g=>{post(g,{k:'m',by:me,video:fr.result,once:onceSend||undefined,kind:onceSend?'video':undefined,dur,t:'',replyTo:rep||undefined});credit(g,me)},c).then(ok=>{if(ok)demoBotStreakReply(c)})};
   fr.readAsDataURL(blob);
  };
  mr.start();renderVidModal();
@@ -1383,7 +1501,7 @@ async function startRec(){
    REC=null;sendPresence('online');render();
    if(!shouldSend||blob.size<500)return;
    const fr=new FileReader();
-   fr.onload=()=>{const rep=REPLY;REPLY=null;mut(g=>{post(g,{k:'m',by:me,audio:fr.result,dur,t:'',replyTo:rep||undefined})})};
+   fr.onload=()=>{const rep=REPLY;REPLY=null;const c=room;mut(g=>{post(g,{k:'m',by:me,audio:fr.result,dur,t:'',replyTo:rep||undefined});credit(g,me)},c).then(ok=>{if(ok)demoBotStreakReply(c)})};
    fr.readAsDataURL(blob);
   };
   mr.start();render();
@@ -1596,7 +1714,8 @@ function home(){
   const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>x.k==='m'||x.k==='card'||x.k==='recap');
   const ask=DEL_ASK===c?`<div class="confbar"><button class="btn line sm" style="flex:1" data-a="leaveroom:${c}">Retirer</button><button class="btn sm" style="flex:1;background:var(--ko);color:#fff" data-a="delroom:${c}">Supprimer</button><button class="link" data-a="askdelroom:${c}">Annuler</button></div>`:'';
   const invBtn=!o?`<button class="link" style="padding:4px 8px;color:var(--gold)" data-a="shareinvite:${c}">Inviter</button>`:'';
-  return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}"><span class="av">${ini(o?.name)}</span><span class="nm">${o?esc(o.name):'En attente de ton partenaire'}<span class="pv">${m?esc(msgPreview(m)):'Code '+c}</span></span>${s.n?`<span class="fl">${FLAME}${s.n}</span>`:''}</button>${invBtn}<button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du duo">${ICO.more}</button></div>${ask}</div>`;
+  const flHtml=s.n?`<span class="fl ${s.tier.cls}">${FLAME}${s.n}${s.tier.icon?' '+s.tier.icon:''}${s.urgent?' ⏳':''}</span>`:'';
+  return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}"><span class="av">${ini(o?.name)}</span><span class="nm">${o?esc(o.name):'En attente de ton partenaire'}<span class="pv">${m?esc(msgPreview(m)):'Code '+c}</span></span>${flHtml}</button>${invBtn}<button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du duo">${ICO.more}</button></div>${ask}</div>`;
  }).join('')||'<p class="mut">Aucun duo pour l’instant.</p>';
  const topRight=`<button class="link" data-a="acct" style="padding:4px 0">Préférences</button>`;
  const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="link ctr" data-a="installapp" style="color:var(--gold)">Installer l’application</button>`:'';
@@ -1615,17 +1734,45 @@ function cardsView(){
 function statsView(){
  const g=ensureShape(G),st=g.stats,total=st.done+st.passed+st.refused,rate=total?Math.round((st.done/total)*100):0;
  const customTotal=g.custom.action.length+g.custom.verite.length;
+ const s=sk(g),tier=s.tier,span=Math.max(1,tier.next-tier.base),pct=s.n>=365?100:Math.max(6,Math.min(100,Math.round(((s.n-tier.base)/span)*100)));
+ const daySet=new Set(g.streak.days||[]),frzSet=new Set(g.streak.frozenDays||[]);
+ const last7=[];let curD=s.t;
+ for(let i=0;i<7;i++){last7.unshift(curD);curD=prev(curD)}
+ const daysHtml=last7.map(dk=>{
+  const lbl=new Date(Date.parse(dk+'T12:00:00Z')).toLocaleDateString('fr-FR',{weekday:'short'}).slice(0,2).toUpperCase();
+  const isOn=daySet.has(dk)||(dk===s.t&&s.ok),isFrz=frzSet.has(dk),isNow=dk===s.t&&!isOn;
+  const cls=isFrz?'frz':isOn?'on':isNow?'now':'';
+  const mark=isFrz?'❄️':isOn?'🔥':isNow?'·':'';
+  return `<div class="sday"><span>${lbl}</span><span class="sday-dot ${cls}" style="${isOn?'color:'+tier.color:''}">${mark}</span></div>`;
+ }).join('');
+ const whoHtml=g.players.map(p=>{
+  const done=!!s.by[p.id];
+  return `<div class="streak-p"><span class="av" style="width:30px;height:30px;font-size:13px">${ini(p.name)}</span><div style="min-width:0"><b>${esc(p.name)}</b><small style="color:${done?'var(--ok)':'var(--muted)'}">${done?'✓ Actif aujourd’hui':'En attente'}</small></div></div>`;
+ }).join('');
+ const milesHtml=[3,7,14,30,100].map(m=>`<span class="smil${(g.streak.best||0)>=m?' on':''}">${m>=100?'💯 ':'🔥 '}${m} j</span>`).join('');
+ const streakStatus=s.ok?'Validée aujourd’hui ✓':s.canFreeze?`❄️ Bouclier prêt · ${s.timeLeft}`:s.n>0?`⏳ Expire dans ${s.timeLeft}`:'Envoyez un message à deux aujourd’hui';
+ const streakCard=`<section class="streak-card">
+  <div class="streak-head">
+   <div class="streak-big" style="color:${tier.color}"><div class="streak-orb">${FLAME}</div><div style="min-width:0"><div class="streak-num">${s.n} j${tier.icon?' '+tier.icon:''}</div><span class="eyebrow" style="color:${tier.color}">${tier.label}</span></div></div>
+   <div style="text-align:right;flex:none"><span class="badge">❄️ ${s.freezes}/2 bouclier${s.freezes>1?'s':''}</span><div class="eyebrow" style="margin-top:4px">${streakStatus}</div></div>
+  </div>
+  <div><div class="tmeta" style="margin-bottom:5px"><span>Prochain palier : ${tier.next} jours</span><span>Record : ${g.streak.best||0} j</span></div><div class="streak-prog"><div class="streak-fill" style="width:${pct}%;background:${tier.color}"></div></div></div>
+  <div class="streak-who">${whoHtml}</div>
+  <div class="streak-days">${daysHtml}</div>
+  <div class="streak-miles">${milesHtml}</div>
+ </section>`;
  const playersHtml=g.players.map(p=>`<div class="row"><span class="av">${ini(p.name)}</span><span class="nm">${esc(p.name)}</span><b style="font-variant-numeric:tabular-nums">${st.byPlayer[p.id]||0} validé${(st.byPlayer[p.id]||0)>1?'s':''}</b></div>`).join('');
  const momentsHtml=g.moments.length?g.moments.map(m=>`<div class="card-item" style="flex-direction:column;gap:8px">
   <div class="tmeta" style="width:100%"><span class="badge">${m.k==='card'?(m.type==='action'?'Défi':m.type==='prefer'?'Dilemme':'Question'):'Moment'} · ${esc(m.byName)}</span><span>${fmtDate(m.ts)} <button class="ibtn" data-a="delmoment:${m.id}" title="Retirer">✕</button></span></div>
   ${m.img?imgTag(m.img,m.id):''}${m.video?vidTag(m.video):''}${m.audio?audioTag(m.id,m.dur):''}${m.text?`<p>${esc(m.text)}</p>`:''}
  </div>`).join(''):`<p class="mut">Aucun moment sauvegardé. Touche l’étoile sur une carte ou un message dans le chat pour le garder ici.</p>`;
  const histHtml=g.history.length?g.history.slice(0,15).map(h=>`<div class="row" style="align-items:flex-start"><span class="av">${ini(h.name)}</span><span class="nm">${esc(h.name)} · ${h.type==='action'?'Action':h.type==='prefer'?'Tu préfères':'Vérité'}<span class="pv" style="white-space:normal">${esc(h.text)}</span></span><span class="badge ${h.ok?'ok':'ko'}">${h.ok?'Validé':h.skip?'Passé':'Refusé'}</span></div>`).join(''):`<p class="mut">Aucune manche terminée pour l’instant.</p>`;
- set(hdr('Historique & Stats')+offlineBanner()+`<button class="link" data-a="view:chat" style="justify-self:start">‹ Retour au chat</button>
- <section class="hero" style="padding-top:8px"><h1>Statistiques</h1><p>Vos records, vos meilleurs moments et l’historique du duo.</p></section>
+ set(hdr('Flamme & Stats')+offlineBanner()+`<button class="link" data-a="view:chat" style="justify-self:start">‹ Retour au chat</button>
+ <section class="hero" style="padding-top:8px"><h1>Flamme du duo</h1><p>Envoie un message, un média ou valide un défi à deux chaque jour pour faire évoluer votre flamme.</p></section>
+ ${streakCard}
  <div class="stats-grid">
   <div class="stat-box"><b>${st.done}</b><small>Défis & vérités relevés</small></div>
-  <div class="stat-box"><b>${g.streak.best} j</b><small>Record de série</small></div>
+  <div class="stat-box"><b>${g.streak.best||0} j</b><small>Record de série</small></div>
   <div class="stat-box"><b>${rate}%</b><small>Taux de réussite</small></div>
   <div class="stat-box"><b>${customTotal}</b><small>Cartes personnalisées</small></div>
  </div>
@@ -1686,7 +1833,7 @@ function updateHeader(){
    else sub='<span class="who-sub"><span class="pdot"></span>En ligne</span>';
   }
  }
- hd.innerHTML=`<div class="who-top"><span>${esc(o?o.name:'En attente…')}</span><button class="skp${s.ok?' ok':''}" data-a="view:stats" title="Statistiques & Série">${FLAME}${s.n}</button></div>${sub}`;
+ hd.innerHTML=`<div class="who-top"><span>${esc(o?o.name:'En attente…')}</span><button class="skp ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}" data-a="view:stats" title="${esc(s.tier.label)} · Statistiques & Série">${FLAME}${s.n}${s.tier.icon?' '+s.tier.icon:''}${s.urgent?' ⏳':''}</button></div>${sub}`;
 }
 
 function syncTimer(){
@@ -1714,7 +1861,7 @@ function chat(){
   set(`<header class="top"><button class="link" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button><div id="cmenu"></div></header>${offlineBanner()}<div id="thread" aria-live="polite"></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden>`);
  }
  updateHeader();
- $('cmenu').innerHTML=MENU?`<div class="menu">${!o?'<button data-a="shareinvite">Inviter par lien</button>':'<button data-a="copy">Copier le lien du duo</button>'}<button data-a="view:gallery">Galerie médias</button><button data-a="view:cards">Cartes personnalisées</button><button data-a="view:stats">Statistiques & Souvenirs</button>${!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?'<button data-a="installapp">Installer l’application</button>':''}</div>`:'';
+ $('cmenu').innerHTML=MENU?`<div class="menu">${!o?'<button data-a="shareinvite">Inviter par lien</button>':'<button data-a="copy">Copier le lien du duo</button>'}<button data-a="view:gallery">Galerie médias</button><button data-a="view:cards">Cartes personnalisées</button><button data-a="view:stats">Flamme & Statistiques</button>${!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?'<button data-a="installapp">Installer l’application</button>':''}</div>`:'';
  $('lb-slot').innerHTML=lightboxHtml();
  const starSet=new Set(g.moments.map(x=>x.id));
  const yd=prev(s.t);let last='',h='';
@@ -1753,6 +1900,9 @@ function chat(){
  const th=$('thread'),nb=first||th.scrollHeight-th.scrollTop-th.clientHeight<90;th.innerHTML=h;th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight});if(nb)th.scrollTop=th.scrollHeight;notify(g);
 
  const m=g.game,t=m?.turn,cur=m&&g.players[m.cur],oth=g.players.find(p=>p.id!==cur?.id);let p='';
+ if(s.urgent&&!s.ok&&o){
+  p+=`<div class="urg-bar">${s.canFreeze?`❄️ Bouclier prêt · Envoie un message aujourd’hui pour sauver ${s.n} j`:`⏳ Plus que ${s.timeLeft} pour sauver votre flamme de ${s.n} j`}</div>`;
+ }
  if(m){
   const thLabel=m.theme==='surprise'?'Surprise':m.theme==='progressive'?('Progressive · '+(resolveTheme('progressive',m)==='hot'?'Hot':'Couple')):(THEMES[m.theme]?.label||'Couple');
   const roundInfo=m.maxRounds>0?` · Manche ${Math.min(m.maxRounds,(m.roundsPlayed||0)+(t?1:1))}/${m.maxRounds}`:'';
@@ -1808,7 +1958,11 @@ function chat(){
  }
 
 document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
-(()=>{ready=true;renderLock();if(!LOCKED){if(name){if(PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else loadHome()}else render()}})();
+function hideSplash(){
+ const sp=$('splash');if(!sp)return;
+ setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),440)},LOCKED?550:950);
+}
+(()=>{ready=true;renderLock();if(!LOCKED){if(name){if(PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else loadHome()}else render()}hideSplash()})();
 </script>
 </body>
 </html>
