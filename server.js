@@ -530,7 +530,7 @@ app.delete('/api/rooms/:code/push', (req, res) => {
   return res.json({ ok: true });
 });
 
-app.get('/api/rooms/:code', rateLimit('room-get', 90, 60000), (req, res) => {
+app.get('/api/rooms/:code', rateLimit('room-get', 300, 60000), (req, res) => {
   const code = String(req.params.code || '').toUpperCase();
   if (!/^[A-Z0-9]{5}$/.test(code)) {
     return res.status(400).json({ error: 'Code invalide.' });
@@ -614,7 +614,7 @@ app.post('/api/rooms/restore', rateLimit('room-restore', 40, 60000), (req, res) 
   return res.status(201).json({ state });
 });
 
-app.put('/api/rooms/:code', rateLimit('room-put', 120, 60000), (req, res) => {
+app.put('/api/rooms/:code', rateLimit('room-put', 240, 60000), (req, res) => {
   const code = String(req.params.code || '').toUpperCase();
   const rev = req.body?.rev;
   const state = sanitizeRoomState(req.body?.state);
@@ -701,7 +701,7 @@ app.delete('/api/rooms/:code', rateLimit('room-del', 20, 60000), (req, res) => {
   return res.json({ ok: true });
 });
 
-app.post('/api/rooms/:code/presence', rateLimit('presence', 120, 60000), (req, res) => {
+app.post('/api/rooms/:code/presence', rateLimit('presence', 240, 60000), (req, res) => {
   const code = String(req.params.code || '').toUpperCase();
   const { pid, status } = req.body || {};
   const creds = readCallerCreds(req);
@@ -729,7 +729,7 @@ app.post('/api/rooms/:code/presence', rateLimit('presence', 120, 60000), (req, r
   return res.json({ ok: true });
 });
 
-app.post('/api/rooms/:code/sse-token', rateLimit('sse-tok', 60, 60000), (req, res) => {
+app.post('/api/rooms/:code/sse-token', rateLimit('sse-tok', 180, 60000), (req, res) => {
   const code = String(req.params.code || '').toUpperCase();
   if (!/^[A-Z0-9]{5}$/.test(code)) {
     return res.status(400).json({ error: 'Code invalide.' });
