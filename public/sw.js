@@ -1,4 +1,4 @@
-const CACHE_NAME = 'duova-shell-v3';
+const CACHE_NAME = 'duova-shell-v4';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -7,6 +7,18 @@ const SHELL_ASSETS = [
   '/pwa-192x192.png',
   '/pwa-512x512.png'
 ];
+
+function safeLocalPath(rawUrl) {
+  if (typeof rawUrl !== 'string') return '/';
+  if (rawUrl.startsWith('/') && !rawUrl.startsWith('//')) return rawUrl;
+  try {
+    const u = new URL(rawUrl, self.location.origin);
+    if (u.origin === self.location.origin) return u.pathname + u.search + u.hash;
+  } catch {
+    // Fallback to root
+  }
+  return '/';
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -35,8 +47,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+          if (res && res.status === 200 && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('/', copy)).catch(() => {});
+          }
           return res;
         })
         .catch(() => caches.match('/'))
@@ -48,7 +62,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(req).then((cached) => {
       if (cached) return cached;
       return fetch(req).then((res) => {
-        if (res && res.status === 200) {
+        if (res && res.status === 200 && res.type === 'basic') {
           const copy = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
         }
@@ -59,27 +73,31 @@ self.addEventListener('fetch', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  let data = { title: 'DUOVA', body: 'Nouveau message ou défi', url: '/' };
+  let data = { title: 'DUOVA', body: 'Nouveau message', url: '/' };
   try {
-    if (event.data) data = { ...data, ...event.data.json() };
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') data = { ...data, ...parsed };
+    }
   } catch {
-    if (event.data) data.body = event.data.text();
+    if (event.data) data.body = String(event.data.text() || '').slice(0, 140);
   }
+  const safeUrl = safeLocalPath(data.url);
   event.waitUntil(
-    self.registration.showNotification(data.title || 'DUOVA', {
-      body: data.body || '',
+    self.registration.showNotification(String(data.title || 'DUOVA').slice(0, 60), {
+      body: String(data.body || '').slice(0, 160),
       icon: '/pwa-192x192.png',
       badge: '/pwa-192x192.png',
-      tag: data.tag || 'duova-msg',
+      tag: String(data.tag || 'duova-msg').slice(0, 40),
       renotify: true,
-      data: { url: data.url || '/' }
+      data: { url: safeUrl }
     })
   );
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const targetUrl = event.notification.data?.url || '/';
+  const targetUrl = safeLocalPath(event.notification.data?.url);
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
