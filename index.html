@@ -1520,7 +1520,7 @@ function renderVidModal(){
  const rec=VREC.state==='rec';
  ov.innerHTML=`<div class="vid-top"><button class="link" style="color:#fff" data-a="vidcancel">Annuler</button><b id="vid-sec" style="font-variant-numeric:tabular-nums">${rec?'0:00 / 0:15':'Capsule 15s'}</b><button class="link" style="color:#fff" data-a="vidflip"${rec?' disabled':''}>Caméra</button></div><div class="vid-stage"><video id="vid-prev" autoplay muted playsinline class="${VREC.facing==='user'?'mirror':''}"></video></div><div class="vid-foot"><button class="once-tog${VID_ONCE?' on':''}" style="border-color:rgba(255,255,255,.35);color:${VID_ONCE?'var(--gold)':'#fff'}" data-a="togglevidonce">Vue unique${VID_ONCE?' · On':''}</button><button class="vid-recbtn${rec?' rec':''}" data-a="vidtoggle" aria-label="${rec?'Arrêter et envoyer':'Enregistrer'}"></button></div>`;
  const pv=$('vid-prev');
- if(pv&&VREC.stream)pv.srcObject=VREC.stream;
+ if(pv&&VREC.stream){pv.srcObject=VREC.stream;pv.play?.().catch(()=>{})}
 }
 
 async function startVid(facing='user'){
@@ -1534,27 +1534,36 @@ async function startVid(facing='user'){
 }
 function recordVid(){
  if(!VREC||VREC.state==='rec')return;
- const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+ const mime=['video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
  let mr;
  try{mr=mime?new MediaRecorder(VREC.stream,{mimeType:mime,videoBitsPerSecond:420000}):new MediaRecorder(VREC.stream,{videoBitsPerSecond:420000})}
  catch{mr=new MediaRecorder(VREC.stream)}
  const chunks=[];
  mr.ondataavailable=e=>{if(e.data&&e.data.size>0)chunks.push(e.data)};
+ mr.onerror=()=>{cancelVid();toast('Impossible d’enregistrer la vidéo.')};
  VREC.mr=mr;VREC.chunks=chunks;VREC.state='rec';VREC.started=Date.now();VREC.send=false;
  mr.onstop=()=>{
   const shouldSend=VREC?.send,onceSend=VID_ONCE,dur=Math.max(1,Math.round((Date.now()-(VREC?.started||Date.now()))/1000));
   const stream=VREC?.stream;
   stream?.getTracks().forEach(t=>t.stop());
   clearInterval(VREC_INT);VREC_INT=null;
-  const blob=new Blob(chunks,{type:mr.mimeType||'video/webm'});
+  const rawType=(mr.mimeType||mime||'video/webm').split(';')[0].trim().toLowerCase();
+  const safeType=/^video\/(mp4|webm|quicktime|ogg|x-matroska)$/.test(rawType)?rawType:'video/webm';
+  const blob=new Blob(chunks,{type:safeType});
   VREC=null;VID_ONCE=false;renderVidModal();
-  if(!shouldSend||blob.size<1000)return;
-  if(blob.size>9*1024*1024)return toast('Vidéo trop lourde, essaie un clip plus court.');
+  if(!shouldSend)return;
+  if(blob.size<1000)return toast('Vidéo trop courte, maintiens un peu plus longtemps.');
+  if(blob.size>7*1024*1024)return toast('Vidéo trop lourde, essaie un clip plus court.');
   const fr=new FileReader();
-  fr.onload=()=>{const rep=REPLY;REPLY=null;const c=room;mut(g=>{post(g,{k:'m',by:me,video:fr.result,once:onceSend||undefined,kind:onceSend?'video':undefined,dur,t:'',replyTo:rep||undefined});credit(g,me)},c).then(ok=>{if(ok)demoBotStreakReply(c)})};
+  fr.onerror=()=>toast('Lecture de la vidéo impossible.');
+  fr.onload=async()=>{
+   const rep=REPLY;REPLY=null;const c=room;
+   const ok=await mut(g=>{post(g,{k:'m',by:me,video:fr.result,once:onceSend||undefined,kind:onceSend?'video':undefined,dur,t:'',replyTo:rep||undefined});credit(g,me)},c);
+   if(ok)demoBotStreakReply(c);
+  };
   fr.readAsDataURL(blob);
  };
- mr.start();renderVidModal();
+ mr.start(500);renderVidModal();
  VREC_INT=setInterval(()=>{
   if(!VREC||VREC.state!=='rec')return;
   const sec=Math.floor((Date.now()-VREC.started)/1000);
@@ -1585,14 +1594,17 @@ async function startRec(){
   mr.onstop=()=>{
    const shouldSend=REC?.send;const dur=Math.max(1,Math.round((Date.now()-(REC?.started||Date.now()))/1000));
    stream.getTracks().forEach(t=>t.stop());clearInterval(REC_INT);REC_INT=null;
-   const blob=new Blob(chunks,{type:mr.mimeType||'audio/webm'});
+   const rawType=(mr.mimeType||mime||'audio/webm').split(';')[0].trim().toLowerCase();
+   const safeType=/^audio\/(mp4|webm|mpeg|ogg|wav|aac|x-m4a)$/.test(rawType)?rawType:'audio/webm';
+   const blob=new Blob(chunks,{type:safeType});
    REC=null;sendPresence('online');render();
    if(!shouldSend||blob.size<500)return;
    const fr=new FileReader();
+   fr.onerror=()=>toast('Lecture du vocal impossible.');
    fr.onload=()=>{const rep=REPLY;REPLY=null;const c=room;mut(g=>{post(g,{k:'m',by:me,audio:fr.result,dur,t:'',replyTo:rep||undefined});credit(g,me)},c).then(ok=>{if(ok)demoBotStreakReply(c)})};
    fr.readAsDataURL(blob);
   };
-  mr.start();render();
+  mr.start(300);render();
   REC_INT=setInterval(()=>{
    if(!REC)return;
    const sec=Math.floor((Date.now()-REC.started)/1000);
@@ -1681,8 +1693,8 @@ document.addEventListener('keydown',e=>{
 });
 
 const SAFE_IMG_RE=/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
-const SAFE_VID_RE=/^data:video\/(mp4|webm|quicktime|ogg)(;[a-z0-9=_-]+)*;base64,[A-Za-z0-9+/=]+$/i;
-const SAFE_AUD_RE=/^data:audio\/(mp4|webm|mpeg|ogg|wav)(;[a-z0-9=_-]+)*;base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_VID_RE=/^data:video\/(mp4|webm|quicktime|ogg|x-matroska)(?:;[a-z0-9_.=,"' /-]{1,80})*;base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_AUD_RE=/^data:audio\/(mp4|webm|mpeg|ogg|wav|aac|x-m4a)(?:;[a-z0-9_.=,"' /-]{1,80})*;base64,[A-Za-z0-9+/=]+$/i;
 function safeMediaSrc(u,kind){
  if(typeof u!=='string')return '';
  if(kind==='img')return SAFE_IMG_RE.test(u)?u:'';
@@ -1985,7 +1997,7 @@ function chat(){
   }
  });
  if(!o)h+=`<div class="cardm" style="cursor:default"><p class="eyebrow">Invite ton partenaire · Chiffrement E2EE</p><p class="q" style="letter-spacing:.12em">${room}</p><div class="grid2"><button class="btn sm" data-a="shareinvite">Partager le lien secret</button><button class="btn line sm" data-a="copy">Copier</button></div>${!g.game&&!SETUP?'<button class="link" data-a="opensetup" style="padding:2px">Préparer la partie en avance</button>':''}</div>`;
- const th=$('thread'),nb=first||th.scrollHeight-th.scrollTop-th.clientHeight<90;th.innerHTML=h;th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight});if(nb)th.scrollTop=th.scrollHeight;notify(g);
+ const th=$('thread'),nb=first||th.scrollHeight-th.scrollTop-th.clientHeight<90;th.innerHTML=h;th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight});th.querySelectorAll('video').forEach(v=>v.onloadedmetadata=()=>{if(nb)th.scrollTop=th.scrollHeight});if(nb)th.scrollTop=th.scrollHeight;notify(g);
 
  const m=g.game,t=m?.turn,cur=m&&g.players[m.cur],oth=g.players.find(p=>p.id!==cur?.id);let p='';
  if(s.urgent&&!s.ok&&o){

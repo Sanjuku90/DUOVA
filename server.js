@@ -244,8 +244,8 @@ async function notifyPush(code, prevState, nextState) {
 }
 
 const SAFE_IMG_RE = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
-const SAFE_VID_RE = /^data:video\/(mp4|webm|quicktime|ogg)(;[a-z0-9=_-]+)*;base64,[A-Za-z0-9+/=]+$/i;
-const SAFE_AUD_RE = /^data:audio\/(mp4|webm|mpeg|ogg|wav)(;[a-z0-9=_-]+)*;base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_VID_RE = /^data:video\/(mp4|webm|quicktime|ogg|x-matroska)(?:;[a-z0-9_.=,"' /-]{1,80})*;base64,[A-Za-z0-9+/=]+$/i;
+const SAFE_AUD_RE = /^data:audio\/(mp4|webm|mpeg|ogg|wav|aac|x-m4a)(?:;[a-z0-9_.=,"' /-]{1,80})*;base64,[A-Za-z0-9+/=]+$/i;
 const B64_RE = /^[A-Za-z0-9+/=]+$/;
 const ID_RE = /^[A-Za-z0-9_-]{3,64}$/;
 
@@ -295,7 +295,7 @@ function sanitizeRoomState(raw) {
     if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
     if (c.v !== 1) return null;
     if (typeof c.iv !== 'string' || c.iv.length < 12 || c.iv.length > 64 || !B64_RE.test(c.iv)) return null;
-    if (typeof c.ct !== 'string' || c.ct.length < 16 || c.ct.length > 14 * 1024 * 1024 || !B64_RE.test(c.ct)) return null;
+    if (typeof c.ct !== 'string' || c.ct.length < 16 || c.ct.length > 24 * 1024 * 1024 || !B64_RE.test(c.ct)) return null;
     const cipher = { v: 1, iv: c.iv, ct: c.ct };
     if (typeof c.lastId === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(c.lastId)) cipher.lastId = c.lastId;
     if (typeof c.lastBy === 'string' && ID_RE.test(c.lastBy)) cipher.lastBy = c.lastBy;
@@ -399,7 +399,7 @@ app.use('/api', (_req, res, next) => {
   res.setHeader('Pragma', 'no-cache');
   next();
 }, verifySameOrigin);
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '25mb' }));
 app.use(
   express.static(path.join(__dirname, 'public'), {
     setHeaders(res, filePath) {
