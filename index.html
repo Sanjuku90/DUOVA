@@ -583,7 +583,8 @@ let PRESENCE={};
 let AUD={id:null,el:null,playing:false,cur:0,dur:0,seekRatio:null,rate:1};
 let PWA_PROMPT=null,PWA_INSTALLED=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
 const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'');
-const MEM={};
+const MEM=(()=>{try{return JSON.parse(sessionStorage.getItem('aov_demo_mem')||'{}')||{}}catch{return{}}})();
+function saveDemoMem(){try{sessionStorage.setItem('aov_demo_mem',JSON.stringify(MEM))}catch{}}
 if(window.isSecureContext&&window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable){
  PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(ok=>{BIO_OK=!!ok;if(ready){renderLock();if(ACCT&&!room)render()}}).catch(()=>{});
 }
@@ -718,39 +719,167 @@ async function api(url,opts){
  if(!res.ok)throw Object.assign(new Error(data.error||'Erreur serveur'),{status:res.status,data});
  return data;
 }
+function openCacheDb(){
+ if(!('indexedDB' in window))return Promise.resolve(null);
+ return new Promise(res=>{
+  try{
+   const req=indexedDB.open('duova-cache',1);
+   req.onupgradeneeded=()=>{try{req.result.createObjectStore('rooms',{keyPath:'code'})}catch{}};
+   req.onsuccess=()=>res(req.result);
+   req.onerror=()=>res(null);
+  }catch{res(null)}
+ });
+}
+async function cacheSaveRoom(c,g){
+ if(!c||!g)return;
+ const snap=ensureShape(structuredClone(g));
+ try{localStorage.setItem('aov_cache_'+c,JSON.stringify(snap))}catch{}
+ const db=await openCacheDb();if(!db)return;
+ return new Promise(res=>{
+  try{
+   const tx=db.transaction('rooms','readwrite');
+   tx.objectStore('rooms').put({code:c,state:snap,ts:Date.now()});
+   tx.oncomplete=()=>res();tx.onerror=()=>res();
+  }catch{res()}
+ });
+}
+async function cacheGetRoom(c){
+ if(!c)return null;
+ const db=await openCacheDb();
+ if(db){
+  const rec=await new Promise(res=>{
+   try{
+    const tx=db.transaction('rooms','readonly');
+    const req=tx.objectStore('rooms').get(c);
+    req.onsuccess=()=>res(req.result?.state||null);
+    req.onerror=()=>res(null);
+   }catch{res(null)}
+  });
+  if(rec)return ensureShape(rec);
+ }
+ try{const raw=localStorage.getItem('aov_cache_'+c);return raw?ensureShape(JSON.parse(raw)):null}catch{return null}
+}
+async function cacheGetAllRooms(){
+ const out={};
+ try{
+  for(let i=0;i<localStorage.length;i++){
+   const k=localStorage.key(i);
+   if(k&&k.startsWith('aov_cache_')){
+    const c=k.slice(10);
+    const parsed=JSON.parse(localStorage.getItem(k)||'null');
+    if(parsed)out[c]=ensureShape(parsed);
+   }
+  }
+ }catch{}
+ const db=await openCacheDb();
+ if(db){
+  const rows=await new Promise(res=>{
+   try{
+    const tx=db.transaction('rooms','readonly');
+    const req=tx.objectStore('rooms').getAll();
+    req.onsuccess=()=>res(req.result||[]);
+    req.onerror=()=>res([]);
+   }catch{res([])}
+  });
+  for(const row of rows){
+   if(row?.code&&row?.state){
+    const s=ensureShape(row.state);
+    if(!out[row.code]||(s.rev||0)>=(out[row.code].rev||0))out[row.code]=s;
+   }
+  }
+ }
+ return out;
+}
+async function cacheDeleteRoom(c){
+ if(!c)return;
+ try{localStorage.removeItem('aov_cache_'+c)}catch{}
+ const db=await openCacheDb();if(!db)return;
+ return new Promise(res=>{
+  try{
+   const tx=db.transaction('rooms','readwrite');
+   tx.objectStore('rooms').delete(c);
+   tx.oncomplete=()=>res();tx.onerror=()=>res();
+  }catch{res()}
+ });
+}
+function forgetRoom(c){
+ if(!c)return;
+ const list=rooms().filter(x=>x!==c);
+ localStorage.setItem('aov_rooms',JSON.stringify(list));
+ delRoomKey(c);
+ cacheDeleteRoom(c);
+}
+
 const S={
  async get(c,joinTok='',keyOverride=''){
   if(demo)return MEM[c]?structuredClone(MEM[c]):null;
+  const rkey=keyOverride||getRoomKey(c);
+  const tok=joinTok||(rkey?await deriveJoinToken(rkey):'');
   try{
-   const d=await api('/api/rooms/'+encodeURIComponent(c),{headers:authHeaders(joinTok)});
-   return await decryptRoomState(d.state,keyOverride||getRoomKey(c));
-  }catch(e){if(e.status===404)return null;throw e}
+   const d=await api('/api/rooms/'+encodeURIComponent(c),{headers:authHeaders(tok)});
+   const dec=await decryptRoomState(d.state,rkey);
+   if(dec&&!keyOverride&&dec.players?.some(p=>p.id===me))cacheSaveRoom(c,dec);
+   return dec;
+  }catch(e){
+   if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true});
+   if(e.status===404)return null;
+   throw e;
+  }
  },
  async add(c,g){
-  if(demo){MEM[c]=structuredClone(g);return}
+  if(demo){MEM[c]=structuredClone(g);saveDemoMem();return}
   const rkey=getRoomKey(c),joinTok=await deriveJoinToken(rkey),payload=await encryptRoomState(g,rkey);
   await api('/api/rooms',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload})});
+  await cacheSaveRoom(c,g);
+ },
+ async restore(c,g){
+  if(demo){MEM[c]=structuredClone(g);saveDemoMem();return g}
+  const rkey=getRoomKey(c);
+  if(!rkey)return null;
+  const joinTok=await deriveJoinToken(rkey),payload=await encryptRoomState(g,rkey);
+  try{
+   const d=await api('/api/rooms/restore',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload})});
+   const dec=await decryptRoomState(d.state,rkey);
+   await cacheSaveRoom(c,dec);
+   return dec;
+  }catch(e){
+   if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true});
+   throw e;
+  }
  },
  async put(c,g,rev,joinTok=''){
-  if(demo){if((MEM[c]?.rev||0)!==rev)return false;MEM[c]=structuredClone(g);return true}
+  if(demo){if((MEM[c]?.rev||0)!==rev)return false;MEM[c]=structuredClone(g);saveDemoMem();return true}
   try{
-   const rkey=getRoomKey(c),payload=await encryptRoomState(g,rkey);
-   await api('/api/rooms/'+encodeURIComponent(c),{method:'PUT',headers:authHeaders(joinTok),body:JSON.stringify({state:payload,rev})});
+   const rkey=getRoomKey(c),tok=joinTok||(rkey?await deriveJoinToken(rkey):''),payload=await encryptRoomState(g,rkey);
+   await api('/api/rooms/'+encodeURIComponent(c),{method:'PUT',headers:authHeaders(tok),body:JSON.stringify({state:payload,rev})});
+   await cacheSaveRoom(c,g);
    return true;
-  }catch(e){if(e.status===409)return false;throw e}
+  }catch(e){
+   if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true});
+   if(e.status===409)return false;
+   throw e;
+  }
  },
- async del(c){if(demo){delete MEM[c];return}await api('/api/rooms/'+encodeURIComponent(c),{method:'DELETE',headers:authHeaders()});delRoomKey(c)}
+ async del(c){if(demo){delete MEM[c];saveDemoMem();return}try{await api('/api/rooms/'+encodeURIComponent(c),{method:'DELETE',headers:authHeaders()})}catch(e){if(e.status!==404&&e.status!==410)throw e}forgetRoom(c)}
 };
 async function mut(fn,c=room,joinTok='',keyOverride=''){
  if(!c)return null;
  try{for(let i=0;i<5;i++){
-  const cur=await S.get(c,joinTok,keyOverride);if(!cur){toast('Salon introuvable.');return null}
+  let cur=await S.get(c,joinTok,keyOverride);
+  if(!cur&&!demo){
+   const local=(c===room&&G)?G:await cacheGetRoom(c);
+   if(local&&(keyOverride||getRoomKey(c)))cur=await S.restore(c,local).catch(e=>{if(e.deleted)throw e;return null});
+  }
+  if(!cur){toast('Salon introuvable.');return null}
   const prevSk=cur.streak?.n||0;
   const g=ensureShape(structuredClone(cur)),rev=g.rev||0,r=fn(g);
   if(r===false)return null;if(typeof r==='string'){toast(r);return null}
   g.rev=rev+1;
   if(await S.put(c,g,rev,joinTok)){if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;render()}return g}
- }toast('Réseau chargé, réessaie.')}catch(e){toast(e.message||'Synchronisation impossible')}
+ }toast('Réseau chargé, réessaie.')}catch(e){
+  if(e?.deleted){gone(c);return null}
+  toast(e.message||'Synchronisation impossible')
+ }
  return null}
 
 function sendPresence(status){
@@ -769,22 +898,33 @@ function apply(s){
  if(s&&(s.rev||0)>(G?.rev||0)){
   const prevSk=G?.streak?.n||0;
   G=ensureShape(s);
+  if(!demo&&room)cacheSaveRoom(room,G);
   if((G.streak?.n||0)>prevSk)celebrate();
   render();
  }
 }
-function gone(){if(room){delRoomKey(room);toast('Le duo a été supprimé.');detach()}}
+function gone(target=room){
+ if(!target)return;
+ forgetRoom(target);
+ toast('Le duo a été supprimé.');
+ if(target===room)detach();
+ else loadHome();
+}
 function stopAudio(){const rate=AUD.rate||1;if(AUD.el){try{AUD.el.pause()}catch{}AUD.el=null}AUD={id:null,el:null,playing:false,cur:0,dur:0,seekRatio:null,rate}}
-function detach(){
+function detach(fromPop=false){
  sendPresence('offline');
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null};
- cancelRec();cancelVid();stopAudio();room=null;G=null;VIEW='chat';SETUP=false;REPLY=null;PENDING_IMG=null;IMG_ONCE=false;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};loadHome();
+ cancelRec();cancelVid();stopAudio();room=null;G=null;VIEW='chat';SETUP=false;REPLY=null;PENDING_IMG=null;IMG_ONCE=false;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};
+ if(!fromPop&&history.state?.duovaRoom){try{history.replaceState(null,'','/')}catch{}}
+ loadHome();
 }
 function enter(c,g){
  room=c;G=ensureShape(g);VIEW='chat';SETUP=false;REPLY=null;PENDING_IMG=null;IMG_ONCE=false;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};
- if(!demo){const l=rooms();if(!l.includes(c))localStorage.setItem('aov_rooms',JSON.stringify([...l,c]));syncPushSubscriptions(true)}
+ if(!demo){const l=rooms();if(!l.includes(c))localStorage.setItem('aov_rooms',JSON.stringify([...l,c]));cacheSaveRoom(c,G);syncPushSubscriptions(true)}
+ if(history.state?.duovaRoom!==c){try{history.pushState({duovaRoom:c},'','/')}catch{}}
  subscribe();render();
 }
+window.addEventListener('popstate',()=>{if(room&&!history.state?.duovaRoom)detach(true)});
 let resyncSse=()=>{};
 let SYNC_BUSY=false;
 async function syncRoom(targetRoom=room){
@@ -793,9 +933,20 @@ async function syncRoom(targetRoom=room){
  try{
   const s=await S.get(targetRoom);
   if(room!==targetRoom)return;
-  if(!s){gone();return}
+  if(!s){
+   const local=G||(await cacheGetRoom(targetRoom));
+   if(local&&getRoomKey(targetRoom)){
+    const rs=await S.restore(targetRoom,local).catch(e=>{if(e.deleted)throw e;return null});
+    if(room===targetRoom&&rs)apply(rs);
+   }else{
+    gone(targetRoom);
+   }
+   return;
+  }
   apply(s);
- }catch{}
+ }catch(e){
+  if(e?.deleted&&room===targetRoom)gone(targetRoom);
+ }
  finally{SYNC_BUSY=false}
 }
 function resyncActive(){
@@ -832,7 +983,9 @@ async function subscribe(){
   clearTimeout(reconnTimer);reconnTimer=null;
   closeEs();
   try{
-   const {ticket}=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/sse-token',{method:'POST',headers:authHeaders()});
+   const rkey=getRoomKey(targetRoom);
+   const joinTok=rkey?await deriveJoinToken(rkey):'';
+   const {ticket}=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/sse-token',{method:'POST',headers:authHeaders(joinTok)});
    if(closed||room!==targetRoom)return;
    const nextEs=new EventSource('/api/rooms/'+encodeURIComponent(targetRoom)+'/events?t='+encodeURIComponent(ticket));
    es=nextEs;
@@ -850,7 +1003,7 @@ async function subscribe(){
     sseOpen=true;lastSseAt=Date.now();
     try{
      const d=JSON.parse(e.data);
-     if(d.type==='deleted')gone();
+     if(d.type==='deleted')gone(targetRoom);
      else if(d.type==='state'){
       const dec=await decryptRoomState(d.state,getRoomKey(targetRoom));
       if(room===targetRoom)apply(dec);
@@ -873,7 +1026,8 @@ async function subscribe(){
    };
   }catch(err){
    if(closed||room!==targetRoom)return;
-   if(err?.status===404){gone();return}
+   if(err?.status===410||err?.data?.deleted){gone(targetRoom);return}
+   if(err?.status===404){await syncRoom(targetRoom);scheduleReconnect(2000);return}
    scheduleReconnect(err?.status===403?8000:backoff);
   }finally{
    connecting=false;
@@ -1063,7 +1217,36 @@ const rooms=()=>{try{return JSON.parse(localStorage.getItem('aov_rooms')||'[]')}
 let HOME=null;
 async function loadHome(){
  if(demo){HOME={};Object.entries(MEM).forEach(([c,s])=>{if(s.players.some(p=>p.id===me))HOME[c]=s});render();return}
- HOME={};await Promise.all(rooms().map(async c=>{try{const s=await S.get(c);if(s&&s.players.some(p=>p.id===me))HOME[c]=s}catch{}}));render()}
+ const cachedMap=await cacheGetAllRooms();
+ const codeSet=new Set(rooms());
+ Object.entries(cachedMap).forEach(([c,s])=>{
+  if(s?.players?.some(p=>p.id===me)&&getRoomKey(c))codeSet.add(c);
+ });
+ const allCodes=[...codeSet];
+ if(allCodes.length!==rooms().length)localStorage.setItem('aov_rooms',JSON.stringify(allCodes));
+ HOME={};
+ for(const c of allCodes){
+  if(cachedMap[c]?.players?.some(p=>p.id===me))HOME[c]=cachedMap[c];
+ }
+ render();
+ await Promise.all(allCodes.map(async c=>{
+  try{
+   const s=await S.get(c);
+   if(s&&s.players.some(p=>p.id===me)){
+    if(!HOME[c]||(s.rev||0)>=(HOME[c].rev||0)){
+     HOME[c]=s;
+     await cacheSaveRoom(c,s);
+    }
+   }else if(s===null&&HOME[c]&&getRoomKey(c)){
+    const rs=await S.restore(c,HOME[c]).catch(e=>{if(e.deleted)throw e;return null});
+    if(rs)HOME[c]=rs;
+   }
+  }catch(e){
+   if(e?.deleted){forgetRoom(c);delete HOME[c]}
+  }
+ }));
+ if(!room)render();
+}
 
 function msgPreview(m){
  if(!m)return '';
@@ -1099,9 +1282,15 @@ async function joinByCode(rawInput,keyArg=''){
  const key=keyArg||parsed.key||(c===PENDING_JOIN?PENDING_KEY:'')||getRoomKey(c);
  if(!/^[A-Z0-9]{5}$/.test(c)){clearInviteUrl();return toast('Colle le lien secret ou le code à 5 lettres.')}
  const joinTok=key?await deriveJoinToken(key):'';
- let cur;try{cur=await S.get(c,joinTok,key)}catch(e){return toast(e.message)}
- if(!cur){clearInviteUrl();return toast('Duo introuvable ou lien secret requis.')}
+ let cur;try{cur=await S.get(c,joinTok,key)}catch(e){if(e?.deleted){forgetRoom(c);clearInviteUrl();return toast('Ce duo a été supprimé.')}return toast(e.message)}
  if(key)setRoomKey(c,key);
+ if(!cur){
+  const cached=await cacheGetRoom(c);
+  if(cached&&cached.players?.some(p=>p.id===me)&&key){
+   cur=await S.restore(c,cached).catch(()=>cached);
+  }
+ }
+ if(!cur){clearInviteUrl();return toast('Duo introuvable ou lien secret requis.')}
  if(cur.players.some(p=>p.id===me)){clearInviteUrl();return enter(c,cur)}
  const r=await mut(g=>{
   if(g.players.length>=2)return 'Ce duo est déjà complet.';
@@ -1123,10 +1312,26 @@ const ACT={
  setname(){const n=val('nm');if(n.length<2)return toast('2 caractères minimum.');name=n.slice(0,20);localStorage.setItem('aov_name',name);ACCT=false;if(PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else loadHome()},
  async create(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',b=crypto.getRandomValues(new Uint8Array(5)),c=[...b].map(x=>a[x%a.length]).join(''),g=baseGame();g.players=[{id:me,name}];if(!demo)setRoomKey(c,b64uEnc(crypto.getRandomValues(new Uint8Array(32))));post(g,{k:'sys',t:'Duo chiffré créé. Partage le lien secret pour inviter ton partenaire.'});try{await S.add(c,g)}catch(e){delRoomKey(c);return toast(e.message)}enter(c,g);if(demo)setTimeout(()=>mut(x=>{if(x.players.length>1)return false;x.players.push({id:'bot',name:'Léa'});if(x.game){x.game.jokers=x.game.jokers||{};x.game.scores=x.game.scores||{};x.game.jokers.bot=x.game.jokers[me]??2;x.game.scores.bot=0}post(x,{k:'sys',t:'Léa a rejoint le duo.'})},c),900)},
  join(){return joinByCode(val('code'))},
- async open(c){if(DEL_ASK===c)return;const g=await S.get(c).catch(e=>{toast(e.message||'Duo introuvable.');return null});if(g)enter(c,g)},
+ async open(c){
+  if(DEL_ASK===c)return;
+  if(demo){const g=MEM[c];if(g)enter(c,g);else toast('Duo introuvable.');return}
+  const cached=HOME?.[c]||(await cacheGetRoom(c));
+  try{
+   let g=await S.get(c);
+   if(!g&&cached&&getRoomKey(c)){
+    g=await S.restore(c,cached).catch(e=>{if(e.deleted)throw e;return cached});
+   }
+   if(g){enter(c,g);return}
+   toast('Duo introuvable.');
+  }catch(e){
+   if(e?.deleted){gone(c);return}
+   if(cached){toast('Mode hors ligne : duo chargé depuis cet appareil.');enter(c,cached);return}
+   toast(e.message||'Duo introuvable.');
+  }
+ },
  askdelroom(c){DEL_ASK=DEL_ASK===c?null:c;render()},
- leaveroom(c){const list=rooms().filter(x=>x!==c);localStorage.setItem('aov_rooms',JSON.stringify(list));delRoomKey(c);if(demo)delete MEM[c];DEL_ASK=null;loadHome();toast('Duo retiré de ta liste')},
- async delroom(c){try{await S.del(c);const list=rooms().filter(x=>x!==c);localStorage.setItem('aov_rooms',JSON.stringify(list));DEL_ASK=null;loadHome();toast('Duo supprimé')}catch(e){toast(e.message)}},
+ leaveroom(c){forgetRoom(c);if(demo){delete MEM[c];saveDemoMem()}DEL_ASK=null;loadHome();toast('Duo retiré de ta liste')},
+ async delroom(c){try{await S.del(c);DEL_ASK=null;loadHome();toast('Duo supprimé')}catch(e){toast(e.message)}},
  leave(){detach()},
  demo(){demo=!demo;DEL_ASK=null;loadHome()},
  acct(){ACCT=true;TRANSFER_CODE='';render()},
@@ -1177,6 +1382,9 @@ const ACT={
     PIN_FAILS+=1;localStorage.setItem('aov_pin_fail',String(PIN_FAILS));
     if(PANIC_WIPE&&PIN_FAILS>=10){
      ['aov_pin','aov_bio_id','aov_rooms','aov_rkeys','aov_psec','aov_name','aov_player_id','aov_pin_fail','aov_pin_until','aov_panic_wipe'].forEach(x=>localStorage.removeItem(x));
+     try{Object.keys(localStorage).filter(k=>k.startsWith('aov_cache_')).forEach(k=>localStorage.removeItem(k))}catch{}
+     try{indexedDB.deleteDatabase('duova-cache')}catch{}
+     try{sessionStorage.removeItem('aov_demo_mem')}catch{}
      location.reload();return;
     }
     const sec=PIN_FAILS>=7?300:PIN_FAILS>=5?60:PIN_FAILS>=3?15:0;

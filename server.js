@@ -16,6 +16,7 @@ const AUTH_FILE = path.join(DATA_DIR, 'duova-auth.json');
 const PROFILES_FILE = path.join(DATA_DIR, 'duova-profiles.json');
 const PUSH_FILE = path.join(DATA_DIR, 'duova-push.json');
 const VAPID_FILE = path.join(DATA_DIR, 'duova-vapid.json');
+const DELETED_FILE = path.join(DATA_DIR, 'duova-deleted.json');
 const LEGACY_FILE = '/tmp/aov-rooms.json';
 
 app.set('trust proxy', 1);
@@ -25,6 +26,7 @@ const rooms = new Map();
 const roomAuth = new Map();
 const profiles = new Map();
 const pushSubs = new Map();
+const deletedRooms = new Map();
 const listeners = new Map();
 const presenceState = new Map();
 const sseTickets = new Map();
@@ -61,6 +63,7 @@ if (rooms.size === 0 && fs.existsSync(LEGACY_FILE)) {
 loadJsonMap(AUTH_FILE, roomAuth);
 loadJsonMap(PROFILES_FILE, profiles);
 loadJsonMap(PUSH_FILE, pushSubs);
+loadJsonMap(DELETED_FILE, deletedRooms);
 
 let vapidKeys = null;
 try {
@@ -87,6 +90,22 @@ function persistAuth() {
 
 function persistPush() {
   atomicWrite(PUSH_FILE, pushSubs);
+}
+
+function persistDeleted() {
+  const now = Date.now();
+  for (const [k, ts] of deletedRooms.entries()) {
+    if (now - Number(ts || 0) > 30 * 24 * 60 * 60 * 1000) {
+      deletedRooms.delete(k);
+    }
+  }
+  if (deletedRooms.size > 2000) {
+    for (const k of deletedRooms.keys()) {
+      deletedRooms.delete(k);
+      if (deletedRooms.size <= 1500) break;
+    }
+  }
+  atomicWrite(DELETED_FILE, deletedRooms);
 }
 
 function persistProfiles() {
@@ -128,8 +147,23 @@ function isMemberAuthorized(code, current, creds) {
   if (auth && auth.members) {
     if (!creds.pid || !isValidSecret(creds.secret)) return false;
     const expected = auth.members[creds.pid];
-    if (!expected) return false;
-    return safeEqualHex(sha256Hex(creds.secret), expected);
+    if (expected) {
+      return safeEqualHex(sha256Hex(creds.secret), expected);
+    }
+    // If room was restored after ephemeral server restart, allow an existing player in current.players
+    // who possesses the shared joinToken (derived from the E2EE key) to re-bind their device secret.
+    const inPlayers = Boolean(current && Array.isArray(current.players) && current.players.some((p) => p.id === creds.pid));
+    if (inPlayers && auth.joinHash && creds.joinToken && creds.joinToken.length >= 16) {
+      if (safeEqualHex(sha256Hex(creds.joinToken), auth.joinHash)) {
+        auth.members[creds.pid] = sha256Hex(creds.secret);
+        if (current.players.every((p) => Boolean(auth.members[p.id]))) {
+          auth.joinHash = null;
+        }
+        persistAuth();
+        return true;
+      }
+    }
+    return false;
   }
   // Legacy room created before auth upgrade: require matching existing player ID and upgrade once a valid secret arrives
   if (!current || !Array.isArray(current.players)) return false;
@@ -503,6 +537,9 @@ app.get('/api/rooms/:code', rateLimit('room-get', 90, 60000), (req, res) => {
   }
   const state = rooms.get(code);
   if (!state) {
+    if (deletedRooms.has(code)) {
+      return res.status(410).json({ error: 'Ce duo a été supprimé.', deleted: true });
+    }
     return res.status(404).json({ error: 'Duo introuvable.' });
   }
   const creds = readCallerCreds(req);
@@ -525,10 +562,51 @@ app.post('/api/rooms', rateLimit('room-create', 20, 60000), (req, res) => {
   if (rooms.has(code)) {
     return res.status(409).json({ error: 'Code déjà pris, réessaie.' });
   }
+  deletedRooms.delete(code);
   const joinHash = creds.joinToken && creds.joinToken.length >= 16 ? sha256Hex(creds.joinToken) : null;
   roomAuth.set(code, {
     members: { [creds.pid]: sha256Hex(creds.secret) },
     joinHash,
+  });
+  rooms.set(code, state);
+  persistAuth();
+  persistRooms();
+  persistDeleted();
+  return res.status(201).json({ state });
+});
+
+app.post('/api/rooms/restore', rateLimit('room-restore', 40, 60000), (req, res) => {
+  const code = String(req.body?.code || '').toUpperCase();
+  const state = sanitizeRoomState(req.body?.state);
+  const creds = readCallerCreds(req);
+  if (!/^[A-Z0-9]{5}$/.test(code) || !state) {
+    return res.status(400).json({ error: 'Requête invalide.' });
+  }
+  if (deletedRooms.has(code)) {
+    return res.status(410).json({ error: 'Ce duo a été supprimé.', deleted: true });
+  }
+  if (!creds.pid || !isValidSecret(creds.secret) || !state.players.some((p) => p.id === creds.pid)) {
+    return res.status(403).json({ error: 'Authentification du joueur requise.' });
+  }
+  if (!creds.joinToken || creds.joinToken.length < 16) {
+    return res.status(403).json({ error: 'Clé secrète du duo requise.' });
+  }
+  const existing = rooms.get(code);
+  if (existing) {
+    if (!isMemberAuthorized(code, existing, creds)) {
+      return res.status(403).json({ error: 'Accès refusé.' });
+    }
+    if ((state.rev || 0) > (existing.rev || 0)) {
+      rooms.set(code, state);
+      persistRooms();
+      broadcast(code, { type: 'state', state });
+      return res.json({ state });
+    }
+    return res.json({ state: existing });
+  }
+  roomAuth.set(code, {
+    members: { [creds.pid]: sha256Hex(creds.secret) },
+    joinHash: sha256Hex(creds.joinToken),
   });
   rooms.set(code, state);
   persistAuth();
@@ -546,6 +624,9 @@ app.put('/api/rooms/:code', rateLimit('room-put', 120, 60000), (req, res) => {
   }
   const current = rooms.get(code);
   if (!current) {
+    if (deletedRooms.has(code)) {
+      return res.status(410).json({ error: 'Ce duo a été supprimé.', deleted: true });
+    }
     return res.status(404).json({ error: 'Salon introuvable.' });
   }
   if (!creds.pid || !isValidSecret(creds.secret)) {
@@ -611,9 +692,11 @@ app.delete('/api/rooms/:code', rateLimit('room-del', 20, 60000), (req, res) => {
   roomAuth.delete(code);
   presenceState.delete(code);
   pushSubs.delete(code);
+  deletedRooms.set(code, Date.now());
   persistRooms();
   persistAuth();
   persistPush();
+  persistDeleted();
   broadcast(code, { type: 'deleted' });
   return res.json({ ok: true });
 });
@@ -653,6 +736,9 @@ app.post('/api/rooms/:code/sse-token', rateLimit('sse-tok', 60, 60000), (req, re
   }
   const current = rooms.get(code);
   if (!current) {
+    if (deletedRooms.has(code)) {
+      return res.status(410).json({ error: 'Ce duo a été supprimé.', deleted: true });
+    }
     return res.status(404).json({ error: 'Duo introuvable.' });
   }
   const creds = readCallerCreds(req);
@@ -803,6 +889,7 @@ function shutdown() {
   persistAuth();
   persistProfiles();
   persistPush();
+  persistDeleted();
   for (const subs of listeners.values()) {
     for (const res of subs) {
       try { res.end(); } catch {}
