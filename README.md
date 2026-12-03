@@ -1,32 +1,32 @@
-# Action ou Vérité — V4 (chat, séries, sécurisé)
+# DUOVA — Action ou Vérité en duo
 
-## Principe
-Plus de points. Chaque duo a sa conversation et sa **série** (jours d'affilée). Un jour compte quand les **deux** partenaires ont validé un tour avant minuit (fuseau du créateur du duo). Un jour manqué remet la série à zéro ; le record est conservé.
+Application web progressive (PWA) temps réel pour jouer à **Action ou Vérité** et **Tu préfères** à deux, avec messagerie privée, photos, vocaux, chronomètre, jokers et statistiques de duo.
 
-## Dans le chat
-- Messages en temps réel, séparateurs de jours, heures.
-- Bouton **Jouer** : la partie se déroule dans la conversation (défis et questions en cartes, validations dans le fil).
-- Défi : validé par le partenaire. Question : validée dès la réponse donnée.
-- `/action texte` et `/verite texte` ajoutent une carte à la pioche du duo.
-- Invitation : lien ou code à 5 caractères.
-- **Photos** : bouton `+`, image réduite (1280 px max) puis stockée dans un bucket privé, visible des deux membres seulement.
-- **Notifications** : titre `(n)` et notification système quand l'onglet est en arrière-plan (à activer dans *Compte et notifications*).
-- **Compte** : *Sécuriser avec cet e-mail* (le compte anonyme devient permanent) et *Retrouver mon compte par e-mail* (lien magique) sur un autre appareil.
-- **Mode démo** : bouton *Essayer en démo* ; Léa, un partenaire simulé, joue et valide. Rien n'est enregistré.
+## Fonctionnalités
+- **Messagerie temps réel** (SSE) avec indicateur de présence (*En ligne*, *écrit…*, *enregistre un vocal…*), réponses directes, réactions (double-tap ❤️ ou sélecteur), photos plein écran et lecteur vocal intégré.
+- **Modes de jeu** : *Soft*, *Drôle*, *Couple*, *Hot*, *Soirée* et *Surprise*, avec **Action**, **Vérité** et **Tu préfères**, chronomètre optionnel, jokers, gages automatiques et récapitulatif de fin de partie.
+- **Invitation par lien direct** : partage un lien `?join=CODE` (ou `/join/CODE`) pour rejoindre directement une partie en 1 clic, même après la saisie du pseudo.
+- **PWA installable** sur iOS et Android + transfert multi-appareil par code temporaire sans compte ni mot de passe.
 
-## Mise en route
-1. Créer un projet Supabase.
-2. **Authentication > Providers : activer « Allow anonymous sign-ins »** (comptes invisibles, sans inscription).
-3. Exécuter `supabase-setup.sql` dans le SQL Editor.
-4. Pour la récupération par e-mail : *Authentication > URL Configuration*, renseigner l'adresse où le site est hébergé (Site URL).
-5. Dans `index.html`, renseigner `const DEF={url:'',key:''}` (URL + clé **anon / publishable**, jamais `service_role`), ou saisir ces valeurs à la première ouverture.
-6. Héberger le dossier `aov` (site statique) ou ouvrir `index.html`.
+## Déploiement sur Render
 
-## Sécurité (nouveau en V4)
-- Chaque joueur a une identité Supabase (anonyme) ; la conversation n'est lisible et modifiable que par les 2 membres du duo (RLS).
-- Rejoindre passe par la fonction `aov_join` : 2 membres maximum, liste des membres non modifiable par le client.
-- Les duos créés avec la V3 ne sont plus accessibles : en créer de nouveaux.
+Ce dépôt inclut un fichier `render.yaml` prêt à l’emploi :
 
-## Limites
-- Un compte anonyme est lié à l'appareil/navigateur : vider les données du navigateur fait perdre l'accès au duo (ajouter email ou lien magique pour la récupération).
-- L'état d'un duo est un document unique (100 derniers messages) : adapté à un duo, pas à un grand volume. Les notifications fonctionnent onglet ouvert ou en arrière-plan ; une vraie notification push app fermée demande en plus un service worker, des clés VAPID et une Edge Function (non inclus).
+1. Pousse ce dépôt sur GitHub.
+2. Sur [Render](https://render.com), clique sur **New + → Blueprint** et sélectionne le dépôt (ou crée un **Web Service** Node).
+3. Render utilisera automatiquement :
+   - **Build Command** : `npm install`
+   - **Start Command** : `npm start`
+   - **Health Check Path** : `/healthz`
+
+### Persistance sur Render
+- Par défaut, les données sont stockées dans `./data`.
+- Sur un plan gratuit Render, le système de fichiers local est réinitialisé lors des redéploiements ou mises en veille.
+- Pour conserver définitivement les duos sur un plan payant Render, attache un **Persistent Disk** (ex. monté sur `/var/data`) et ajoute la variable d’environnement `DATA_DIR=/var/data`.
+
+## Développement local
+```bash
+npm install
+npm start
+```
+L’application tourne sur `http://localhost:3000`.

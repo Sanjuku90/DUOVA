@@ -2,243 +2,1495 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0a0a0b">
-<title>Action ou Vérité</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DUOVA">
+<title>DUOVA</title>
+<meta name="description" content="Action ou Vérité en duo, conversation privée et défis en temps réel.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--bg:#fbfbfa;--surface:#fff;--border:#ebebe8;--text:#1c1c1e;--muted:#8a8a8e;--gold:#a67c37;--btn:#1c1c1e;--onbtn:#fff;--ok:#3f8f66;--ko:#b5544a;--lift:0 1px 2px rgba(0,0,0,.04),0 16px 40px rgba(0,0,0,.05);
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0a0a0b;--surface:#141416;--border:#262629;--text:#f5f5f7;--muted:#8e8e93;--gold:#d8b878;--btn:#f5f5f7;--onbtn:#0a0a0b;--ok:#6fc093;--ko:#e0786d;--lift:none}}
-:root[data-theme="dark"]{color-scheme:dark;--bg:#0a0a0b;--surface:#141416;--border:#262629;--text:#f5f5f7;--muted:#8e8e93;--gold:#d8b878;--btn:#f5f5f7;--onbtn:#0a0a0b;--ok:#6fc093;--ko:#e0786d;--lift:none}
-html{scroll-padding-top:env(safe-area-inset-top,0px)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-main{max-width:480px;margin:0 auto;padding:20px 24px 40px;display:grid;gap:24px}
-h1,h2{font-family:Inter,-apple-system,system-ui,sans-serif;font-weight:600;margin:0;letter-spacing:-.03em}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0a0a0b;--surface:#141416;--border:#262629;--text:#f5f5f7;--muted:#8e8e93;--gold:#d8b878;--btn:#f5f5f7;--onbtn:#0a0b0d;--ok:#6fc093;--ko:#e0786d;--lift:none}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0a0a0b;--surface:#141416;--border:#262629;--text:#f5f5f7;--muted:#8e8e93;--gold:#d8b878;--btn:#f5f5f7;--onbtn:#0a0b0d;--ok:#6fc093;--ko:#e0786d;--lift:none}
+html{scroll-padding-top:env(safe-area-inset-top,0px);touch-action:manipulation;-webkit-text-size-adjust:100%}
+*{box-sizing:border-box;touch-action:manipulation}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 "Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior-x:none}
+main{max-width:520px;margin:0 auto;padding:20px 24px 48px;display:grid;gap:22px}
+@media (min-width:760px){main{max-width:680px;padding:28px 32px 56px}}
+h1,h2{font-family:"Plus Jakarta Sans",-apple-system,system-ui,sans-serif;font-weight:700;margin:0;letter-spacing:-.03em;text-wrap:balance}
 button:focus-visible,.inp:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .mut{color:var(--muted);font-size:14px;margin:0}.ctr{text-align:center}
-.eyebrow{margin:0;color:var(--muted);font:500 13px Inter,sans-serif}
-.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:4px}
-.brand{display:flex;align-items:center;gap:9px;font:600 15px Inter,sans-serif;letter-spacing:-.01em}
-.brand::before{content:"";width:7px;height:7px;background:var(--gold);transform:rotate(45deg)}
+.eyebrow{margin:0;color:var(--muted);font:500 12px "Plus Jakarta Sans",sans-serif}
+.top{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:4px;position:relative;min-height:44px}
+.brand{display:inline-flex;align-items:center;color:var(--text)}
+.brand svg{height:22px;width:auto;display:block}
+.hero-logo{color:var(--text);margin-bottom:4px}
+.hero-logo svg{height:44px;width:auto;display:block}
 .status{font-size:13px;color:var(--muted)}
-.hero{display:grid;gap:12px;padding:40px 0 8px}
-.hero h1{font-size:46px;line-height:1.04;letter-spacing:-.04em}
-.hero p{margin:0;color:var(--muted);font-size:17px}
-.list{display:grid;margin-top:6px}
-.row{display:flex;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--border)}
-.nm{font-weight:500;flex:1}
+.hero{display:grid;gap:8px;padding:16px 0 4px}
+.hero h1{font-size:32px;line-height:1.08;letter-spacing:-.035em}
+.hero p{margin:0;color:var(--muted);font-size:15px}
+.list{display:grid;margin-top:4px}
+.row-wrap{border-top:1px solid var(--border);display:grid}
+.row-line{display:flex;align-items:center;gap:6px}
+.row{display:flex;align-items:center;gap:14px;padding:13px 0;border-top:1px solid var(--border)}
+.row-wrap .row{border-top:0;flex:1;min-width:0}
+.nm{font-weight:600;flex:1;min-width:0}
 .tag{font-size:13px;color:var(--muted)}
-.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--surface);border:1px solid var(--border);color:var(--text);font:500 15px Inter,sans-serif}
-.strip{display:flex;gap:24px;overflow-x:auto;scrollbar-width:none}
-.strip::-webkit-scrollbar{display:none}
-.tab{flex:none;display:grid;gap:1px;padding-bottom:9px;border-bottom:1.5px solid transparent;color:var(--muted)}
-.tab.on{border-color:var(--gold);color:var(--text)}
-.tab b{font:600 14px Inter,sans-serif}.tab small{color:var(--muted);font-size:12px}
-.stage{display:grid;justify-items:center;gap:10px;text-align:center;padding:40px 0 4px}
-.stage h2{font-size:30px}
-.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:100%;margin-top:14px}
-.tile{background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:34px 12px;display:grid;gap:6px;color:var(--text);cursor:pointer;font:inherit;box-shadow:var(--lift);transition:transform .15s,border-color .2s}
-.tile:active{transform:scale(.98);border-color:var(--gold)}
-.tile span{font:600 22px Inter,sans-serif;letter-spacing:-.02em}
-.tile small{color:var(--gold);font-size:13px}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:28px;padding:36px 24px 24px;display:grid;gap:20px;text-align:center;box-shadow:var(--lift)}
-.card::before{content:"";width:28px;height:1px;background:var(--gold);justify-self:center}
-.card .eyebrow{color:var(--gold)}
-.q{margin:0;font:400 clamp(25px,6.6vw,31px)/1.28 Fraunces,Georgia,"Times New Roman",serif;letter-spacing:-.015em}
-.card footer{display:grid;gap:10px;padding-top:8px}
-.btn{width:100%;min-height:50px;border-radius:999px;border:1px solid transparent;background:var(--btn);color:var(--onbtn);font:500 16px Inter,sans-serif;cursor:pointer;transition:opacity .2s,transform .15s}
+.av{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--surface);border:1px solid var(--border);color:var(--text);font:600 15px "Plus Jakarta Sans",sans-serif}
+.q{margin:0;font:400 clamp(20px,5.5vw,27px)/1.28 Fraunces,Georgia,"Times New Roman",serif;letter-spacing:-.015em;text-wrap:balance}
+.btn{width:100%;min-height:48px;border-radius:999px;border:1px solid transparent;background:var(--btn);color:var(--onbtn);font:600 15px "Plus Jakarta Sans",sans-serif;cursor:pointer;transition:opacity .18s,transform .15s;padding:0 18px}
 .btn:active{opacity:.85;transform:scale(.99)}.btn:disabled{opacity:.3;cursor:not-allowed}
 .btn.line{background:transparent;color:var(--text);border-color:var(--border)}
+.btn.sm{min-height:38px;font-size:13px;padding:0 14px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.link{background:none;border:0;color:var(--muted);font:500 14px Inter,sans-serif;padding:8px;cursor:pointer}
-.inp{width:100%;min-height:50px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:0 16px;font:400 16px Inter,sans-serif;outline:none}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.link{background:none;border:0;color:var(--muted);font:500 14px "Plus Jakarta Sans",sans-serif;min-height:36px;padding:6px 8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+.link:hover{color:var(--text)}
+.inp{width:100%;min-height:48px;border-radius:14px;border:1px solid var(--border);background:var(--surface);color:var(--text);padding:0 16px;font:400 16px "Plus Jakarta Sans",sans-serif;outline:none}
 .inp:focus{border-color:var(--gold)}
-.dots{display:flex;gap:10px;justify-content:center}
-.dot{width:9px;height:9px;border-radius:50%;border:1px solid var(--muted)}
-.dot.ok{background:var(--ok);border-color:var(--ok)}.dot.ko{background:var(--ko);border-color:var(--ko)}
-.wait{display:flex;gap:6px;justify-content:center}
-.wait i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:b 1.2s infinite ease-in-out}
-.wait i:nth-child(2){animation-delay:.15s}.wait i:nth-child(3){animation-delay:.3s}
-.rank{display:flex;align-items:center;gap:16px;padding:16px 0;border-top:1px solid var(--border)}
-.rank .n{font:300 30px Inter,sans-serif;color:var(--muted);width:34px}
-.rank.r0 .n{color:var(--gold)}.rank.r0 .nm{font:600 20px Inter,sans-serif}
-.rank b{font:500 20px Inter,sans-serif}
-.rise{animation:rise .35s ease-out}
-@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes b{0%,80%,100%{opacity:.25}40%{opacity:1}}
-@media (prefers-reduced-motion:reduce){.rise,.wait i{animation:none}.tile,.btn{transition:none}}
-#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:12px 18px;border-radius:999px;display:none;max-width:90%;font-size:14px}
-.dot.on{background:var(--muted);border-color:var(--muted)}
-.dot.rv{animation:pop .45s cubic-bezier(.2,1.4,.4,1) both}
-@keyframes pop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
-.mini{min-height:44px;font-size:15px}
-@media (prefers-reduced-motion:reduce){.dot.rv{animation:none}}
-main.chat{height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:10px;padding:12px 16px}
-.who{flex:1;text-align:center;font:600 17px Inter,sans-serif}
-#thread{overflow-y:auto;display:flex;flex-direction:column;gap:6px;min-height:0;overscroll-behavior:contain;scrollbar-width:none}
+#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:11px 18px;border-radius:999px;display:none;max-width:90%;font-size:14px;font-weight:500;z-index:70;box-shadow:var(--lift)}
+.offbar{background:var(--ko);color:#fff;text-align:center;font-size:12px;font-weight:600;padding:6px 12px;border-radius:12px}
+main.chat{height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));grid-template-rows:auto minmax(0,1fr) auto auto;gap:8px;padding:10px 16px 12px}
+@media (min-width:760px){main.chat{padding:14px 24px 18px}}
+.who{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;gap:1px}
+.who-top{display:flex;align-items:center;justify-content:center;gap:7px;font:600 16px "Plus Jakarta Sans",sans-serif;max-width:100%}
+.who-top span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who-sub{font-size:11px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;line-height:1.2}
+.pdot{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block}
+.skp{display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--gold);font:600 12px "Plus Jakarta Sans",sans-serif;font-variant-numeric:tabular-nums;cursor:pointer;flex:none}
+.skp.ok{border-color:color-mix(in srgb,var(--gold) 50%,transparent)}
+.menu{position:absolute;top:100%;right:0;margin-top:4px;min-width:205px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:6px;display:grid;gap:2px;box-shadow:var(--lift);z-index:30}
+.menu button{background:none;border:0;color:var(--text);font:500 14px "Plus Jakarta Sans",sans-serif;text-align:left;padding:10px 12px;border-radius:10px;cursor:pointer;min-height:42px}
+.menu button:hover{background:var(--bg)}
+#thread{overflow-y:auto;display:flex;flex-direction:column;gap:6px;min-height:0;overscroll-behavior:contain;scrollbar-width:none;padding-bottom:6px}
 #thread::-webkit-scrollbar{display:none}
-.b{max-width:80%;padding:9px 14px;border-radius:20px;overflow-wrap:anywhere;line-height:1.4}
-.b.me{align-self:flex-end;background:var(--btn);color:var(--onbtn);border-bottom-right-radius:6px}
-.b.th{align-self:flex-start;background:var(--surface);border:1px solid var(--border);border-bottom-left-radius:6px}
-.b time{display:block;font-size:11px;opacity:.55;text-align:right;margin-top:2px}
-.sysm{align-self:center;color:var(--muted);font-size:13px;text-align:center;padding:8px 0 2px}
+.msgw{display:flex;flex-direction:column;gap:3px;max-width:82%}
+.msgw.me{align-self:flex-end;align-items:flex-end}
+.msgw.th{align-self:flex-start;align-items:flex-start}
+.b{padding:9px 14px;border-radius:20px;overflow-wrap:anywhere;line-height:1.4;max-width:100%;cursor:pointer;user-select:none;-webkit-user-select:none;transition:transform .16s cubic-bezier(.16,1,.3,1)}
+.b:active{transform:scale(.985)}
+.b.me{background:var(--btn);color:var(--onbtn);border-bottom-right-radius:6px}
+.b.th{background:var(--surface);border:1px solid var(--border);border-bottom-left-radius:6px}
+.b time{display:block;font-size:11px;opacity:.55;text-align:right;margin-top:2px;font-variant-numeric:tabular-nums}
+.sysm{align-self:center;color:var(--muted);font-size:12px;text-align:center;padding:4px 8px}
 .sysm.ok{color:var(--ok)}.sysm.ko{color:var(--ko)}
-.cardm{align-self:center;width:100%;background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:22px 20px;text-align:center;display:grid;gap:10px;box-shadow:var(--lift);margin:6px 0}
-.cardm::before{content:"";width:28px;height:1px;background:var(--gold);justify-self:center}
-.cardm .eyebrow{color:var(--gold)}.cardm .q{font-size:22px}
-.sk{display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid var(--border);border-radius:18px;background:var(--surface)}
-.fl{display:inline-flex;align-items:center;gap:4px;color:var(--gold);font-weight:600}.sk .fl b{font-size:20px}
-.skt{display:grid;font-size:14px;font-weight:500}.skt small{color:var(--muted);font-size:12px;font-weight:400}
-.pds{display:flex;gap:6px;margin-left:auto}
-.pd{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:600 12px Inter,sans-serif;border:1px solid var(--border);color:var(--muted)}
-.pd.on{background:var(--gold);border-color:var(--gold);color:var(--bg)}
-.panel{display:grid;gap:8px;padding:12px;border:1px solid var(--border);border-radius:20px;background:var(--surface)}
-.panel .btn{min-height:46px}
+.gage-note{align-self:center;max-width:90%;background:color-mix(in srgb,var(--gold) 10%,var(--surface));border:1px solid color-mix(in srgb,var(--gold) 30%,transparent);border-radius:16px;padding:10px 14px;text-align:center;font-size:13px;line-height:1.4;animation:cardIn .26s cubic-bezier(.16,1,.3,1)}
+.gage-note b{color:var(--gold);display:block;font-size:11px;margin-bottom:2px}
+.cardw{align-self:center;width:100%;display:grid;gap:4px;margin:4px 0}
+.cardm{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:18px 16px;text-align:center;display:grid;gap:8px;box-shadow:var(--lift);cursor:pointer;animation:cardIn .28s cubic-bezier(.16,1,.3,1)}
+.cardm::before{content:"";width:24px;height:1px;background:var(--gold);justify-self:center}
+.cardm .eyebrow{color:var(--gold);font-size:12px}.cardm .q{font-size:20px}
+.pref-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px;text-align:left}
+.pref-opt{padding:10px 12px;border-radius:14px;border:1px solid var(--border);background:var(--bg);font-size:13px;line-height:1.35}
+.pref-opt b{display:block;font-size:11px;color:var(--gold);margin-bottom:2px}
+.recap-card{width:100%;background:var(--surface);border:1px solid color-mix(in srgb,var(--gold) 45%,var(--border));border-radius:22px;padding:18px 16px;text-align:center;display:grid;gap:10px;box-shadow:var(--lift);animation:cardIn .3s cubic-bezier(.16,1,.3,1)}
+.recap-scores{display:flex;justify-content:center;gap:18px;font-size:14px;font-variant-numeric:tabular-nums}
+.fl{display:inline-flex;align-items:center;gap:4px;color:var(--gold);font-weight:600;font-variant-numeric:tabular-nums}
+.panel{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--border);border-radius:20px;background:var(--surface)}
+.panel .btn{min-height:42px;font-size:14px}
+.cmp-wrap{display:grid;gap:6px}
 .cmp{display:flex;gap:8px;align-items:center}
-.cmp .inp{flex:1;min-height:46px;border-radius:999px}
-.pill{min-height:46px;padding:0 18px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:500 15px Inter,sans-serif;cursor:pointer}
-.send{width:46px;height:46px;flex:none;border-radius:50%;border:0;background:var(--btn);color:var(--onbtn);font-size:18px;cursor:pointer}
-button.row{background:none;border:0;border-top:1px solid var(--border);width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
-.nm{min-width:0}.pv{display:block;color:var(--muted);font-size:14px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ph{display:block;width:100%;max-height:280px;min-height:90px;object-fit:cover;border-radius:14px;margin:0 0 4px;background:var(--border)}
-.b:has(.ph){width:72%;padding:6px 6px 9px}.b:has(.ph) time{padding-right:8px}
+.capsule{flex:1;min-width:0;display:flex;align-items:center;gap:2px;min-height:44px;padding:3px 4px 3px 6px;border-radius:999px;border:1px solid var(--border);background:var(--surface);transition:border-color .15s}
+.capsule:focus-within{border-color:var(--gold)}
+.cap-inp{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:400 16px "Plus Jakarta Sans",sans-serif;outline:none;padding:0 6px;height:36px}
+.cap-inp::placeholder{color:var(--muted)}
+.cap-btn{width:36px;height:36px;flex:none;border-radius:50%;border:0;background:transparent;color:var(--muted);cursor:pointer;display:grid;place-items:center;font-size:20px;font-weight:400;line-height:1;padding:0;transition:color .15s,background .15s}
+.cap-btn:hover{color:var(--text);background:color-mix(in srgb,var(--border) 45%,transparent)}
+.pill{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:600 14px "Plus Jakarta Sans",sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;white-space:nowrap}
+.pill.ico{width:44px;height:44px;padding:0}
+.pill.on{border-color:var(--gold);color:var(--gold);background:color-mix(in srgb,var(--gold) 10%,var(--surface))}
+.send{width:36px;height:36px;flex:none;border-radius:50%;border:0;background:var(--btn);color:var(--onbtn);font-size:17px;font-weight:600;cursor:pointer;display:grid;place-items:center;transition:transform .15s}
+.send:active{transform:scale(.94)}
+button.row{background:none;border:0;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.pv{display:block;color:var(--muted);font-size:13px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.ph{display:block;width:100%;max-height:260px;min-height:90px;object-fit:cover;border-radius:14px;margin:0 0 4px;background:var(--border);cursor:zoom-in}
+.b:has(.ph){width:240px;padding:6px 6px 9px}.b:has(.ph) time{padding-right:8px}
+.aplay{display:flex;align-items:center;gap:10px;min-width:198px;max-width:240px;padding:2px 0}
+.aplay-btn{width:34px;height:34px;border-radius:50%;border:0;background:color-mix(in srgb,currentColor 14%,transparent);color:inherit;display:grid;place-items:center;cursor:pointer;flex:none}
+.aplay-wave{flex:1;display:flex;align-items:center;gap:2.5px;height:24px;min-width:0}
+.wbar{flex:1;border-radius:99px;background:color-mix(in srgb,currentColor 28%,transparent);transition:background-color .12s}
+.wbar.on{background:var(--gold)}
+.aplay-dur{font-size:11px;opacity:.75;font-variant-numeric:tabular-nums;flex:none}
+.hacts{display:flex;gap:2px;align-items:center}
+.ibtn{background:none;border:0;color:var(--muted);font:500 13px "Plus Jakarta Sans",sans-serif;min-width:34px;min-height:34px;padding:5px 7px;border-radius:999px;cursor:pointer;line-height:1;display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap}
+.ibtn:hover,.ibtn.on{color:var(--gold);background:var(--surface)}
+.mbar{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.cardw .mbar{justify-content:center}
+.rchip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface);font-size:12px;color:var(--text);cursor:pointer;font-variant-numeric:tabular-nums}
+.rchip.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,var(--surface))}
+.rpick{display:flex;gap:4px;padding:4px 8px;border-radius:999px;border:1px solid var(--border);background:var(--surface);box-shadow:var(--lift)}
+.rpick button{background:none;border:0;font-size:16px;padding:2px 5px;cursor:pointer;border-radius:8px}
+.rpick button:hover{background:var(--border)}
+.qrep{font-size:12px;padding:6px 10px;background:rgba(166,124,55,.10);border:1px solid rgba(166,124,55,.22);border-radius:10px;margin-bottom:6px;text-align:left;opacity:.92}
+.repbar{display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid color-mix(in srgb,var(--gold) 40%,var(--border));border-radius:14px;background:var(--surface);font-size:13px}
+.repbar span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.srow{display:flex;align-items:center;gap:12px;min-height:28px}
+.slbl{font-size:12px;color:var(--muted);width:66px;flex:none}
+.stabs{display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;flex:1}
+.stabs::-webkit-scrollbar{display:none}
+.stab{background:none;border:0;border-bottom:1.5px solid transparent;color:var(--muted);font:500 13px "Plus Jakarta Sans",sans-serif;padding:4px 0;cursor:pointer;white-space:nowrap}
+.stab.on{color:var(--text);border-color:var(--gold)}
+.tmeta{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--muted);gap:8px;font-variant-numeric:tabular-nums}
+.tmeta span{display:inline-flex;align-items:center;gap:5px}
+.qacts{display:flex;align-items:center;justify-content:center;gap:14px}
+.tbar{height:2px;border-radius:99px;background:var(--border);overflow:hidden}
+.tfill{height:100%;background:var(--gold);transition:width .25s linear}
+.tfill.ko{background:var(--ko)}
+.recbar{display:flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--ko);border-radius:999px;background:var(--surface);flex:1;min-height:44px;font-variant-numeric:tabular-nums}
+.recdot{width:8px;height:8px;border-radius:50%;background:var(--ko);animation:b 1s infinite}
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (min-width:640px){.stats-grid{grid-template-columns:repeat(4,1fr)}}
+.stat-box{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:16px;display:grid;gap:4px}
+.stat-box b{font:700 26px "Plus Jakarta Sans",sans-serif;letter-spacing:-.03em;color:var(--gold);font-variant-numeric:tabular-nums}
+.stat-box small{color:var(--muted);font-size:13px}
+.sec-t{font:700 15px "Plus Jakarta Sans",sans-serif;margin:8px 0 0}
+.card-item{display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.card-item p{margin:0;flex:1;font-size:14px;line-height:1.4}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--border);color:var(--gold)}
+.badge.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.badge.ko{color:var(--ko);border-color:color-mix(in srgb,var(--ko) 40%,transparent)}
+.seg{display:grid;grid-template-columns:1fr 1fr;padding:4px;border-radius:999px;background:var(--surface);border:1px solid var(--border)}
+.seg button{border:0;background:none;color:var(--muted);padding:9px;border-radius:999px;font:500 14px "Plus Jakarta Sans",sans-serif;cursor:pointer;white-space:nowrap}
+.seg button.on{background:var(--btn);color:var(--onbtn)}
+.seg3{grid-template-columns:repeat(3,1fr)}
+.confbar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0 12px}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.78);backdrop-filter:blur(6px);z-index:60;display:flex;align-items:center;justify-content:center;padding:20px}
+.modal-card{width:100%;max-width:380px;background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:22px;display:grid;gap:12px;box-shadow:var(--lift)}
+.lb-img{max-width:100%;max-height:82dvh;border-radius:18px;object-fit:contain}
+.lb-close{position:fixed;top:max(16px,env(safe-area-inset-top,16px));right:16px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.22);background:rgba(15,15,18,.75);color:#fff;font-size:18px;cursor:pointer;display:grid;place-items:center}
+.cmp-wrap{position:relative}
+.plus-pop{position:absolute;bottom:54px;left:0;background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:6px;display:grid;gap:2px;box-shadow:var(--lift);z-index:35;min-width:195px}
+.plus-pop button{background:none;border:0;color:var(--text);font:500 14px "Plus Jakarta Sans",sans-serif;text-align:left;padding:10px 12px;border-radius:12px;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:42px}
+.plus-pop button:hover{background:var(--bg)}
+.imgbar{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.imgbar img{width:46px;height:46px;border-radius:10px;object-fit:cover;flex:none}
+.imgbar span{flex:1;font-size:13px;color:var(--muted)}
+.vid{display:block;width:236px;max-width:100%;max-height:280px;border-radius:16px;margin:0 0 4px;background:#000;object-fit:cover}
+.b:has(.vid){width:248px;padding:6px 6px 9px}.b:has(.vid) time{padding-right:8px}
+.aplay-wave{cursor:pointer}
+.vid-overlay{position:fixed;inset:0;background:#000;z-index:85;display:none;flex-direction:column;justify-content:space-between;padding:max(18px,env(safe-area-inset-top,18px)) 18px max(22px,env(safe-area-inset-bottom,22px))}
+.vid-overlay.on{display:flex}
+.vid-top{display:flex;align-items:center;justify-content:space-between;color:#fff;z-index:2}
+.vid-stage{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;margin:12px 0}
+.vid-stage video{width:100%;max-width:420px;max-height:100%;aspect-ratio:3/4;object-fit:cover;border-radius:26px;background:#111}
+.vid-stage video.mirror{transform:scaleX(-1)}
+.vid-foot{display:flex;align-items:center;justify-content:center;gap:16px}
+.vid-recbtn{width:68px;height:68px;border-radius:50%;border:3px solid #fff;background:var(--ko);cursor:pointer;display:grid;place-items:center;transition:transform .15s}
+.vid-recbtn.rec{border-radius:18px;width:54px;height:54px}
+.lock-overlay{position:fixed;inset:0;background:var(--bg);z-index:95;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;gap:22px}
+.lock-overlay.on{display:flex}
+.pin-dots{display:flex;gap:14px;margin:4px 0}
+.pin-dot{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--muted);transition:background-color .15s,border-color .15s,transform .15s}
+.pin-dot.on{background:var(--gold);border-color:var(--gold);transform:scale(1.1)}
+.pin-dots.err{animation:shake .32s}
+.keypad{display:grid;grid-template-columns:repeat(3,72px);gap:12px}
+.kbtn{width:72px;height:72px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--text);font:600 22px "Plus Jakarta Sans",sans-serif;cursor:pointer;display:grid;place-items:center;transition:transform .1s,background-color .15s}
+.kbtn:active{transform:scale(.93);background:var(--border)}
+.kbtn.ghost{border-color:transparent;background:transparent;font-size:14px;color:var(--muted)}
+.confetti-layer{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:80}
+.confetti-bit{position:fixed;top:-12px;width:7px;height:11px;border-radius:2px;animation:cfall 1.6s cubic-bezier(.2,.8,.3,1) forwards}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@keyframes cfall{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(105dvh) rotate(520deg);opacity:0}}
+@keyframes cardIn{0%{opacity:0;transform:translateY(10px) scale(.97)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes b{0%,80%,100%{opacity:.25}40%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.cardm,.recap-card,.gage-note{animation:none}.confetti-layer{display:none}}
 </style>
 </head>
 <body>
 <main id="app"></main>
+<div id="vid-overlay" class="vid-overlay"></div>
+<div id="lock-overlay" class="lock-overlay"></div>
 <div id="toast"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
 <script>
-const CARDS = {
- action:['Fais ta meilleure imitation d’un animal pendant 10 secondes.','Chante le refrain de ta chanson préférée à voix haute.','Fais 10 pompes ou 15 squats.','Parle avec un accent de ton choix jusqu’à ton prochain tour.','Fais un compliment sincère à chaque joueur.','Danse 20 secondes sans musique.','Imite un autre joueur et laisse le groupe deviner qui c’est.','Fais un selfie avec la pire grimace possible.'],
- verite:['Quelle est ta plus grande peur irrationnelle ?','Quel est le dernier mensonge que tu as raconté ?','Quelle chanson écoutes-tu en secret sans l’assumer ?','Quel est ton pire souvenir de gêne ?','Quelle est la pire excuse que tu aies donnée pour annuler une sortie ?','Quel message regrettes-tu le plus d’avoir envoyé ?','Quelle habitude de toi est la plus bizarre ?','Quel talent caché as-tu que personne ne connaît ?']
+const THEMES={
+ soft:{label:'Soft',desc:'Doux & complice',
+  action:[
+   'Fais un compliment très précis et sincère à ton partenaire.',
+   'Envoie une photo de ce que tu as juste devant toi.',
+   'Envoie un message vocal de 5 secondes pour souhaiter une belle journée.',
+   'Fais ta meilleure imitation d’un animal pendant 10 secondes en vocal.',
+   'Dessine quelque chose vite fait sur un papier et montre-le en photo.',
+   'Donne trois qualités que tu préfères chez ton partenaire.',
+   'Prends une photo d’un coin de ta pièce qui te calme.',
+   'Raconte un mini souvenir heureux de ton enfance en vocal.',
+   'Écris un poème de trois lignes sur la météo du jour.',
+   'Envoie la dernière photo de paysage ou de nourriture dans ta galerie.',
+   'Décris ton humeur du moment uniquement avec une chanson.',
+   'Dis à ton partenaire quelque chose que tu admires chez lui cette semaine.',
+   'Montre en photo ce que tu es en train de boire ou manger.',
+   'Fais une liste de 3 petits bonheurs simples de ta journée.'
+  ],
+  verite:[
+   'Quelle est ta plus grande peur irrationnelle ?',
+   'Quel petit moment de ta semaine t’a rendu heureux ?',
+   'Quel est le premier souvenir qui te revient quand tu penses à nous ?',
+   'Quelle chanson écoutes-tu en secret sans l’assumer ?',
+   'Quel est ton rêve le plus étrange récemment ?',
+   'Quelle habitude chez toi te fait rire toi-même ?',
+   'Quel endroit te donne instantanément un sentiment de paix ?',
+   'Quelle qualité recherches-tu le plus chez les gens proches ?',
+   'Si tu pouvais revivre un dimanche parfait, ce serait lequel ?',
+   'Quel film ou série peux-tu revoir dix fois sans te lasser ?',
+   'Quelle petite attention te fait toujours sourire ?',
+   'Qu’est-ce qui te manque le plus de ton enfance ?',
+   'Quelle compétence aimerais-tu apprendre cette année ?',
+   'Quel est ton meilleur souvenir de vacances ?'
+  ],
+  prefer:[
+   {q:'Pour un dimanche idéal ensemble :',a:'Matinée sous la couette sans réveil',b:'Balade matinale café à la main'},
+   {q:'En voyage à deux :',a:'Tout planifier à la minute',b:'Partir à l’improvisation totale'},
+   {q:'Pour une soirée tranquille :',a:'Cuisiner un bon plat maison',b:'Commander et lancer un film'},
+   {q:'Si on adoptait un animal :',a:'Un chat indépendant et câlin',b:'Un chien joueur et collant'},
+   {q:'Pour communiquer la journée :',a:'Des longs vocaux spontanés',b:'Des petits messages rapides'},
+   {q:'Comme super-pouvoir du quotidien :',a:'Lire les pensées 5 minutes/jour',b:'Mettre le temps sur pause 1 heure'}
+  ]},
+ drole:{label:'Drôle',desc:'Absurde & spontané',
+  action:[
+   'Envoie un selfie avec la pire grimace possible.',
+   'Parle avec un accent exagéré dans un message vocal de 10 secondes.',
+   'Fais 10 pompes ou 15 squats tout de suite.',
+   'Chante le refrain de ta chanson préférée en vocal.',
+   'Décris ta journée uniquement avec 5 emojis.',
+   'Envoie le dernier meme ou image drôle de ta galerie.',
+   'Prends une photo avec un objet insolite posé sur la tête.',
+   'Fais une déclaration dramatique à ton frigo ou ta plante en vocal.',
+   'Écris la suite du message les yeux fermés sans corriger.',
+   'Imite un présentateur météo qui annonce une tempête de paillettes en vocal.',
+   'Montre en photo tes chaussettes du moment.',
+   'Invente un slogan publicitaire absurde sur ton partenaire.',
+   'Fais un bruitage de film d’action pendant 5 secondes en vocal.',
+   'Prends une photo d’un objet banal comme si c’était une œuvre d’art.'
+  ],
+  verite:[
+   'Quel est ton pire souvenir de gêne en public ?',
+   'Quelle est la pire excuse que tu aies donnée pour annuler une sortie ?',
+   'Quel message regrettes-tu le plus d’avoir envoyé ?',
+   'Quelle théorie absurde as-tu déjà crue enfant ?',
+   'Quel objet inutile as-tu acheté sur un coup de tête ?',
+   'Si tu devais survivre avec un seul plat toute ta vie, ce serait lequel ?',
+   'Quelle recherche Google dans ton historique serait la plus dure à expliquer ?',
+   'Quelle coupe de cheveux ou tenue du passé aimerais-tu effacer des photos ?',
+   'As-tu déjà fait semblant de comprendre quelqu’un alors que pas du tout ?',
+   'Quel mensonge complètement inutile as-tu déjà raconté ?',
+   'Quelle habitude bizarre fais-tu quand personne ne regarde ?',
+   'Quel surnom ridicule t’a-t-on déjà donné ?',
+   'Si ta vie était une sitcom, quel serait le gag récurrent sur toi ?',
+   'Quelle chanson te reste dans la tête dès que tu l’entends 2 secondes ?'
+  ],
+  prefer:[
+   {q:'Tu préfères :',a:'Avoir le hoquet avant chaque fou rire',b:'Parler avec un accent aléatoire chaque lundi'},
+   {q:'En public :',a:'Trébucher sans tomber devant tout le monde',b:'Dire « vous aussi » quand le serveur dit bon appétit'},
+   {q:'Sur une île déserte avec une seule chose :',a:'Un wifi mais 1% de batterie infini',b:'Une enceinte qui joue une seule musique'},
+   {q:'Pour toujours :',a:'Ne manger que des plats trop salés',b:'Ne boire que des boissons tièdes'},
+   {q:'Si ton téléphone parlait :',a:'Il lirait tes notes secrètes à voix haute',b:'Il montrerait tes 5 dernières photos'},
+   {q:'Tu préfères :',a:'Chanter tout ce que tu veux dire pendant 1h',b:'Marcher en crabe jusqu’à la cuisine'}
+  ]},
+ couple:{label:'Couple',desc:'Romantique & proche',
+  action:[
+   'Envoie un vocal pour dire ce que tu aimes le plus chez ton partenaire.',
+   'Planifie notre prochaine sortie idéale en 3 phrases.',
+   'Envoie une photo d’un endroit ou objet qui te fait penser à nous.',
+   'Écris une courte déclaration en deux phrases poétiques.',
+   'Propose un défi doux à faire la prochaine fois qu’on se voit.',
+   'Dis en vocal le surnom que tu préfères donner à l’autre.',
+   'Envoie la plus belle photo que tu aies de nous deux ou d’un moment partagé.',
+   'Décris précisément ce qui t’a fait craquer au début de notre histoire.',
+   'Chuchote un petit mot tendre dans un vocal de 5 secondes.',
+   'Donne 3 choses que tu as hâte de faire ensemble ce mois-ci.',
+   'Écris une note d’amour de maximum 12 mots.',
+   'Raconte le moment où tu t’es senti le plus proche de moi récemment.',
+   'Prends une photo de ta main ou d’un détail du moment pour dire bonjour.',
+   'Donne un titre de film à notre duo et explique pourquoi.'
+  ],
+  verite:[
+   'Quel est ton moment préféré qu’on ait passé ensemble ?',
+   'Qu’est-ce qui te fait craquer à coup sûr chez moi ?',
+   'Quelle petite attention te touche le plus au quotidien ?',
+   'Quel voyage rêverais-tu qu’on fasse tous les deux ?',
+   'Qu’as-tu pensé la toute première fois qu’on s’est vus ?',
+   'Quelle promesse aimerais-tu qu’on se fasse cette année ?',
+   'Quel est le défaut chez moi que tu trouves secrètement attendrissant ?',
+   'À quel moment de la journée penses-tu le plus souvent à moi ?',
+   'Quelle chanson te fait immédiatement penser à nous ?',
+   'Quel rituel de couple aimerais-tu qu’on garde toujours ?',
+   'Qu’est-ce que tu n’as jamais osé me demander par timidité ?',
+   'Quel plat ou recette aimerais-tu qu’on cuisine ensemble ?',
+   'Quelle photo de nous est ta préférée et pourquoi ?',
+   'Qu’est-ce qui te rassure le plus dans notre relation ?'
+  ],
+  prefer:[
+   {q:'Pour une surprise :',a:'Un week-end improvisé à la dernière minute',b:'Un dîner parfait préparé dans le détail'},
+   {q:'Comme attention du quotidien :',a:'Un message inattendu au milieu de la journée',b:'Un long câlin dès les retrouvailles'},
+   {q:'Pour fêter notre prochain cap :',a:'Une nuit insolite en pleine nature',b:'Un hôtel chic en bord de mer'},
+   {q:'Le soir ensemble :',a:'Discuter pendant des heures sans téléphone',b:'S’endormir collés devant une série'},
+   {q:'Pour garder nos souvenirs :',a:'Un album photo imprimé chaque année',b:'Une boîte secrète de petits mots'},
+   {q:'En désaccord :',a:'En parler à chaud tout de suite',b:'Laisser retomber 20 minutes puis câlin'}
+  ]},
+ hot:{label:'Hot',desc:'Érotique & très coquin',
+  action:[
+   'Envoie un vocal très lent et soufflé où tu décris exactement comment tu voudrais me déshabiller ce soir.',
+   'Prends une photo suggestive d’une partie de ton corps dénudée (épaule, hanche, cuisse ou torse) sans tout montrer.',
+   'Décris en 3 phrases un scénario très chaud et sans filtre que tu veux qu’on réalise ensemble au prochain moment seul.',
+   'Retire un vêtement maintenant et envoie une photo preuve en gros plan ou du vêtement posé au sol.',
+   'Envoie un vocal de 10 secondes en gémissant doucement ou en murmurant ce qui te fait le plus jouir.',
+   'Envoie une photo ou capsule vidéo de toi en train de te mordre la lèvre avec un regard brûlant.',
+   'Donne un ordre coquin précis que ton partenaire devra exécuter dès vos prochaines retrouvailles.',
+   'Décris avec des mots crus et sensuels l’endroit précis où tu as envie que je t’embrasse et te caresse longtemps.',
+   'Envoie une photo en sous-vêtements ou en tenue très légère (ou montre la texture sur ta peau).',
+   'Écris un message ultra érotique commençant par « Ce soir, je te plaque contre… » en détaillant la suite.',
+   'Fais un vocal où tu racontes le dernier moment intime à deux qui t’a fait perdre le contrôle.',
+   'Enregistre une courte capsule vidéo de 5 secondes très sensuelle en passant lentement la main sur ton cou ou ta taille.',
+   'Avoue en détail quelle zone érogène te rend totalement faible quand on la touche ou qu’on la lèche.',
+   'Choisis un jeu de rôle brûlant (inconnu à l’hôtel, massage qui dérape…) et lance la première réplique en message.',
+   'Décris étape par étape comment tu aimerais faire monter la pression pendant 10 minutes avant de passer à l’acte.',
+   'Envoie un indice photo de l’endroit chez toi où tu aimerais qu’on fasse l’amour dès que possible.'
+  ],
+  verite:[
+   'Quel est ton fantasme le plus tabou ou le plus cru que tu n’as encore jamais osé demander ?',
+   'Quelle position te donne le plus de plaisir intense et pourquoi ?',
+   'Qu’est-ce qui te fait monter l’excitation le plus vite : la domination, la lenteur, les mots sales ou la surprise ?',
+   'Quel est l’endroit le plus risqué ou interdit où tu rêves qu’on le fasse ensemble ?',
+   'As-tu déjà pensé à moi en te caressant seul(e) cette semaine ? Raconte à quoi tu pensais.',
+   'Quelle tenue ou lingerie te fait immédiatement craquer et perdre toute retenue ?',
+   'Qu’aimerais-tu qu’on teste absolument au lit (accessoire, rôle, endroit, rythme) la prochaine fois ?',
+   'Quelle partie précise de mon corps as-tu le plus envie de toucher, embrasser ou mordiller en ce moment ?',
+   'Préfères-tu quand je prends fermement le contrôle ou quand tu me soumets doucement ?',
+   'Quel mot coquin ou phrase prononcée à l’oreille te fait instantanément frissonner d’envie ?',
+   'Quel a été ton orgasme ou moment le plus fort avec moi, et qu’est-ce qui l’a déclenché ?',
+   'Combien de temps pourrais-tu tenir devant des caresses lentes si tu n’avais pas le droit de me toucher en retour ?',
+   'Si je te rejoignais nu(e) dans ton lit dans exactement 2 minutes, quel serait ton tout premier geste ?',
+   'Aimerais-tu qu’on essaie les yeux bandés, les poignets attachés ou un massage intégral à l’huile chaude ?',
+   'Quel souvenir chaud de nous deux te fait encore sourire ou rougir en pleine journée ?',
+   'Y a-t-il quelque chose que tu fais semblant de ne pas vouloir alors que ça t’excite énormément ?'
+  ],
+  prefer:[
+   {q:'Pour démarrer la nuit :',a:'Préliminaires lents et torrides pendant 30 minutes',b:'Passage direct, intense et sauvage contre le mur'},
+   {q:'Pendant l’acte :',a:'Des mots très crus murmurés juste au creux de l’oreille',b:'Des regards brûlants et des gestes qui prennent le contrôle'},
+   {q:'Tu préfères :',a:'Avoir les yeux bandés et subir chaque caresse',b:'Mener le jeu et garder l’autre à ta merci'},
+   {q:'Pour pimenter :',a:'Un sexting / photos coquines toute la journée avant de se voir',b:'Une surprise très chaude dès l’ouverture de la porte'},
+   {q:'Comme terrain de jeu :',a:'Sous la douche brûlante ou dans un bain à la bougie',b:'Dans une chambre d’hôtel avec un grand miroir'},
+   {q:'Sur le rythme :',a:'Lenteur extrême qui fait monter le désir à bloc',b:'Rythme effréné sans reprendre son souffle'},
+   {q:'Jeu sensuel :',a:'Glaçon qui glisse lentement sur la peau nue',b:'Huile chaude et massage intégral très intime'},
+   {q:'Pour finir en beauté :',a:'Deuxième round immédiat dans la foulée',b:'Câlin peau contre peau et caresses douces'}
+  ]},
+ soiree:{label:'Soirée',desc:'Festif & sans retenue',
+  action:[
+   'Fais une danse de 15 secondes ou mime une star de rock en photo.',
+   'Envoie un vocal théâtral comme dans un film dramatique.',
+   'Invente un slogan absurde sur ton partenaire en vocal.',
+   'Bois un grand verre d’eau cul sec et prouve-le en photo.',
+   'Imite une célébrité en vocal et laisse l’autre deviner qui c’est.',
+   'Prends une photo avec un objet insolite posé sur ta tête.',
+   'Appelle ou fais un toast solennel en vocal pour votre duo.',
+   'Montre en photo la chose la plus colorée autour de toi.',
+   'Fais un freestyle rap de 4 rimes sur ton partenaire en vocal.',
+   'Pose devant ton miroir comme sur une couverture de magazine et envoie la photo.',
+   'Raconte une anecdote vraie ou fausse en 10 secondes sans bafouiller.',
+   'Envoie 3 emojis qui résument ton dernier week-end et explique.',
+   'Fais un clin d’œil exagéré en selfie.',
+   'Donne un surnom de DJ à ton partenaire et annonce son entrée en vocal.'
+  ],
+  verite:[
+   'Quel est le dernier mensonge que tu as raconté ?',
+   'Quelle folie de soirée n’as-tu jamais racontée à tes parents ?',
+   'Quel secret drôle gardes-tu depuis des années ?',
+   'Quelle est la chose la plus impulsive que tu aies faite ?',
+   'Qui dans ton entourage ferait le pire colocataire et pourquoi ?',
+   'Quel talent caché as-tu que presque personne ne connaît ?',
+   'Quelle est la soirée la plus mémorable de ta vie ?',
+   'As-tu déjà quitté une soirée en douce sans prévenir personne ?',
+   'Quelle célébrité inviterais-tu en premier à ton anniversaire ?',
+   'Quel est le pire achat que tu aies fait tard le soir ?',
+   'Quelle chanson te fait lever automatiquement pour danser ?',
+   'Quel est le pari le plus fou que tu aies accepté ?',
+   'Quelle anecdote te fait encore rire rien qu’en y repensant ?',
+   'Si tu organisais la fête parfaite ce soir, quel serait le thème ?'
+  ],
+  prefer:[
+   {q:'En soirée :',a:'Être le DJ qui gère toute la playlist',b:'Être au centre de la piste toute la nuit'},
+   {q:'Le lendemain matin :',a:'Brunch géant avec toute la bande',b:'Silence absolu et canapé en duo'},
+   {q:'Pour une fête :',a:'Un karaoké sans pitié',b:'Des jeux de société qui tournent au chaos'},
+   {q:'Tu préfères :',a:'Finir la soirée en after improvisé',b:'Rentrer tôt mais avec un énorme snack'},
+   {q:'Si on fait un road-trip :',a:'Festival de musique en plein air',b:'Cabane isolée avec jeux et musique'},
+   {q:'Sur scène :',a:'Chanter devant 200 personnes',b:'Faire un discours improvisé de 2 minutes'}
+  ]}
 };
+
+const GAGES=[
+ 'Gage : envoie un vocal de 5 secondes pour te faire pardonner.',
+ 'Gage : fais un compliment sincère et précis dès maintenant.',
+ 'Gage : envoie un selfie grimace ou souris avec un objet drôle.',
+ 'Gage : offre un point bonus moral en écrivant une mini-déclaration.',
+ 'Gage : décris ta prochaine envie de sortie en une phrase.'
+];
+
+const EMOJIS=['❤️','😂','🔥','😮','👏'];
+const TIMERS=[0,30,60,90];
+const ROUNDS=[0,6,10,16];
+const JOKERS_OPT=[1,2,3];
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=document.getElementById('app');
-const LS='aov_v2',DEF={url:'',key:''},AUTO=false;
-let cfg=null,supa=null,db=null,me=localStorage.getItem('aov_player_id');
+let me=localStorage.getItem('aov_player_id');
 if(!me){me=crypto.randomUUID();localStorage.setItem('aov_player_id',me)}
 let room=null,G=null,stop=()=>{},ready=false,name=localStorage.getItem('aov_name')||'';
-let demo=false,ACCT=false,USER=null;const MEM={},SU={};
+let demo=false,ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
+let SETUP=false,SETUP_CFG={theme:'couple',timer:60,rounds:0,jokers:2};
+let REPLY=null,PICK_REACT=null,REC=null,TIMER_INT=null,REC_INT=null,PRES_INT=null,TYPE_TO=null;
+let LAST_TAP={id:null,ts:0},DEL_ASK=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='';
+let PLUS_MENU=false,PENDING_IMG=null,VREC=null,VREC_INT=null;
+let THEME_MODE=localStorage.getItem('aov_theme')||'';
+function pinHash(p){let h=2166136261;const s='duova:'+p;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return(h>>>0).toString(16)}
+let PIN_HASH=localStorage.getItem('aov_pin')||'';
+let LOCKED=!!PIN_HASH,PIN_ENTRY='',PIN_ERR=false,HIDDEN_AT=0;
+let PRESENCE={};
+let AUD={id:null,el:null,playing:false,cur:0,dur:0,seekRatio:null};
+let PWA_PROMPT=null,PWA_INSTALLED=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
+const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'');
+const MEM={};
+function applyTheme(mode){
+ THEME_MODE=mode==='light'||mode==='dark'?mode:'';
+ if(THEME_MODE){localStorage.setItem('aov_theme',THEME_MODE);document.documentElement.dataset.theme=THEME_MODE}
+ else{localStorage.removeItem('aov_theme');delete document.documentElement.dataset.theme}
+ const isDark=THEME_MODE==='dark'||(!THEME_MODE&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+ const meta=document.querySelector('meta[name="theme-color"]');
+ if(meta)meta.setAttribute('content',isDark?'#0a0a0b':'#fbfbfa');
+}
+applyTheme(THEME_MODE);
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(!THEME_MODE)applyTheme('')});
+function renderLock(){
+ const el=$('lock-overlay');if(!el)return;
+ if(!LOCKED||!PIN_HASH){el.className='lock-overlay';el.innerHTML='';return}
+ el.className='lock-overlay on';
+ const dots=[0,1,2,3].map(i=>`<span class="pin-dot${i<PIN_ENTRY.length?' on':''}"></span>`).join('');
+ const keys=['1','2','3','4','5','6','7','8','9','Effacer','0','⌫'].map(k=>{
+  if(k==='Effacer')return `<button class="kbtn ghost" data-a="pinclear">Effacer</button>`;
+  if(k==='⌫')return `<button class="kbtn ghost" data-a="pinback" aria-label="Effacer">⌫</button>`;
+  return `<button class="kbtn" data-a="pinkey:${k}">${k}</button>`;
+ }).join('');
+ el.innerHTML=`<div class="brand" style="transform:scale(1.15)">${LOGO}</div><p class="mut">Entre ton code PIN</p><div class="pin-dots${PIN_ERR?' err':''}">${dots}</div><div class="keypad">${keys}</div>`;
+}
+function readInviteCode(){
+ try{
+  const u=new URL(location.href);
+  const qp=(u.searchParams.get('join')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(/^[A-Z0-9]{5}$/.test(qp))return qp;
+  const pm=u.pathname.match(/^\/join\/([A-Za-z0-9]{5})$/i);
+  if(pm)return pm[1].toUpperCase();
+ }catch{}
+ const h=location.hash.slice(1).toUpperCase().replace(/[^A-Z0-9]/g,'');
+ return /^[A-Z0-9]{5}$/.test(h)?h:'';
+}
+let PENDING_JOIN=readInviteCode();
+const inviteUrl=c=>`${location.origin}/?join=${c}`;
+function clearInviteUrl(){
+ PENDING_JOIN='';
+ try{
+  const u=new URL(location.href);
+  if(u.searchParams.has('join')||/^\/join\//i.test(u.pathname)||u.hash)history.replaceState(null,'','/');
+ }catch{}
+}
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3200)}
-function getConfig(){try{const c=JSON.parse(localStorage.getItem(LS)||'{}');return c.url?c:DEF}catch{return DEF}}
-async function signIn(c){const {data:{session}}=await c.auth.getSession();if(session){me=session.user.id;USER=session.user;return}const {data,error}=await c.auth.signInAnonymously();if(error)throw new Error('Active « Anonymous sign-ins » dans Supabase (Authentication > Providers).');me=data.user.id;USER=data.user}
-function saveConfig(url,key){localStorage.setItem(LS,JSON.stringify({url:url.trim(),key:key.trim()}))}
+function urlB64ToUint8(b64){const pad='='.repeat((4-b64.length%4)%4),s=(b64+pad).replace(/-/g,'+').replace(/_/g,'/');const raw=atob(s);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))}
+async function syncPushSubscriptions(silent=true){
+ if(demo||!('serviceWorker' in navigator)||!('PushManager' in window)||Notification.permission!=='granted')return false;
+ try{
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub){
+   const {publicKey}=await api('/api/push/key');
+   sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64ToUint8(publicKey)});
+  }
+  const targets=[...new Set([...(room?[room]:[]),...rooms()])];
+  await Promise.all(targets.map(c=>fetch('/api/rooms/'+encodeURIComponent(c)+'/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:me,subscription:sub})}).catch(()=>{})));
+  return true;
+ }catch(e){if(!silent)toast('Push indisponible sur ce navigateur');return false}
+}
 
-const baseGame=()=>({players:[],tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Paris',host:me,rev:0,msgs:[],game:null,streak:{n:0,best:0,last:'',day:'',done:{}},custom:{action:[],verite:[]},seen:[]});
-// Stockage : Supabase (zip) ou base partagée Claude (artefact)
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();PWA_PROMPT=e;if(ready)render()});
+window.addEventListener('appinstalled',()=>{PWA_INSTALLED=true;PWA_PROMPT=null;toast('DUOVA installé sur ton écran');render()});
+window.addEventListener('online',()=>{if(ready)render()});
+window.addEventListener('offline',()=>{if(ready)render()});
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}
+
+function celebrate(){
+ if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const layer=document.createElement('div');layer.className='confetti-layer';
+ const cols=['var(--gold)','var(--ok)','#f5f5f7','#d8b878'];
+ for(let i=0;i<26;i++){
+  const bit=document.createElement('span');bit.className='confetti-bit';
+  bit.style.left=(Math.random()*100).toFixed(1)+'vw';
+  bit.style.background=cols[i%cols.length];
+  bit.style.animationDelay=(Math.random()*0.35).toFixed(2)+'s';
+  bit.style.opacity='0.9';
+  layer.appendChild(bit);
+ }
+ document.body.appendChild(layer);
+ setTimeout(()=>layer.remove(),2100);
+}
+
+const baseGame=()=>({
+ players:[],tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Paris',host:me,rev:0,
+ msgs:[],game:null,streak:{n:0,best:0,last:'',day:'',done:{}},
+ custom:{action:[],verite:[]},seen:[],
+ stats:{done:0,passed:0,refused:0,actions:0,verites:0,prefers:0,byPlayer:{}},
+ moments:[],history:[]
+});
+function ensureShape(g){
+ g.custom=g.custom||{action:[],verite:[]};
+ g.custom.action=g.custom.action||[];g.custom.verite=g.custom.verite||[];
+ g.seen=g.seen||[];
+ g.stats=g.stats||{done:0,passed:0,refused:0,actions:0,verites:0,prefers:0,byPlayer:{}};
+ g.stats.prefers=g.stats.prefers||0;
+ g.stats.byPlayer=g.stats.byPlayer||{};
+ g.moments=g.moments||[];
+ g.history=g.history||[];
+ return g;
+}
+async function api(url,opts){
+ const res=await fetch(url,{headers:{'Content-Type':'application/json'},...opts});
+ const data=await res.json().catch(()=>({}));
+ if(!res.ok)throw Object.assign(new Error(data.error||'Erreur serveur'),{status:res.status,data});
+ return data;
+}
 const S={
- async get(c){if(demo)return MEM[c]?structuredClone(MEM[c]):null;if(supa){const {data,error}=await supa.from('aov_rooms').select('state').eq('code',c).maybeSingle();if(error)throw error;return data?data.state:null}const s=await db.doc('rooms/'+c).get();return s.exists?s.data():null},
- async add(c,g){if(demo){MEM[c]=structuredClone(g);return}if(supa){const {error}=await supa.from('aov_rooms').insert({code:c,state:g,members:[me]});if(error)throw error;return}if(await S.get(c))throw new Error('Code déjà pris, réessaie.');await db.doc('rooms/'+c).set(g)},
- async put(c,g,rev){if(demo){if((MEM[c]?.rev||0)!==rev)return false;MEM[c]=structuredClone(g);return true}if(supa){const {data,error}=await supa.from('aov_rooms').update({state:g}).eq('code',c).eq('state->>rev',String(rev)).select('code');if(error)throw error;return !!(data&&data.length)}await db.doc('rooms/'+c).set(g);return true},
- async del(c){if(demo){delete MEM[c];return}if(supa)await supa.from('aov_rooms').delete().eq('code',c);else await db.doc('rooms/'+c).delete()}
+ async get(c){if(demo)return MEM[c]?structuredClone(MEM[c]):null;try{const d=await api('/api/rooms/'+encodeURIComponent(c));return d.state}catch(e){if(e.status===404)return null;throw e}},
+ async add(c,g){if(demo){MEM[c]=structuredClone(g);return}await api('/api/rooms',{method:'POST',body:JSON.stringify({code:c,state:g})})},
+ async put(c,g,rev){if(demo){if((MEM[c]?.rev||0)!==rev)return false;MEM[c]=structuredClone(g);return true}try{await api('/api/rooms/'+encodeURIComponent(c),{method:'PUT',body:JSON.stringify({state:g,rev})});return true}catch(e){if(e.status===409)return false;throw e}},
+ async del(c){if(demo){delete MEM[c];return}await api('/api/rooms/'+encodeURIComponent(c),{method:'DELETE'})}
 };
-// Lecture, modification, écriture avec contrôle de version : plus de votes perdus
 async function mut(fn,c=room){
  if(!c)return null;
  try{for(let i=0;i<5;i++){
   const cur=await S.get(c);if(!cur){toast('Salon introuvable.');return null}
-  const g=structuredClone(cur),rev=g.rev||0,r=fn(g);
+  const g=ensureShape(structuredClone(cur)),rev=g.rev||0,r=fn(g);
   if(r===false)return null;if(typeof r==='string'){toast(r);return null}
   g.rev=rev+1;
   if(await S.put(c,g,rev)){if(c===room){G=g;render()}return g}
  }toast('Réseau chargé, réessaie.')}catch(e){toast(e.message||'Synchronisation impossible')}
  return null}
-function apply(s){if(s&&(s.rev||0)>(G?.rev||0)){G=s;render()}}
-function gone(){if(room){toast('Le salon a été supprimé.');detach()}}
-function detach(){stop();stop=()=>{};room=null;G=null;loadHome()}
-function enter(c,g){room=c;G=g;const l=rooms();if(!l.includes(c))localStorage.setItem('aov_rooms',JSON.stringify([...l,c]));subscribe();render()}
-function subscribe(){stop();if(demo)return;
- if(supa){const ch=supa.channel('aov-'+room).on('postgres_changes',{event:'*',schema:'public',table:'aov_rooms',filter:'code=eq.'+room},p=>p.eventType==='DELETE'?gone():apply(p.new?.state)).subscribe();stop=()=>supa.removeChannel(ch)}
- else{const off=db.doc('rooms/'+room).onSnapshot(s=>s.exists?apply(s.data()):gone(),()=>{});stop=typeof off==='function'?off:()=>{}}}
-// Série : un jour compte quand les deux joueurs ont chacun validé un tour
+
+function sendPresence(status){
+ if(!room)return;
+ if(demo){
+  if(G?.players.some(p=>p.id==='bot'))PRESENCE.bot={status:'online',ts:Date.now()};
+  return;
+ }
+ fetch('/api/rooms/'+encodeURIComponent(room)+'/presence',{
+  method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({pid:me,status}),keepalive:status==='offline'
+ }).catch(()=>{});
+}
+
+function apply(s){
+ if(s&&(s.rev||0)>(G?.rev||0)){
+  const prevSk=G?.streak?.n||0;
+  G=ensureShape(s);
+  if((G.streak?.n||0)>prevSk)celebrate();
+  render();
+ }
+}
+function gone(){if(room){toast('Le duo a été supprimé.');detach()}}
+function stopAudio(){if(AUD.el){try{AUD.el.pause()}catch{}AUD.el=null}AUD={id:null,el:null,playing:false,cur:0,dur:0}}
+function detach(){
+ sendPresence('offline');
+ stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null};
+ cancelRec();cancelVid();stopAudio();room=null;G=null;VIEW='chat';SETUP=false;REPLY=null;PENDING_IMG=null;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;PRESENCE={};loadHome();
+}
+function enter(c,g){
+ room=c;G=ensureShape(g);VIEW='chat';SETUP=false;REPLY=null;PENDING_IMG=null;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;PRESENCE={};
+ if(!demo){const l=rooms();if(!l.includes(c))localStorage.setItem('aov_rooms',JSON.stringify([...l,c]));syncPushSubscriptions(true)}
+ subscribe();render();
+}
+function subscribe(){
+ stop();
+ clearInterval(PRES_INT);
+ if(demo){
+  PRESENCE.bot={status:'online',ts:Date.now()};
+  PRES_INT=setInterval(()=>{if(room&&G?.players.some(p=>p.id==='bot')){PRESENCE.bot={status:PRESENCE.bot?.status||'online',ts:Date.now()};updateHeader()}},10000);
+  stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null};
+  return;
+ }
+ const es=new EventSource('/api/rooms/'+encodeURIComponent(room)+'/events');
+ es.onmessage=e=>{
+  try{
+   const d=JSON.parse(e.data);
+   if(d.type==='deleted')gone();
+   else if(d.type==='state')apply(d.state);
+   else if(d.type==='presence'){
+    if(d.pid&&d.pid!==me){
+     if(d.status==='offline')delete PRESENCE[d.pid];
+     else PRESENCE[d.pid]={status:d.status,ts:d.ts||Date.now()};
+     updateHeader();
+    }
+   }else if(d.type==='presence_snapshot'&&d.map){
+    Object.entries(d.map).forEach(([pid,info])=>{if(pid!==me)PRESENCE[pid]=info});
+    updateHeader();
+   }
+  }catch{}
+ };
+ sendPresence('online');
+ PRES_INT=setInterval(()=>{sendPresence(REC?'recording':'online');updateHeader()},18000);
+ stop=()=>{es.close();clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null};
+}
+window.addEventListener('pagehide',()=>{if(room)sendPresence('offline')});
+
 const dayKey=(tz,d=new Date())=>{try{return d.toLocaleDateString('en-CA',{timeZone:tz})}catch{return d.toISOString().slice(0,10)}};
 const prev=k=>new Date(Date.parse(k+'T00:00:00Z')-864e5).toISOString().slice(0,10);
 function sk(g){const s=g.streak,t=dayKey(g.tz);return{t,n:s.last===t||s.last===prev(t)?s.n:0,ok:s.last===t,by:s.day===t?s.done:{}}}
-const post=(g,m)=>{g.msgs.push({id:Math.random().toString(36).slice(2,9),ts:Date.now(),...m});if(g.msgs.length>100)g.msgs.splice(0,g.msgs.length-100)};
+const post=(g,m)=>{const msg={id:Math.random().toString(36).slice(2,9),ts:Date.now(),...m};g.msgs.push(msg);if(g.msgs.length>120)g.msgs.splice(0,g.msgs.length-120);return msg};
 function credit(g,pid){const s=g.streak,t=dayKey(g.tz);if(s.day!==t){s.day=t;s.done={}}s.done[pid]=1;if(g.players.length===2&&g.players.every(p=>s.done[p.id])&&s.last!==t){s.n=s.last===prev(t)?s.n+1:1;s.best=Math.max(s.best,s.n);s.last=t;post(g,{k:'sys',t:`Série de ${s.n} jour${s.n>1?'s':''}`})}}
-function finish(g,ok,skip){const t=g.game.turn,p=g.players.find(x=>x.id===t.pid);post(g,{k:'res',ok,t:`${t.type==='action'?'Défi':'Question'} de ${p.name} : ${ok?'validé':skip?'passé':'refusé'}`});if(ok)credit(g,p.id);g.game.cur=(g.game.cur+1)%g.players.length;g.game.turn=null}
-function deal(g,type){const own=g.custom[type]||[],all=[...CARDS[type],...own];let pool=all.filter(x=>!g.seen.includes(x));if(!pool.length){g.seen=g.seen.filter(x=>!all.includes(x));pool=all}const mix=pool.filter(x=>own.includes(x)),t=pick(mix.length&&Math.random()<.5?mix:pool);g.seen.push(t);return t}
+
+function finish(g,ok,skip,choiceText){
+ ensureShape(g);
+ const m=g.game,t=m.turn,p=g.players.find(x=>x.id===t.pid),th=t.theme||m.theme||'couple';
+ const kindLbl=t.type==='action'?'Défi':t.type==='prefer'?'Tu préfères':'Question';
+ const suffix=choiceText?` (${choiceText})`:'';
+ post(g,{k:'res',ok,t:`${kindLbl} de ${p.name} : ${ok?'validé'+suffix:skip?'passé':'refusé'}`});
+ m.scores=m.scores||{};
+ if(ok){
+  g.stats.done++;
+  if(t.type==='action')g.stats.actions++;
+  else if(t.type==='prefer')g.stats.prefers++;
+  else g.stats.verites++;
+  g.stats.byPlayer[p.id]=(g.stats.byPlayer[p.id]||0)+1;
+  m.scores[p.id]=(m.scores[p.id]||0)+1;
+  credit(g,p.id);
+ }else if(skip){
+  g.stats.passed++;
+  post(g,{k:'gage',by:p.id,t:`${p.name} · ${pick(GAGES)}`});
+ }else{
+  g.stats.refused++;
+  post(g,{k:'gage',by:p.id,t:`${p.name} · ${pick(GAGES)}`});
+ }
+ g.history.unshift({id:t.cardId||Math.random().toString(36).slice(2,8),ts:Date.now(),type:t.type,text:t.text||'',pid:p.id,name:p.name,ok,skip:!!skip,theme:th});
+ if(g.history.length>40)g.history.length=40;
+ m.roundsPlayed=(m.roundsPlayed||0)+1;
+ m.turn=null;
+ if(m.maxRounds>0&&m.roundsPlayed>=m.maxRounds){
+  const p1=g.players[0],p2=g.players[1];
+  const s1=m.scores[p1?.id]||0,s2=m.scores[p2?.id]||0;
+  const winner=s1===s2?'Égalité parfaite':(s1>s2?p1.name:p2.name)+' remporte la partie';
+  post(g,{k:'recap',t:winner,scores:g.players.map(pl=>({name:pl.name,score:m.scores[pl.id]||0})),rounds:m.roundsPlayed});
+  g.game=null;
+  celebrate();
+ }else{
+  m.cur=(m.cur+1)%g.players.length;
+ }
+}
+
+function resolveTheme(mode){
+ if(mode==='surprise'){const keys=Object.keys(THEMES);return pick(keys)}
+ return THEMES[mode]?mode:'couple';
+}
+
+function deal(g,type,themeMode='couple'){
+ const thKey=resolveTheme(themeMode),th=THEMES[thKey]||THEMES.couple;
+ if(type==='prefer'){
+  const list=th.prefer||THEMES.couple.prefer;
+  let pool=list.filter(x=>!g.seen.includes(x.q));
+  if(!pool.length){g.seen=g.seen.filter(x=>!list.some(o=>o.q===x));pool=list}
+  const item=pick(pool);
+  g.seen.push(item.q);
+  return {thKey,text:item.q,a:item.a,b:item.b};
+ }
+ const base=th[type]||[],own=g.custom[type]||[],all=[...base,...own];
+ let pool=all.filter(x=>!g.seen.includes(x));
+ if(!pool.length){g.seen=g.seen.filter(x=>!all.includes(x));pool=all}
+ const mix=pool.filter(x=>own.includes(x)),t=pick(mix.length&&Math.random()<.45?mix:pool);
+ g.seen.push(t);
+ return {thKey,text:t};
+}
 const $=id=>document.getElementById(id);
 const val=id=>($(id)?.value||'').trim();
 const rooms=()=>{try{return JSON.parse(localStorage.getItem('aov_rooms')||'[]')}catch{return[]}};
 let HOME=null;
-async function loadHome(){HOME={};await Promise.all(rooms().map(async c=>{try{const s=await S.get(c);if(s&&s.players.some(p=>p.id===me))HOME[c]=s}catch{}}));render()}
+async function loadHome(){
+ if(demo){HOME={};Object.entries(MEM).forEach(([c,s])=>{if(s.players.some(p=>p.id===me))HOME[c]=s});render();return}
+ HOME={};await Promise.all(rooms().map(async c=>{try{const s=await S.get(c);if(s&&s.players.some(p=>p.id===me))HOME[c]=s}catch{}}));render()}
+
+function msgPreview(m){
+ if(!m)return '';
+ if(m.k==='card')return (m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question')+' : '+(m.t||'');
+ if(m.k==='recap')return 'Fin de partie : '+(m.t||'');
+ if(m.video)return 'Capsule vidéo'+(m.dur?` (${m.dur}s)`:'');
+ if(m.img)return m.t?'Photo : '+m.t:'Photo';
+ if(m.audio)return 'Message vocal'+(m.dur?` (${m.dur}s)`:'');
+ return m.t||'';
+}
+function cardHint(txt){
+ if(/photo|selfie/i.test(txt))return 'Photo conseillée';
+ if(/vocal|chuchote|chante|imite|accent|bruitage|freestyle/i.test(txt))return 'Vocal conseillé';
+ return '';
+}
+function waveBars(id,ratio){
+ let seed=0;for(let i=0;i<id.length;i++)seed=(seed*31+id.charCodeAt(i))%997;
+ let out='';const n=14;
+ for(let i=0;i<n;i++){
+  const v=((seed*(i+3)+i*19)%100);
+  const h=28+Math.round((v/100)*68);
+  const on=ratio>0&&((i+0.5)/n)<=ratio?' on':'';
+  out+=`<span class="wbar${on}" style="height:${h}%"></span>`;
+ }
+ return out;
+}
+const fmtSec=s=>{const sec=Math.max(0,Math.floor(s||0));return `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`};
+
+async function joinByCode(rawCode){
+ const c=String(rawCode||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ if(!/^[A-Z0-9]{5}$/.test(c)){clearInviteUrl();return toast('Le code contient 5 caractères.')}
+ let cur;try{cur=await S.get(c)}catch(e){return toast(e.message)}
+ if(!cur){clearInviteUrl();return toast('Duo introuvable. Vérifie le code.')}
+ if(cur.players.some(p=>p.id===me)){clearInviteUrl();return enter(c,cur)}
+ const r=await mut(g=>{
+  if(g.players.length>=2)return 'Ce duo est déjà complet.';
+  g.players.push({id:me,name});
+  if(g.game){
+   g.game.jokers=g.game.jokers||{};
+   g.game.scores=g.game.scores||{};
+   const baseJ=g.game.jokers[g.players[0]?.id]??2;
+   if(g.game.jokers[me]===undefined)g.game.jokers[me]=baseJ;
+   if(g.game.scores[me]===undefined)g.game.scores[me]=0;
+  }
+  post(g,{k:'sys',t:name+' a rejoint le duo.'});
+ },c);
+ clearInviteUrl();
+ if(r)enter(c,r);
+}
+
 const ACT={
- setname(){const n=val('nm');if(n.length<2)return toast('2 caractères minimum.');name=n.slice(0,20);localStorage.setItem('aov_name',name);render()},
- async connect(){const url=val('sburl'),key=val('sbkey');if(!url||!key)return toast('Renseigne l’URL et la clé.');try{const c=window.supabase.createClient(url,key);await signIn(c);const {error}=await c.from('aov_rooms').select('code').limit(1);if(error)throw error;supa=c;saveConfig(url,key);cfg={url,key};loadHome()}catch(e){toast('Connexion impossible : '+e.message)}},
- async create(){const c=Math.random().toString(36).slice(2,7).toUpperCase().padEnd(5,'X'),g=baseGame();g.players=[{id:me,name}];post(g,{k:'sys',t:'Duo créé. Partage le code '+c+' pour inviter ton partenaire.'});try{await S.add(c,g)}catch(e){return toast(e.message)}enter(c,g);if(demo)setTimeout(()=>mut(x=>{if(x.players.length>1)return false;x.players.push({id:'bot',name:'Léa'});post(x,{k:'sys',t:'Léa a rejoint le duo.'})},c),900)},
- async join(){const c=val('code').toUpperCase();if(!/^[A-Z0-9]{5}$/.test(c))return toast('Le code contient 5 caractères.');if(supa){const {data,error}=await supa.rpc('aov_join',{p_code:c,p_name:name});if(error)return toast(/not_found/.test(error.message)?'Duo introuvable. Vérifie le code.':/room_full/.test(error.message)?'Ce duo est déjà complet.':error.message);return enter(c,data)}let cur;try{cur=await S.get(c)}catch(e){return toast(e.message)}if(!cur)return toast('Duo introuvable. Vérifie le code.');if(cur.players.some(p=>p.id===me))return enter(c,cur);const r=await mut(g=>{if(g.players.length>=2)return 'Ce duo est déjà complet.';g.players.push({id:me,name});post(g,{k:'sys',t:name+' a rejoint le duo.'})},c);if(r)enter(c,r)},
- async open(c){const g=await S.get(c).catch(()=>null);if(g)enter(c,g);else toast('Duo introuvable.')},
+ setname(){const n=val('nm');if(n.length<2)return toast('2 caractères minimum.');name=n.slice(0,20);localStorage.setItem('aov_name',name);ACCT=false;if(PENDING_JOIN)joinByCode(PENDING_JOIN);else loadHome()},
+ async create(){const c=Math.random().toString(36).slice(2,7).toUpperCase().padEnd(5,'X'),g=baseGame();g.players=[{id:me,name}];post(g,{k:'sys',t:'Duo créé. Partage le lien ou le code '+c+' pour inviter ton partenaire.'});try{await S.add(c,g)}catch(e){return toast(e.message)}enter(c,g);if(demo)setTimeout(()=>mut(x=>{if(x.players.length>1)return false;x.players.push({id:'bot',name:'Léa'});if(x.game){x.game.jokers=x.game.jokers||{};x.game.scores=x.game.scores||{};x.game.jokers.bot=x.game.jokers[me]??2;x.game.scores.bot=0}post(x,{k:'sys',t:'Léa a rejoint le duo.'})},c),900)},
+ join(){return joinByCode(val('code'))},
+ async open(c){if(DEL_ASK===c)return;const g=await S.get(c).catch(()=>null);if(g)enter(c,g);else toast('Duo introuvable.')},
+ askdelroom(c){DEL_ASK=DEL_ASK===c?null:c;render()},
+ leaveroom(c){const list=rooms().filter(x=>x!==c);localStorage.setItem('aov_rooms',JSON.stringify(list));if(demo)delete MEM[c];DEL_ASK=null;loadHome();toast('Duo retiré de ta liste')},
+ async delroom(c){try{await S.del(c);const list=rooms().filter(x=>x!==c);localStorage.setItem('aov_rooms',JSON.stringify(list));DEL_ASK=null;loadHome();toast('Duo supprimé')}catch(e){toast(e.message)}},
  leave(){detach()},
- demo(){demo=true;loadHome()},acct(){ACCT=true;render()},back(){ACCT=false;render()},pickimg(){$('fi')?.click()},
- async notif(){if(!('Notification' in window))return toast('Notifications non prises en charge ici.');const r=await Notification.requestPermission();toast(r==='granted'?'Notifications activées':'Notifications refusées');render()},
- async linkmail(){const e=val('em');if(!/^\S+@\S+\.\S+$/.test(e))return toast('Adresse e-mail invalide.');const {error}=await supa.auth.updateUser({email:e},{emailRedirectTo:location.href.split('#')[0]});toast(error?error.message:'Vérifie ta boîte mail pour confirmer.')},
- async recover(){const e=val('em');if(!/^\S+@\S+\.\S+$/.test(e))return toast('Adresse e-mail invalide.');const {error}=await supa.auth.signInWithOtp({email:e,options:{shouldCreateUser:false,emailRedirectTo:location.href.split('#')[0]}});toast(error?error.message:'Lien envoyé. Ouvre-le sur cet appareil.')},
- async img(f){if(!f||!/^image\//.test(f.type))return;$('fi').value='';toast('Envoi de la photo…');try{const cv=await shrink(f);let ref;if(supa){const path=room+'/'+crypto.randomUUID()+'.jpg',blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.8)),{error}=await supa.storage.from('aov-media').upload(path,blob,{contentType:'image/jpeg'});if(error)throw error;ref=path}else ref=cv.toDataURL('image/jpeg',.7);await mut(g=>{post(g,{k:'m',by:me,img:ref,t:''})})}catch(e){toast('Photo impossible : '+(e.message||'erreur'))}},
- copy(){const l=location.href.split('#')[0]+'#'+room;navigator.clipboard?.writeText(l).then(()=>toast('Lien copié')).catch(()=>toast('Code du duo : '+room))},
- async send(){const el=$('msg'),raw=(el?.value||'').trim();if(!raw)return;const sl=raw.match(/^\/(action|v[ée]rit[ée])\s+(.{8,140})$/i);el.value='';const r=await mut(g=>{if(sl){const k=sl[1].toLowerCase()==='action'?'action':'verite';if(g.custom[k].length>=30)return 'Trop de cartes ajoutées.';g.custom[k].push(sl[2]);post(g,{k:'sys',t:'Une carte a été ajoutée au jeu.'});return}post(g,{k:'m',by:me,t:raw.slice(0,500)})});if(!r&&el&&!el.value)el.value=raw},
- play(){return mut(g=>{if(g.game)return 'Une partie est déjà en cours.';if(g.players.length<2)return 'Invite ton partenaire pour jouer.';g.game={cur:g.players.findIndex(p=>p.id===me),turn:null};post(g,{k:'sys',t:name+' lance une partie.'})})},
- draw(type){return mut(g=>{const m=g.game;if(!m||m.turn||g.players[m.cur].id!==me)return false;const text=deal(g,type);m.turn={pid:me,type,state:'wait'};post(g,{k:'card',type,by:me,t:text})})},
+ demo(){demo=!demo;DEL_ASK=null;loadHome()},
+ acct(){ACCT=true;TRANSFER_CODE='';render()},
+ back(){ACCT=false;render()},
+ view(v){VIEW=v||'chat';MENU=false;PICK_REACT=null;SEL_MSG=null;render()},
+ togglemenu(){MENU=!MENU;render()},
+ selmsg(id){
+  const now=Date.now();
+  if(LAST_TAP.id===id&&now-LAST_TAP.ts<320){
+   LAST_TAP={id:null,ts:0};SEL_MSG=null;PICK_REACT=null;
+   return ACT.react(id+'|❤️');
+  }
+  LAST_TAP={id,ts:now};
+  if(SEL_MSG===id){SEL_MSG=null;PICK_REACT=null}else{SEL_MSG=id;PICK_REACT=null}
+  render();
+ },
+ ctab(t){CTAB=t==='verite'?'verite':'action';render()},
+ toggleplus(){PLUS_MENU=!PLUS_MENU;render()},
+ pickimg(){PLUS_MENU=false;render();$('fi')?.click()},
+ clearimg(){PENDING_IMG=null;render()},
+ setui(t){applyTheme(t);render()},
+ pinkey(k){
+  if(!LOCKED||PIN_ENTRY.length>=4)return;
+  PIN_ERR=false;PIN_ENTRY+=k;renderLock();
+  if(PIN_ENTRY.length===4){
+   if(pinHash(PIN_ENTRY)===PIN_HASH){LOCKED=false;PIN_ENTRY='';renderLock()}
+   else{PIN_ERR=true;renderLock();setTimeout(()=>{PIN_ENTRY='';PIN_ERR=false;renderLock()},360)}
+  }
+ },
+ pinback(){PIN_ENTRY=PIN_ENTRY.slice(0,-1);PIN_ERR=false;renderLock()},
+ pinclear(){PIN_ENTRY='';PIN_ERR=false;renderLock()},
+ setpin(){
+  const p=val('pininp').replace(/\D/g,'');
+  if(!/^\d{4}$/.test(p))return toast('Entre exactement 4 chiffres.');
+  PIN_HASH=pinHash(p);localStorage.setItem('aov_pin',PIN_HASH);toast('Code PIN activé');render();
+ },
+ clearpin(){PIN_HASH='';LOCKED=false;localStorage.removeItem('aov_pin');renderLock();toast('Code PIN désactivé')},
+ locknow(){if(!PIN_HASH)return;LOCKED=true;PIN_ENTRY='';renderLock()},
+ async notif(){
+  if(!('Notification' in window))return toast('Notifications non prises en charge ici.');
+  const r=await Notification.requestPermission();
+  if(r==='granted'){
+   const ok=await syncPushSubscriptions(false);
+   toast(ok?'Notifications push activées (même app fermée)':'Notifications activées');
+  }else toast('Notifications refusées');
+  render();
+ },
+ async installapp(){
+  if(PWA_PROMPT){await PWA_PROMPT.prompt();const ch=await PWA_PROMPT.userChoice.catch(()=>({}));if(ch?.outcome==='accepted')PWA_PROMPT=null;render();return}
+  if(IS_IOS){IOS_GUIDE=true;render()}
+ },
+ closeios(){IOS_GUIDE=false;render()},
+ async gentransfer(){
+  try{const d=await api('/api/transfer',{method:'POST',body:JSON.stringify({id:me,name,rooms:rooms()})});TRANSFER_CODE=d.code;render()}
+  catch(e){toast(e.message||'Impossible de générer le code')}
+ },
+ copytransfer(){if(!TRANSFER_CODE)return;navigator.clipboard?.writeText(TRANSFER_CODE).then(()=>toast('Code de transfert copié')).catch(()=>toast('Code : '+TRANSFER_CODE))},
+ async usetransfer(){
+  const c=val('tcode').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  if(!/^[A-Z0-9]{6}$/.test(c))return toast('Entre un code à 6 caractères.');
+  try{
+   const d=await api('/api/transfer/'+encodeURIComponent(c));
+   me=d.id;name=d.name;
+   localStorage.setItem('aov_player_id',me);
+   localStorage.setItem('aov_name',name);
+   const merged=[...new Set([...rooms(),...(d.rooms||[])])];
+   localStorage.setItem('aov_rooms',JSON.stringify(merged));
+   ACCT=false;toast('Profil et duos restaurés');loadHome();
+  }catch(e){toast(e.message||'Code invalide ou expiré')}
+ },
+ async img(f){if(!f||!/^image\//.test(f.type))return;$('fi').value='';PLUS_MENU=false;try{const cv=await shrink(f);PENDING_IMG=cv.toDataURL('image/jpeg',.72);render();$('msg')?.focus()}catch(e){toast('Photo impossible : '+(e.message||'erreur'))}},
+ zoomimg(id){
+  const m=G?.msgs.find(x=>x.id===id)||G?.moments?.find(x=>x.id===id);
+  if(m?.img){LIGHTBOX=m.img;render()}
+ },
+ closelightbox(){LIGHTBOX=null;render()},
+ async shareinvite(cArg){
+  const c=cArg||room;if(!c)return;
+  const url=inviteUrl(c);MENU=false;render();
+  if(navigator.share){
+   try{await navigator.share({title:'DUOVA',text:`Rejoins ma partie sur DUOVA (code ${c})`,url});return}
+   catch(e){if(e?.name==='AbortError')return}
+  }
+  ACT.copy(c);
+ },
+ copy(cArg){const c=cArg||room;if(!c)return;const l=inviteUrl(c);navigator.clipboard?.writeText(l).then(()=>toast('Lien d’invitation copié')).catch(()=>toast('Code du duo : '+c))},
+ async send(){
+  const el=$('msg'),raw=(el?.value||'').trim(),imgRef=PENDING_IMG;
+  if(!raw&&!imgRef)return;
+  const sl=!imgRef?raw.match(/^\/(action|v[ée]rit[ée])\s+(.{5,140})$/i):null;
+  el.value='';PENDING_IMG=null;PLUS_MENU=false;syncActionBtn();clearTimeout(TYPE_TO);sendPresence('online');
+  const rep=REPLY;REPLY=null;
+  const r=await mut(g=>{
+   if(sl){const k=sl[1].toLowerCase()==='action'?'action':'verite';if(g.custom[k].length>=30)return 'Trop de cartes ajoutées.';g.custom[k].push(sl[2]);post(g,{k:'sys',t:'Une carte a été ajoutée au jeu.'});return}
+   post(g,{k:'m',by:me,img:imgRef||undefined,t:raw.slice(0,500),replyTo:rep||undefined})
+  });
+  if(!r){PENDING_IMG=imgRef;if(el&&!el.value)el.value=raw;render()}
+ },
+ delmsg(id){
+  SEL_MSG=null;PICK_REACT=null;
+  return mut(g=>{
+   const i=g.msgs.findIndex(m=>m.id===id&&m.by===me&&m.k==='m');
+   if(i<0)return false;
+   g.msgs.splice(i,1);
+   g.moments=g.moments.filter(x=>x.id!==id);
+  })
+ },
+ playaud(id,seekRatio=null){
+  const m=G?.msgs.find(x=>x.id===id)||G?.moments?.find(x=>x.id===id);
+  if(!m?.audio)return;
+  if(AUD.id===id&&AUD.el){
+   if(seekRatio!==null){
+    const d=AUD.dur||AUD.el.duration||m.dur||0;
+    if(d>0){AUD.el.currentTime=seekRatio*d;AUD.cur=AUD.el.currentTime}
+    if(AUD.el.paused){AUD.el.play().catch(()=>{});AUD.playing=true}
+   }else{
+    if(AUD.el.paused){AUD.el.play().catch(()=>{});AUD.playing=true}
+    else{AUD.el.pause();AUD.playing=false}
+   }
+   renderAudioState(id);return;
+  }
+  stopAudio();
+  const el=new Audio(m.audio);
+  AUD={id,el,playing:true,cur:0,dur:m.dur||0,seekRatio};
+  el.onloadedmetadata=()=>{
+   if(isFinite(el.duration))AUD.dur=el.duration;
+   if(AUD.seekRatio!==null&&AUD.dur>0){el.currentTime=AUD.seekRatio*AUD.dur;AUD.cur=el.currentTime;AUD.seekRatio=null}
+   renderAudioState(id);
+  };
+  el.ontimeupdate=()=>{AUD.cur=el.currentTime;renderAudioState(id)};
+  el.onended=()=>{AUD.playing=false;AUD.cur=0;renderAudioState(id)};
+  el.play().catch(()=>{AUD.playing=false;renderAudioState(id)});
+  renderAudioState(id);
+ },
+ async addcard(){
+  const el=$('cinp'),txt=(el?.value||'').trim();
+  if(txt.length<5)return toast('5 caractères minimum.');
+  const r=await mut(g=>{
+   if(g.custom[CTAB].length>=30)return 'Limite de 30 cartes atteinte pour cette catégorie.';
+   g.custom[CTAB].push(txt.slice(0,140));
+   post(g,{k:'sys',t:`${name} a ajouté une carte ${CTAB==='action'?'Action':'Vérité'}.`});
+  });
+  if(r&&$('cinp'))$('cinp').value='';
+ },
+ delcard(arg){
+  const [cat,idxStr]=arg.split('|');const idx=Number(idxStr);
+  return mut(g=>{if(!g.custom[cat]||idx<0||idx>=g.custom[cat].length)return false;g.custom[cat].splice(idx,1)})
+ },
+ opensetup(){if(!G)return;SETUP=true;render()},
+ cancelsetup(){SETUP=false;render()},
+ settheme(t){if(THEMES[t]||t==='surprise'){SETUP_CFG.theme=t;render()}},
+ settimer(sec){SETUP_CFG.timer=Number(sec)||0;render()},
+ setrounds(n){SETUP_CFG.rounds=Number(n)||0;render()},
+ setjokers(n){SETUP_CFG.jokers=Math.max(1,Math.min(3,Number(n)||2));render()},
+ startgame(){
+  SETUP=false;
+  return mut(g=>{
+   if(g.game)return 'Une partie est déjà en cours.';
+   const jokers={},scores={};
+   g.players.forEach(p=>{jokers[p.id]=SETUP_CFG.jokers||2;scores[p.id]=0});
+   const th=(THEMES[SETUP_CFG.theme]||SETUP_CFG.theme==='surprise')?SETUP_CFG.theme:'couple';
+   const tm=Number(SETUP_CFG.timer)||0;
+   const maxRounds=Number(SETUP_CFG.rounds)||0;
+   const idx=Math.max(0,g.players.findIndex(p=>p.id===me));
+   g.game={cur:idx,turn:null,theme:th,timerSec:tm,maxRounds,roundsPlayed:0,jokers,scores};
+   const thLbl=th==='surprise'?'Surprise':THEMES[th].label;
+   const verb=g.players.length<2?'prépare une partie':'lance une partie';
+   post(g,{k:'sys',t:`${name} ${verb} · ${thLbl}${tm?` · ${tm}s`:''}${maxRounds?` · ${maxRounds} manches`:''}`})
+  })
+ },
+ draw(type){return mut(g=>{
+  const m=g.game;if(!m||m.turn||g.players.length<2||g.players[m.cur].id!==me)return false;
+  const dealt=deal(g,type,m.theme||'couple');
+  const cm=post(g,{k:'card',type,theme:dealt.thKey,by:me,t:dealt.text,a:dealt.a,b:dealt.b});
+  m.turn={pid:me,type,theme:dealt.thKey,text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:m.timerSec||0}
+ })},
+ joker(){return mut(g=>{
+  const m=g.game,t=m?.turn;if(!t||t.pid!==me||t.state!=='wait')return false;
+  m.jokers=m.jokers||{};const left=m.jokers[me]??0;
+  if(left<=0)return 'Plus de joker disponible pour cette partie.';
+  m.jokers[me]=left-1;
+  const dealt=deal(g,t.type,m.theme||'couple');
+  post(g,{k:'sys',t:`${name} utilise un joker et relance la carte (${m.jokers[me]} restant).`});
+  const cm=post(g,{k:'card',type:t.type,theme:dealt.thKey,by:me,t:dealt.text,a:dealt.a,b:dealt.b});
+  m.turn={pid:me,type:t.type,theme:dealt.thKey,text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:m.timerSec||0}
+ })},
+ choosepref(opt){return mut(g=>{
+  const t=g.game?.turn;if(!t||t.pid!==me||t.state!=='wait'||t.type!=='prefer')return false;
+  const txt=opt==='a'?t.a:t.b;
+  finish(g,true,false,txt);
+ })},
  done(){return mut(g=>{const t=g.game?.turn;if(!t||t.pid!==me||t.state!=='wait')return false;if(t.type==='verite')finish(g,true);else t.state='vote'})},
  pass(){return mut(g=>{const t=g.game?.turn;if(!t||t.pid!==me)return false;finish(g,false,true)})},
  vote(a){return mut(g=>{const t=g.game?.turn;if(!t||t.state!=='vote'||t.pid===me)return false;finish(g,a==='1')})},
- stop(){return mut(g=>{if(!g.game)return false;g.game=null;post(g,{k:'sys',t:'Partie terminée.'})})}
+ stop(){return mut(g=>{if(!g.game)return false;g.game=null;post(g,{k:'sys',t:'Partie terminée.'})})},
+ pickreact(id){PICK_REACT=PICK_REACT===id?null:id;render()},
+ react(arg){
+  const idx=arg.lastIndexOf('|');const id=arg.slice(0,idx),em=arg.slice(idx+1);
+  PICK_REACT=null;
+  return mut(g=>{
+   const msg=g.msgs.find(m=>m.id===id);if(!msg)return false;
+   msg.reacts=msg.reacts||{};const arr=msg.reacts[em]||[];
+   if(arr.includes(me))msg.reacts[em]=arr.filter(x=>x!==me);
+   else msg.reacts[em]=[...arr,me];
+   if(!msg.reacts[em].length)delete msg.reacts[em];
+  })
+ },
+ reply(id){
+  const msg=G?.msgs.find(m=>m.id===id);if(!msg)return;
+  const who=G.players.find(p=>p.id===msg.by)?.name||'Carte';
+  REPLY={id:msg.id,who,preview:msgPreview(msg).slice(0,80)};
+  SEL_MSG=null;render();$('msg')?.focus()
+ },
+ replycard(mode){
+  const t=G?.game?.turn;if(!t)return;
+  REPLY={id:t.cardId||t.pid,who:t.type==='action'?'Défi':'Question',preview:(t.text||'').slice(0,80)};
+  if(mode==='img')$('fi')?.click();
+  else if(mode==='video')startVid();
+  else if(mode==='audio')startRec();
+  else{render();$('msg')?.focus()}
+ },
+ cancelreply(){REPLY=null;render()},
+ moment(id){
+  return mut(g=>{
+   const i=g.moments.findIndex(x=>x.id===id);
+   if(i>=0){g.moments.splice(i,1);toast('Retiré des meilleurs moments');return}
+   const msg=g.msgs.find(m=>m.id===id);if(!msg)return false;
+   const w=g.players.find(p=>p.id===msg.by);
+   g.moments.unshift({id:msg.id,ts:msg.ts,k:msg.k,type:msg.type,byName:w?.name||'',text:msg.t||'',img:msg.img||'',video:msg.video||'',audio:msg.audio||'',dur:msg.dur||0});
+   if(g.moments.length>40)g.moments.length=40;
+   toast('Ajouté aux meilleurs moments')
+  })
+ },
+ delmoment(id){return mut(g=>{g.moments=g.moments.filter(x=>x.id!==id)})},
+ recstart(){startRec()},
+ recstop(){stopRec(true)},
+ reccancel(){cancelRec()},
+ vidstart(){PLUS_MENU=false;render();startVid()},
+ vidtoggle(){if(!VREC)return;if(VREC.state==='rec')stopVid(true);else recordVid()},
+ vidflip(){if(!VREC||VREC.state==='rec')return;const nf=VREC.facing==='user'?'environment':'user';cancelVid(true);startVid(nf)},
+ vidcancel(){cancelVid()}
 };
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const [a,arg]=b.dataset.a.split(':');if(ACT[a])ACT[a](arg)});
+
+function syncActionBtn(){
+ const el=$('msg'),btn=$('act-btn');
+ if(!el||!btn)return;
+ const has=!!PENDING_IMG||el.value.trim().length>0;
+ const want=has?'send':'recstart';
+ if(btn.dataset.a===want)return;
+ btn.dataset.a=want;
+ btn.className=has?'send':'cap-btn';
+ btn.setAttribute('aria-label',has?'Envoyer':'Envoyer un message vocal');
+ btn.innerHTML=has?'↑':ICO.mic;
+}
+
+function renderAudioState(id){
+ document.querySelectorAll(`[data-aud="${id}"]`).forEach(box=>{
+  const isThis=AUD.id===id;
+  const ratio=isThis&&AUD.dur>0?Math.min(1,AUD.cur/AUD.dur):0;
+  const playing=isThis&&AUD.playing;
+  const dur=Number(box.dataset.dur||0);
+  const btn=box.querySelector('.aplay-btn');
+  const wave=box.querySelector('.aplay-wave');
+  const lbl=box.querySelector('.aplay-dur');
+  if(btn)btn.innerHTML=playing?ICO.pause:ICO.play;
+  if(wave)wave.innerHTML=waveBars(id,ratio);
+  if(lbl)lbl.textContent=playing||ratio>0?fmtSec(AUD.cur):fmtSec(dur);
+ });
+}
+
+function renderVidModal(){
+ const ov=$('vid-overlay');if(!ov)return;
+ if(!VREC){ov.className='vid-overlay';ov.innerHTML='';return}
+ ov.className='vid-overlay on';
+ const rec=VREC.state==='rec';
+ ov.innerHTML=`<div class="vid-top"><button class="link" style="color:#fff" data-a="vidcancel">Annuler</button><b id="vid-sec" style="font-variant-numeric:tabular-nums">${rec?'0:00 / 0:15':'Capsule 15s'}</b><button class="link" style="color:#fff" data-a="vidflip"${rec?' disabled':''}>Caméra</button></div><div class="vid-stage"><video id="vid-prev" autoplay muted playsinline class="${VREC.facing==='user'?'mirror':''}"></video></div><div class="vid-foot"><button class="vid-recbtn${rec?' rec':''}" data-a="vidtoggle" aria-label="${rec?'Arrêter et envoyer':'Enregistrer'}"></button></div>`;
+ const pv=$('vid-prev');
+ if(pv&&VREC.stream)pv.srcObject=VREC.stream;
+}
+
+async function startVid(facing='user'){
+ if(VREC)return;
+ if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined')return toast('Caméra non prise en charge ici.');
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:480},height:{ideal:640}},audio:true});
+  VREC={stream,facing,mr:null,chunks:[],state:'preview',started:0,send:false};
+  renderVidModal();
+ }catch{toast('Autorise la caméra et le micro pour envoyer une capsule vidéo.')}
+}
+function recordVid(){
+ if(!VREC||VREC.state==='rec')return;
+ const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+ let mr;
+ try{mr=mime?new MediaRecorder(VREC.stream,{mimeType:mime,videoBitsPerSecond:420000}):new MediaRecorder(VREC.stream,{videoBitsPerSecond:420000})}
+ catch{mr=new MediaRecorder(VREC.stream)}
+ const chunks=[];
+ mr.ondataavailable=e=>{if(e.data&&e.data.size>0)chunks.push(e.data)};
+ VREC.mr=mr;VREC.chunks=chunks;VREC.state='rec';VREC.started=Date.now();VREC.send=false;
+ mr.onstop=()=>{
+  const shouldSend=VREC?.send,dur=Math.max(1,Math.round((Date.now()-(VREC?.started||Date.now()))/1000));
+  const stream=VREC?.stream;
+  stream?.getTracks().forEach(t=>t.stop());
+  clearInterval(VREC_INT);VREC_INT=null;
+  const blob=new Blob(chunks,{type:mr.mimeType||'video/webm'});
+  VREC=null;renderVidModal();
+  if(!shouldSend||blob.size<1000)return;
+  if(blob.size>9*1024*1024)return toast('Vidéo trop lourde, essaie un clip plus court.');
+  const fr=new FileReader();
+  fr.onload=()=>{const rep=REPLY;REPLY=null;mut(g=>{post(g,{k:'m',by:me,video:fr.result,dur,t:'',replyTo:rep||undefined})})};
+  fr.readAsDataURL(blob);
+ };
+ mr.start();renderVidModal();
+ VREC_INT=setInterval(()=>{
+  if(!VREC||VREC.state!=='rec')return;
+  const sec=Math.floor((Date.now()-VREC.started)/1000);
+  const el=$('vid-sec');if(el)el.textContent='0:'+String(sec).padStart(2,'0')+' / 0:15';
+  if(sec>=15)stopVid(true);
+ },250);
+}
+function stopVid(send){if(!VREC||!VREC.mr)return;VREC.send=!!send;try{if(VREC.mr.state!=='inactive')VREC.mr.stop()}catch{cancelVid()}}
+function cancelVid(silent){
+ if(!VREC)return;
+ if(VREC.mr&&VREC.mr.state!=='inactive'){VREC.send=false;try{VREC.mr.stop();return}catch{}}
+ VREC.stream?.getTracks().forEach(t=>t.stop());
+ clearInterval(VREC_INT);VREC_INT=null;VREC=null;
+ if(!silent)renderVidModal();
+}
+
+async function startRec(){
+ if(REC)return;
+ if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){return toast('Message vocal non pris en charge sur ce navigateur.')}
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+  const mr=mime?new MediaRecorder(stream,{mimeType:mime}):new MediaRecorder(stream);
+  const chunks=[];
+  mr.ondataavailable=e=>{if(e.data&&e.data.size>0)chunks.push(e.data)};
+  REC={mr,stream,chunks,started:Date.now(),send:false};
+  sendPresence('recording');
+  mr.onstop=()=>{
+   const shouldSend=REC?.send;const dur=Math.max(1,Math.round((Date.now()-(REC?.started||Date.now()))/1000));
+   stream.getTracks().forEach(t=>t.stop());clearInterval(REC_INT);REC_INT=null;
+   const blob=new Blob(chunks,{type:mr.mimeType||'audio/webm'});
+   REC=null;sendPresence('online');render();
+   if(!shouldSend||blob.size<500)return;
+   const fr=new FileReader();
+   fr.onload=()=>{const rep=REPLY;REPLY=null;mut(g=>{post(g,{k:'m',by:me,audio:fr.result,dur,t:'',replyTo:rep||undefined})})};
+   fr.readAsDataURL(blob);
+  };
+  mr.start();render();
+  REC_INT=setInterval(()=>{
+   if(!REC)return;
+   const sec=Math.floor((Date.now()-REC.started)/1000);
+   const el=$('rec-sec');if(el)el.textContent='0:'+String(sec).padStart(2,'0')+' / 0:30';
+   if(sec>=30)stopRec(true);
+  },250);
+ }catch{toast('Autorise l’accès au micro pour envoyer un vocal.')}
+}
+function stopRec(send){if(!REC)return;REC.send=!!send;try{if(REC.mr.state!=='inactive')REC.mr.stop()}catch{cancelRec()}}
+function cancelRec(){if(!REC)return;REC.send=false;sendPresence('online');try{if(REC.mr.state!=='inactive')REC.mr.stop()}catch{REC.stream.getTracks().forEach(t=>t.stop());clearInterval(REC_INT);REC_INT=null;REC=null;render()}}
+
+let SWIPE=null,SWIPE_SUPPRESS=0;
+document.addEventListener('touchstart',e=>{
+ const el=e.target.closest('#thread .b, #thread .cardm');
+ if(!el||e.target.closest('button, a, audio, video, .aplay-wave')||e.touches.length!==1)return;
+ const mid=(el.dataset.a||'').replace('selmsg:','');
+ if(!mid)return;
+ SWIPE={el,id:mid,x0:e.touches[0].clientX,y0:e.touches[0].clientY,dx:0,active:false,dead:false};
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+ if(!SWIPE||SWIPE.dead||e.touches.length!==1)return;
+ const dx=e.touches[0].clientX-SWIPE.x0,dy=e.touches[0].clientY-SWIPE.y0;
+ if(!SWIPE.active){
+  if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){SWIPE.dead=true;return}
+  if(dx>12&&dx>Math.abs(dy)*1.4){SWIPE.active=true;SWIPE.el.style.transition='none'}
+  else return;
+ }
+ SWIPE.dx=Math.max(0,dx);
+ SWIPE.el.style.transform=`translateX(${Math.min(SWIPE.dx*0.55,62)}px)`;
+},{passive:true});
+function endSwipe(){
+ if(!SWIPE)return;
+ const s=SWIPE;SWIPE=null;
+ if(s.active){
+  s.el.style.transition='';s.el.style.transform='';
+  if(s.dx>=54){SWIPE_SUPPRESS=Date.now();navigator.vibrate?.(12);ACT.reply(s.id)}
+ }
+}
+document.addEventListener('touchend',endSwipe,{passive:true});
+document.addEventListener('touchcancel',endSwipe,{passive:true});
+
+document.addEventListener('click',e=>{
+ if(Date.now()-SWIPE_SUPPRESS<280)return;
+ const wave=e.target.closest('.aplay-wave');
+ if(wave){
+  const box=wave.closest('.aplay');const id=box?.dataset.aud;
+  if(id){
+   const r=wave.getBoundingClientRect();
+   const ratio=Math.max(0,Math.min(1,(e.clientX-r.left)/(r.width||1)));
+   ACT.playaud(id,ratio);
+  }
+  return;
+ }
+ if(e.target.closest('video, audio'))return;
+ const b=e.target.closest('[data-a]');
+ if(MENU&&!e.target.closest('#cmenu')&&(!b||b.dataset.a!=='togglemenu')){MENU=false;if(!b)render()}
+ if(PLUS_MENU&&!e.target.closest('#plus-pop')&&(!b||b.dataset.a!=='toggleplus')){PLUS_MENU=false;if(!b)render()}
+ if(!b||b.disabled)return;
+ const idx=b.dataset.a.indexOf(':');const a=idx<0?b.dataset.a:b.dataset.a.slice(0,idx);const arg=idx<0?'':b.dataset.a.slice(idx+1);
+ if(ACT[a])ACT[a](arg)
+});
+document.addEventListener('input',e=>{
+ if(e.target.id==='msg'){
+  syncActionBtn();
+  if(room){
+   if(e.target.value.trim()){
+    sendPresence('typing');
+    clearTimeout(TYPE_TO);
+    TYPE_TO=setTimeout(()=>sendPresence('online'),2600);
+   }else{
+    clearTimeout(TYPE_TO);
+    sendPresence('online');
+   }
+  }
+ }
+});
 document.addEventListener('change',e=>{if(e.target.id==='fi')ACT.img(e.target.files[0])});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='msg'&&!e.isComposing){e.preventDefault();ACT.send()}});
-// Affichage
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&LIGHTBOX){LIGHTBOX=null;render();return}
+ if(e.key==='Enter'&&e.target.id==='nm'&&!e.isComposing){e.preventDefault();ACT.setname()}
+ if(e.key==='Enter'&&e.target.id==='msg'&&!e.isComposing){e.preventDefault();ACT.send()}
+ if(e.key==='Enter'&&e.target.id==='cinp'&&!e.isComposing){e.preventDefault();ACT.addcard()}
+});
+
 const shrink=f=>new Promise((ok,ko)=>{const fr=new FileReader();fr.onerror=()=>ko(new Error('Fichier illisible'));fr.onload=()=>{const i=new Image();i.onerror=()=>ko(new Error('Image illisible'));i.onload=()=>{const r=Math.min(1,1280/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*r);c.height=Math.round(i.height*r);c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c)};i.src=fr.result};fr.readAsDataURL(f)});
-const imgTag=r=>r.startsWith('data:')?`<img class="ph" src="${r}" alt="Photo">`:`<img class="ph" data-p="${esc(r)}" alt="Photo">`;
-async function hydrate(){if(!supa)return;for(const i of app.querySelectorAll('img[data-p]')){const p=i.dataset.p;SU[p]=SU[p]||supa.storage.from('aov-media').createSignedUrl(p,3600).then(r=>r.data?.signedUrl||'');const u=await SU[p];if(u&&i.isConnected)i.src=u}}
-function notify(g){const l=g.msgs.filter(m=>m.k==='m'||m.k==='card').pop();if(notify.r!==room){notify.r=room;notify.id=l?.id;return}if(!l||l.id===notify.id)return;notify.id=l.id;if(l.by===me||!document.hidden)return;notify.n=(notify.n||0)+1;document.title='('+notify.n+') Action ou Vérité';if('Notification' in window&&Notification.permission==='granted'){const w=g.players.find(p=>p.id===l.by);try{new Notification(w?.name||'Action ou Vérité',{body:l.k==='card'?(l.type==='action'?'Nouveau défi':'Nouvelle question'):(l.img?'Photo':l.t),tag:room})}catch{}}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){notify.n=0;document.title='Action ou Vérité'}});
+const imgTag=(r,id)=>`<img class="ph" src="${esc(r)}" alt="Photo" data-a="zoomimg:${id}">`;
+const vidTag=(r)=>`<video class="vid" controls playsinline preload="metadata" src="${esc(r)}"></video>`;
+function notify(g){const l=g.msgs.filter(m=>m.k==='m'||m.k==='card').pop();if(notify.r!==room){notify.r=room;notify.id=l?.id;return}if(!l||l.id===notify.id)return;notify.id=l.id;if(l.by===me||!document.hidden)return;notify.n=(notify.n||0)+1;document.title='('+notify.n+') DUOVA';if('Notification' in window&&Notification.permission==='granted'){const w=g.players.find(p=>p.id===l.by);try{new Notification(w?.name||'DUOVA',{body:l.k==='card'?(l.type==='action'?'Nouveau défi':l.type==='prefer'?'Nouveau dilemme':'Nouvelle question'):msgPreview(l),tag:room})}catch{}}}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){HIDDEN_AT=Date.now()}
+ else{
+  notify.n=0;document.title='DUOVA';
+  if(PIN_HASH&&HIDDEN_AT&&Date.now()-HIDDEN_AT>90000){LOCKED=true;PIN_ENTRY='';renderLock()}
+  HIDDEN_AT=0;
+  if(room)sendPresence('online');
+ }
+});
+
 function botStep(){if(!demo||!G?.game||!G.players.some(p=>p.id==='bot'))return;const m=G.game,t=m.turn,k=room+':'+G.rev;if(botStep.k===k)return;botStep.k=k;
- if(!t&&G.players[m.cur].id==='bot')setTimeout(()=>mut(x=>{const y=x.game;if(!y||y.turn||x.players[y.cur].id!=='bot')return false;const type=Math.random()<.5?'action':'verite';y.turn={pid:'bot',type,state:'wait'};post(x,{k:'card',type,by:'bot',t:deal(x,type)})}),1400);
- else if(t&&t.pid==='bot'&&t.state==='wait')setTimeout(()=>mut(x=>{const y=x.game?.turn;if(!y||y.pid!=='bot'||y.state!=='wait')return false;if(y.type==='verite')finish(x,true);else y.state='vote'}),2200);
- else if(t&&t.pid!=='bot'&&t.state==='vote')setTimeout(()=>mut(x=>{const y=x.game?.turn;if(!y||y.state!=='vote'||y.pid==='bot')return false;finish(x,true)}),1500)}
-function account(){const np='Notification' in window?Notification.permission:'x',an=!!(USER&&USER.is_anonymous);
- const who=demo?'Mode démo : rien n’est enregistré.':an?'Compte anonyme, lié à cet appareil. Ajoute un e-mail pour retrouver tes duos ailleurs.':USER?.email?'Connecté : '+esc(USER.email):'Connecté.';
- set(hdr()+`<button class="link" data-a="back" style="justify-self:start">‹ Retour</button><section class="hero"><h1>Compte</h1><p>${who}</p></section>`+(supa?`<input id="em" type="email" class="inp" placeholder="ton@email.com" autocomplete="email">${an?'<button class="btn" data-a="linkmail">Sécuriser avec cet e-mail</button>':''}<button class="btn line" data-a="recover">Retrouver mon compte par e-mail</button>`:'')+`<section class="list"><div class="row"><span class="nm">Notifications<span class="pv">${np==='granted'?'Activées quand l’onglet est en arrière-plan':np==='denied'?'Bloquées dans le navigateur':np==='x'?'Non prises en charge ici':'Désactivées'}</span></span>${np==='default'?'<button class="pill" data-a="notif">Activer</button>':''}</div></section>`)}
-const FLAME='<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/></svg>';
+ if(!t&&G.players[m.cur].id==='bot'){
+  PRESENCE.bot={status:'typing',ts:Date.now()};updateHeader();
+  setTimeout(()=>mut(x=>{const y=x.game;if(!y||y.turn||x.players[y.cur].id!=='bot')return false;PRESENCE.bot={status:'online',ts:Date.now()};const type=pick(['action','verite','prefer']);const dealt=deal(x,type,y.theme||'couple');const cm=post(x,{k:'card',type,theme:dealt.thKey,by:'bot',t:dealt.text,a:dealt.a,b:dealt.b});y.turn={pid:'bot',type,theme:dealt.thKey,text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:y.timerSec||0}}),1300);
+ }else if(t&&t.pid==='bot'&&t.state==='wait'){
+  setTimeout(()=>mut(x=>{const y=x.game?.turn;if(!y||y.pid!=='bot'||y.state!=='wait')return false;if(y.type==='prefer'){finish(x,true,false,Math.random()<.5?y.a:y.b)}else if(y.type==='verite'){finish(x,true)}else{y.state='vote'}}),2000);
+ }else if(t&&t.pid!=='bot'&&t.state==='vote'){
+  setTimeout(()=>mut(x=>{const y=x.game?.turn;if(!y||y.state!=='vote'||y.pid==='bot')return false;finish(x,true)}),1400);
+ }
+}
+
+function account(){
+ const np='Notification' in window?Notification.permission:'x';
+ const canInstall=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS);
+ set(hdr(demo?'Mode démo':'')+`<button class="link" data-a="back" style="justify-self:start">‹ Retour</button>
+ <section class="hero"><h1>Préférences</h1><p>${demo?'Mode démo actif : joue avec Léa sans rien enregistrer.':'Ton profil et tes duos sont prêts sur cet appareil.'}</p></section>
+ <input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(name)}">
+ <button class="btn" data-a="setname">Enregistrer le pseudo</button>
+ <div class="seg seg3"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div>
+ <section class="list">
+  <div class="row"><span class="nm">Notifications Push<span class="pv">${np==='granted'?'Activées (y compris app fermée)':np==='denied'?'Bloquées dans le navigateur':np==='x'?'Non prises en charge ici':'Désactivées'}</span></span>${np==='default'?'<button class="pill" data-a="notif">Activer</button>':''}</div>
+  ${canInstall?`<div class="row"><span class="nm">Application mobile<span class="pv">Installer DUOVA sur l’écran d’accueil</span></span><button class="pill on" data-a="installapp">Installer</button></div>`:''}
+ </section>
+ <h2 class="sec-t">Code PIN de confidentialité</h2>
+ <p class="mut" style="margin-top:-12px">${PIN_HASH?'Le verrouillage à 4 chiffres protège tes duos et souvenirs à l’ouverture.':'Protège l’accès à DUOVA avec un code à 4 chiffres sur cet appareil.'}</p>
+ ${PIN_HASH?`<div class="grid2"><button class="btn line sm" data-a="locknow">Verrouiller</button><button class="btn sm" style="background:var(--ko);color:#fff" data-a="clearpin">Désactiver</button></div>`:`<div class="grid2"><input id="pininp" class="inp" type="password" inputmode="numeric" maxlength="4" placeholder="Code à 4 chiffres"><button class="btn line" data-a="setpin">Activer</button></div>`}
+ <h2 class="sec-t">Synchroniser un autre appareil</h2>
+ <p class="mut" style="margin-top:-12px">Génère un code temporaire pour retrouver tes duos sur un autre téléphone sans compte ni mot de passe.</p>
+ ${TRANSFER_CODE?`<div class="cardm" style="cursor:default"><p class="eyebrow">Code valable 24h</p><p class="q" style="letter-spacing:.16em">${esc(TRANSFER_CODE)}</p><button class="btn line sm" data-a="copytransfer">Copier le code</button></div>`:`<button class="btn line" data-a="gentransfer">Générer un code de transfert</button>`}
+ <div class="grid2"><input id="tcode" class="inp" maxlength="6" placeholder="Code reçu (6 car.)" style="text-transform:uppercase"><button class="btn line" data-a="usetransfer">Importer</button></div>
+ ${iosModalHtml()}`);
+}
+
+const FLAME='<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-4-1-6 1-10z"/></svg>';
+const ICO={
+ mic:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>',
+ cam:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.5"/></svg>',
+ video:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="3"/><path d="M16 10l6-3v10l-6-3z"/></svg>',
+ joker:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.3L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.3L3 16M3 21v-5h5"/></svg>',
+ clock:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+ smile:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4 4 0 0 0 7 0"/><circle cx="9" cy="10" r=".8" fill="currentColor"/><circle cx="15" cy="10" r=".8" fill="currentColor"/></svg>',
+ reply:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
+ star:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></svg>',
+ starOn:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.1 8.3 22 9.3 17 14.1 18.2 21 12 17.8 5.8 21 7 14.1 2 9.3 8.9 8.3 12 2"/></svg>',
+ trash:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>',
+ play:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><polygon points="7,5 19,12 7,19"/></svg>',
+ pause:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+ more:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>'
+};
 const ini=n=>esc([...(n||'?')][0].toUpperCase());
 const fmt=ts=>new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
-const hdr=(s='')=>`<header class="top"><div class="brand">Action ou Vérité</div><span class="status">${esc(s)}</span></header>`;
+const fmtDate=ts=>new Date(ts).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+const LOGO='<svg viewBox="0 0 232 58" aria-label="DUOVA" role="img"><path fill="currentColor" fill-rule="evenodd" d="M32.5 4H42V54H32.5V51.45A19 19 0 1 1 32.5 18.55ZM23 25.5A9.5 9.5 0 1 0 23 44.5A9.5 9.5 0 1 0 23 25.5Z"/><path fill="currentColor" d="M51 16H60.5V36.5A8 8 0 0 0 76.5 36.5V16H86V54H76.5V52.06A17.5 17.5 0 0 1 51 36.5Z"/><path fill="currentColor" d="M129.5 22A19.5 19.5 0 0 0 96.7 41.7L93.5 51.5L106.8 40.7A10 10 0 0 1 122.4 28.3Z"/><path fill="currentColor" d="M100.5 48A19.5 19.5 0 0 0 133.3 28.3L136.5 18.5L123.2 29.3A10 10 0 0 1 107.6 41.7Z"/><rect x="112" y="32" width="6" height="6" transform="rotate(45 115 35)" fill="var(--gold)"/><path fill="currentColor" d="M143 16H153L163 41.5L173 16H183L167.5 54H158.5Z"/><path fill="currentColor" fill-rule="evenodd" d="M217.5 16H227V54H217.5V51.45A19 19 0 1 1 217.5 18.55ZM208 25.5A9.5 9.5 0 1 0 208 44.5A9.5 9.5 0 1 0 208 25.5Z"/></svg>';
+const hdr=(s='',sm=true,rbtn='')=>`<header class="top">${sm?`<div class="brand">${LOGO}</div>`:'<div></div>'}${rbtn||`<span class="status">${esc(s)}</span>`}</header>`;
+const offlineBanner=()=>navigator.onLine?'':`<div class="offbar">Hors ligne · Reconnexion automatique dès le retour du réseau</div>`;
+function iosModalHtml(){
+ if(!IOS_GUIDE)return '';
+ return `<div class="modal-bg" data-a="closeios"><div class="modal-card" onclick="event.stopPropagation()"><h2>Installer DUOVA sur iPhone</h2><p class="mut">1. Touche le bouton <b>Partager</b> dans Safari.<br>2. Choisis <b>Sur l’écran d’accueil</b> puis touche <b>Ajouter</b>.</p><button class="btn sm" data-a="closeios">Compris</button></div></div>`;
+}
+function lightboxHtml(){
+ if(!LIGHTBOX)return '';
+ return `<div class="modal-bg" data-a="closelightbox"><button class="lb-close" data-a="closelightbox" aria-label="Fermer">✕</button><img class="lb-img" src="${esc(LIGHTBOX)}" alt="Aperçu" onclick="event.stopPropagation()"></div>`;
+}
 function set(html){const a=document.activeElement,aid=a&&a.id,k={};app.querySelectorAll('input').forEach(i=>{k[i.id]=i.value});app.innerHTML=html;app.querySelectorAll('input').forEach(i=>{if(k[i.id])i.value=k[i.id]});if(aid){const f=$(aid);if(f)f.focus()}}
+
 function render(){
  if(!ready)return;
- if(!supa&&!db&&!demo)return set(hdr('Configuration')+`<section class="hero"><h1>Connexion</h1><p>Renseigne ton projet Supabase pour jouer en ligne.</p></section><input id="sburl" class="inp" placeholder="https://xxxx.supabase.co" value="${esc(cfg.url||'')}"><input id="sbkey" class="inp" placeholder="Clé anon / publishable"><button class="btn" data-a="connect">Connecter</button><button class="btn line" data-a="demo">Essayer en démo, sans compte</button><p class="mut">Jamais la clé service_role.</p>`);
- if(!name)return set(hdr()+`<section class="hero"><h1>Bienvenue</h1><p>Comment veux-tu t’appeler ?</p></section><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo"><button class="btn" data-a="setname">Continuer</button>`);
- if(!room){app.className='';delete app.dataset.m;return ACCT?account():home()}
- chat()}
+ if(!name){
+  const inv=PENDING_JOIN;
+  return set(hdr('',false)+offlineBanner()+`<section class="hero"><div class="hero-logo">${LOGO}</div><h1>${inv?'Tu es invité':'Bienvenue'}</h1><p>${inv?`Entre ton prénom pour rejoindre la partie (${esc(inv)}).`:'Comment veux-tu t’appeler ?'}</p></section><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo"><button class="btn" data-a="setname">${inv?'Rejoindre la partie':'Continuer'}</button>`);
+ }
+ if(!room){app.className='';delete app.dataset.m;delete app.dataset.v;return ACCT?account():home()}
+ if(VIEW==='cards'){app.className='';delete app.dataset.m;delete app.dataset.v;return cardsView()}
+ if(VIEW==='stats'){app.className='';delete app.dataset.m;delete app.dataset.v;return statsView()}
+ chat()
+}
+
 function home(){
- const rows=HOME===null?'<p class="mut">Chargement…</p>':Object.entries(HOME).map(([c,g])=>{const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>x.k==='m'||x.k==='card');return `<button class="row" data-a="open:${c}"><span class="av">${ini(o?.name)}</span><span class="nm">${o?esc(o.name):'En attente de ton partenaire'}<span class="pv">${m?esc(m.img?'Photo':m.t):'Code '+c}</span></span>${s.n?`<span class="fl">${FLAME}${s.n}</span>`:''}</button>`}).join('')||'<p class="mut">Aucun duo pour l’instant. Crée-en un ou rejoins ton partenaire avec son code.</p>';
- set(hdr(demo?'Mode démo':'')+`<section class="hero"><h1>Tes duos</h1><p>Une conversation, une série, une partie quand vous voulez.</p></section><section class="list">${rows}</section><button class="btn" data-a="create">Nouveau duo</button><div class="grid2"><input id="code" class="inp" maxlength="5" placeholder="Code du duo" value="${esc(location.hash.slice(1).toUpperCase().slice(0,5))}" style="text-transform:uppercase"><button class="btn line" data-a="join">Rejoindre</button></div><button class="link" data-a="acct">Compte et notifications</button>`)}
+ const rows=HOME===null?'<p class="mut">Chargement…</p>':Object.entries(HOME).map(([c,g])=>{
+  const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>x.k==='m'||x.k==='card'||x.k==='recap');
+  const ask=DEL_ASK===c?`<div class="confbar"><button class="btn line sm" style="flex:1" data-a="leaveroom:${c}">Retirer</button><button class="btn sm" style="flex:1;background:var(--ko);color:#fff" data-a="delroom:${c}">Supprimer</button><button class="link" data-a="askdelroom:${c}">Annuler</button></div>`:'';
+  const invBtn=!o?`<button class="link" style="padding:4px 8px;color:var(--gold)" data-a="shareinvite:${c}">Inviter</button>`:'';
+  return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}"><span class="av">${ini(o?.name)}</span><span class="nm">${o?esc(o.name):'En attente de ton partenaire'}<span class="pv">${m?esc(msgPreview(m)):'Code '+c}</span></span>${s.n?`<span class="fl">${FLAME}${s.n}</span>`:''}</button>${invBtn}<button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du duo">${ICO.more}</button></div>${ask}</div>`;
+ }).join('')||'<p class="mut">Aucun duo pour l’instant.</p>';
+ const topRight=`<button class="link" data-a="acct" style="padding:4px 0">Préférences</button>`;
+ const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="link ctr" data-a="installapp" style="color:var(--gold)">Installer l’application</button>`:'';
+ set(hdr('',true,topRight)+offlineBanner()+`<section class="hero"><h1>Tes duos</h1><p>${demo?'Mode démo actif avec Léa.':'Une partie quand vous voulez.'}</p></section><section class="list">${rows}</section><button class="btn" data-a="create">Nouveau duo</button><div class="grid2"><input id="code" class="inp" maxlength="5" placeholder="Code à 5 lettres" value="${esc(PENDING_JOIN)}" style="text-transform:uppercase"><button class="btn line" data-a="join">Rejoindre</button></div><div style="display:flex;justify-content:center;gap:14px;flex-wrap:wrap"><button class="link ctr" data-a="demo">${demo?'Quitter le mode démo':'Mode démo avec Léa'}</button>${installCta}</div>${iosModalHtml()}`);
+}
+
+function cardsView(){
+ const g=ensureShape(G),list=g.custom[CTAB]||[];
+ const items=list.length?list.map((txt,i)=>`<div class="card-item"><p>${esc(txt)}</p><button class="ibtn" data-a="delcard:${CTAB}|${i}" aria-label="Supprimer">✕</button></div>`).join(''):`<p class="mut ctr" style="padding:18px 0">Aucune carte ${CTAB==='action'?'Action':'Vérité'} personnalisée pour l’instant.</p>`;
+ set(hdr('Cartes du duo')+offlineBanner()+`<button class="link" data-a="view:chat" style="justify-self:start">‹ Retour au chat</button>
+ <section class="hero" style="padding-top:8px"><h1>Cartes perso</h1><p>Ajoutez vos propres défis et questions. Elles seront piochées pendant vos parties.</p></section>
+ <div class="seg"><button class="${CTAB==='action'?'on':''}" data-a="ctab:action">Actions (${g.custom.action.length})</button><button class="${CTAB==='verite'?'on':''}" data-a="ctab:verite">Vérités (${g.custom.verite.length})</button></div>
+ <div class="cmp"><input id="cinp" class="inp" maxlength="140" placeholder="${CTAB==='action'?'Ex : Fais un massage de 2 minutes…':'Ex : Quel est ton plus grand rêve ?'}"><button class="pill on" data-a="addcard">Ajouter</button></div>
+ <div style="display:grid;gap:8px">${items}</div>`)}
+
+function statsView(){
+ const g=ensureShape(G),st=g.stats,total=st.done+st.passed+st.refused,rate=total?Math.round((st.done/total)*100):0;
+ const customTotal=g.custom.action.length+g.custom.verite.length;
+ const playersHtml=g.players.map(p=>`<div class="row"><span class="av">${ini(p.name)}</span><span class="nm">${esc(p.name)}</span><b style="font-variant-numeric:tabular-nums">${st.byPlayer[p.id]||0} validé${(st.byPlayer[p.id]||0)>1?'s':''}</b></div>`).join('');
+ const momentsHtml=g.moments.length?g.moments.map(m=>`<div class="card-item" style="flex-direction:column;gap:8px">
+  <div class="tmeta" style="width:100%"><span class="badge">${m.k==='card'?(m.type==='action'?'Défi':m.type==='prefer'?'Dilemme':'Question'):'Moment'} · ${esc(m.byName)}</span><span>${fmtDate(m.ts)} <button class="ibtn" data-a="delmoment:${m.id}" title="Retirer">✕</button></span></div>
+  ${m.img?imgTag(m.img,m.id):''}${m.video?vidTag(m.video):''}${m.audio?audioTag(m.id,m.dur):''}${m.text?`<p>${esc(m.text)}</p>`:''}
+ </div>`).join(''):`<p class="mut">Aucun moment sauvegardé. Touche l’étoile sur une carte ou un message dans le chat pour le garder ici.</p>`;
+ const histHtml=g.history.length?g.history.slice(0,15).map(h=>`<div class="row" style="align-items:flex-start"><span class="av">${ini(h.name)}</span><span class="nm">${esc(h.name)} · ${h.type==='action'?'Action':h.type==='prefer'?'Tu préfères':'Vérité'}<span class="pv" style="white-space:normal">${esc(h.text)}</span></span><span class="badge ${h.ok?'ok':'ko'}">${h.ok?'Validé':h.skip?'Passé':'Refusé'}</span></div>`).join(''):`<p class="mut">Aucune manche terminée pour l’instant.</p>`;
+ set(hdr('Historique & Stats')+offlineBanner()+`<button class="link" data-a="view:chat" style="justify-self:start">‹ Retour au chat</button>
+ <section class="hero" style="padding-top:8px"><h1>Statistiques</h1><p>Vos records, vos meilleurs moments et l’historique du duo.</p></section>
+ <div class="stats-grid">
+  <div class="stat-box"><b>${st.done}</b><small>Défis & vérités relevés</small></div>
+  <div class="stat-box"><b>${g.streak.best} j</b><small>Record de série</small></div>
+  <div class="stat-box"><b>${rate}%</b><small>Taux de réussite</small></div>
+  <div class="stat-box"><b>${customTotal}</b><small>Cartes personnalisées</small></div>
+ </div>
+ <h2 class="sec-t">Scores par joueur</h2>
+ <section class="list">${playersHtml}</section>
+ <h2 class="sec-t">Meilleurs moments</h2>
+ <div style="display:grid;gap:8px">${momentsHtml}</div>
+ <h2 class="sec-t">Historique récent</h2>
+ <section class="list">${histHtml}</section>${lightboxHtml()}`)}
+
+function audioTag(id,dur){
+ const isThis=AUD.id===id;
+ const ratio=isThis&&AUD.dur>0?Math.min(1,AUD.cur/AUD.dur):0;
+ const playing=isThis&&AUD.playing;
+ const shown=playing||ratio>0?fmtSec(AUD.cur):fmtSec(dur||0);
+ return `<div class="aplay" data-aud="${id}" data-dur="${dur||0}"><button class="aplay-btn" data-a="playaud:${id}" aria-label="Lire le vocal">${playing?ICO.pause:ICO.play}</button><div class="aplay-wave">${waveBars(id,ratio)}</div><span class="aplay-dur">${shown}</span></div>`;
+}
+
+function renderReacts(m,starred){
+ const reacts=m.reacts||{},entries=Object.entries(reacts),open=SEL_MSG===m.id||PICK_REACT===m.id;
+ if(!entries.length&&!open)return '';
+ const pills=entries.map(([em,arr])=>`<button class="rchip${arr.includes(me)?' on':''}" data-a="react:${m.id}|${em}">${em} ${arr.length}</button>`).join('');
+ const picker=PICK_REACT===m.id?`<div class="rpick">${EMOJIS.map(em=>`<button data-a="react:${m.id}|${em}">${em}</button>`).join('')}</div>`:'';
+ const del=open&&m.by===me&&m.k==='m'?`<button class="ibtn" data-a="delmsg:${m.id}" title="Supprimer" aria-label="Supprimer">${ICO.trash}</button>`:'';
+ const acts=open?`<span class="hacts"><button class="ibtn" data-a="pickreact:${m.id}" title="Réagir" aria-label="Réagir">${ICO.smile}</button><button class="ibtn" data-a="reply:${m.id}" title="Répondre" aria-label="Répondre">${ICO.reply}</button><button class="ibtn${starred?' on':''}" data-a="moment:${m.id}" title="Sauvegarder" aria-label="Sauvegarder">${starred?ICO.starOn:ICO.star}</button>${del}</span>`:'';
+ return `<div class="mbar">${pills}${picker}${acts}</div>`;
+}
+
+function updateHeader(){
+ const hd=$('hd');if(!hd||!G)return;
+ const o=G.players.find(p=>p.id!==me),s=sk(G);
+ let sub='';
+ if(o){
+  const p=PRESENCE[o.id];
+  const fresh=p&&Date.now()-(p.ts||0)<45000;
+  if(fresh){
+   if(p.status==='typing')sub='<span class="who-sub"><span class="pdot"></span>écrit…</span>';
+   else if(p.status==='recording')sub='<span class="who-sub"><span class="pdot"></span>enregistre un vocal…</span>';
+   else sub='<span class="who-sub"><span class="pdot"></span>En ligne</span>';
+  }
+ }
+ hd.innerHTML=`<div class="who-top"><span>${esc(o?o.name:'En attente…')}</span><button class="skp${s.ok?' ok':''}" data-a="view:stats" title="Statistiques & Série">${FLAME}${s.n}</button></div>${sub}`;
+}
+
+function syncTimer(){
+ clearInterval(TIMER_INT);TIMER_INT=null;
+ const t=G?.game?.turn;
+ if(!t||t.state!=='wait'||!t.duration)return;
+ const tick=()=>{
+  const el=$('timer-val'),bar=$('timer-bar');
+  if(!el||!bar)return;
+  const elapsed=(Date.now()-(t.startedAt||Date.now()))/1000;
+  const left=Math.max(0,Math.ceil(t.duration-elapsed));
+  const pct=Math.max(0,Math.min(100,((t.duration-elapsed)/t.duration)*100));
+  el.innerHTML=ICO.clock+(left>0?` ${left}s`:' Temps écoulé');
+  el.style.color=left<=5?'var(--ko)':'';
+  bar.style.width=pct+'%';
+  bar.className='tfill'+(left<=5?' ko':'');
+ };
+ tick();TIMER_INT=setInterval(tick,250);
+}
+
 function chat(){
- const g=G,o=g.players.find(p=>p.id!==me),s=sk(g),first=app.dataset.m!==room;
- if(first){app.dataset.m=room;app.className='chat';set(`<header class="top"><button class="link" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><span class="av" id="av"></span></header><div id="sk" class="sk"></div><div id="thread" aria-live="polite"></div><div id="panel"></div><div class="cmp"><button class="pill" id="pl" data-a="play">Jouer</button><button class="pill" data-a="pickimg" aria-label="Envoyer une photo" style="width:46px;padding:0">+</button><input type="file" id="fi" accept="image/*" hidden><input id="msg" class="inp" maxlength="500" placeholder="Message" aria-label="Message" autocomplete="off" enterkeyhint="send"><button class="send" data-a="send" aria-label="Envoyer">↑</button></div>`)}
- $('hd').textContent=o?o.name:'En attente…';$('av').textContent=o?[...o.name][0].toUpperCase():'?';
- $('sk').innerHTML=`<span class="fl">${FLAME}<b>${s.n}</b></span><span class="skt">${s.ok?'Série validée aujourd’hui':s.n?'À sauver aujourd’hui':'Lance ta série'}<small>${o?(g.streak.best>s.n?'Record : '+g.streak.best+' · ':'')+'Chacun valide un tour avant minuit':'Invite ton partenaire'}</small></span><span class="pds">${g.players.map(p=>`<span class="pd${s.ok||s.by[p.id]?' on':''}" title="${esc(p.name)}">${ini(p.name)}</span>`).join('')}</span>`;
+ const g=ensureShape(G),o=g.players.find(p=>p.id!==me),s=sk(g),first=app.dataset.m!==room||app.dataset.v!=='chat';
+ if(first){
+  app.dataset.m=room;app.dataset.v='chat';app.className='chat';
+  set(`<header class="top"><button class="link" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button><div id="cmenu"></div></header>${offlineBanner()}<div id="thread" aria-live="polite"></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden>`);
+ }
+ updateHeader();
+ $('cmenu').innerHTML=MENU?`<div class="menu">${!o?'<button data-a="shareinvite">Inviter par lien</button>':'<button data-a="copy">Copier le lien du duo</button>'}<button data-a="view:cards">Cartes personnalisées</button><button data-a="view:stats">Statistiques & Souvenirs</button>${!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?'<button data-a="installapp">Installer l’application</button>':''}</div>`:'';
+ $('lb-slot').innerHTML=lightboxHtml();
+ const starSet=new Set(g.moments.map(x=>x.id));
  const yd=prev(s.t);let last='',h='';
- g.msgs.forEach(m=>{const d=dayKey(g.tz,new Date(m.ts));if(d!==last){last=d;h+=`<div class="sysm">${d===s.t?'Aujourd’hui':d===yd?'Hier':new Date(m.ts).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:g.tz})}</div>`}
-  if(m.k==='m')h+=`<div class="b ${m.by===me?'me':'th'}">${m.img?imgTag(m.img):''}${esc(m.t)}<time>${fmt(m.ts)}</time></div>`;
-  else if(m.k==='card'){const w=g.players.find(p=>p.id===m.by);h+=`<div class="cardm"><p class="eyebrow">${m.type==='action'?'Défi':'Question'} de ${esc(w?.name||'')}</p><p class="q">“${esc(m.t)}”</p></div>`}
-  else h+=`<div class="sysm${m.k==='res'?(m.ok?' ok':' ko'):''}">${esc(m.t)}</div>`});
- if(!o)h+=`<div class="cardm"><p class="eyebrow">Invite ton partenaire</p><p class="q">${room}</p><button class="btn line" data-a="copy">Copier le lien</button></div>`;
- const th=$('thread'),nb=first||th.scrollHeight-th.scrollTop-th.clientHeight<90;th.innerHTML=h;th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight});if(nb)th.scrollTop=th.scrollHeight;hydrate();notify(g);
+ g.msgs.forEach(m=>{
+  const d=dayKey(g.tz,new Date(m.ts));
+  if(d!==last){last=d;h+=`<div class="sysm">${d===s.t?'Aujourd’hui':d===yd?'Hier':new Date(m.ts).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:g.tz})}</div>`}
+  const starred=starSet.has(m.id);
+  if(m.k==='m'){
+   const rep=m.replyTo?`<div class="qrep"><b>${esc(m.replyTo.who)}</b> : ${esc(m.replyTo.preview)}</div>`:'';
+   h+=`<div class="msgw ${m.by===me?'me':'th'}"><div class="b ${m.by===me?'me':'th'}" data-a="selmsg:${m.id}">${rep}${m.img?imgTag(m.img,m.id):''}${m.video?vidTag(m.video):''}${m.audio?audioTag(m.id,m.dur):''}${esc(m.t)}<time>${fmt(m.ts)}</time></div>${renderReacts(m,starred)}</div>`;
+  }else if(m.k==='card'){
+   const w=g.players.find(p=>p.id===m.by),th=THEMES[m.theme]?.label;
+   const klbl=m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question';
+   const hint=m.type==='action'?cardHint(m.t||''):'';
+   const prefHtml=m.type==='prefer'&&m.a&&m.b?`<div class="pref-opts"><div class="pref-opt"><b>Option A</b>${esc(m.a)}</div><div class="pref-opt"><b>Option B</b>${esc(m.b)}</div></div>`:'';
+   h+=`<div class="cardw"><div class="cardm" data-a="selmsg:${m.id}"><p class="eyebrow">${klbl}${th?' · '+esc(th):''}${hint?' · '+hint:''} · ${esc(w?.name||'')}</p><p class="q">${m.type==='prefer'?esc(m.t):`“${esc(m.t)}”`}</p>${prefHtml}</div>${renderReacts(m,starred)}</div>`;
+  }else if(m.k==='gage'){
+   h+=`<div class="gage-note"><b>Gage automatique</b>${esc(m.t)}</div>`;
+  }else if(m.k==='recap'){
+   const sc=(m.scores||[]).map(x=>`<span><b>${x.score}</b> ${esc(x.name)}</span>`).join('<span>·</span>');
+   h+=`<div class="recap-card"><p class="eyebrow">Partie terminée · ${m.rounds||0} manches</p><p class="q">${esc(m.t)}</p><div class="recap-scores">${sc}</div></div>`;
+  }else{
+   h+=`<div class="sysm${m.k==='res'?(m.ok?' ok':' ko'):''}">${esc(m.t)}</div>`;
+  }
+ });
+ if(!o)h+=`<div class="cardm" style="cursor:default"><p class="eyebrow">Invite ton partenaire par lien</p><p class="q" style="letter-spacing:.12em">${room}</p><div class="grid2"><button class="btn sm" data-a="shareinvite">Partager le lien</button><button class="btn line sm" data-a="copy">Copier</button></div>${!g.game&&!SETUP?'<button class="link" data-a="opensetup" style="padding:2px">Préparer la partie en avance</button>':''}</div>`;
+ const th=$('thread'),nb=first||th.scrollHeight-th.scrollTop-th.clientHeight<90;th.innerHTML=h;th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight});if(nb)th.scrollTop=th.scrollHeight;notify(g);
+
  const m=g.game,t=m?.turn,cur=m&&g.players[m.cur],oth=g.players.find(p=>p.id!==cur?.id);let p='';
- if(m){if(!t)p=cur.id===me?`<p class="eyebrow">À toi de choisir</p><div class="grid2"><button class="btn" data-a="draw:action">Action</button><button class="btn" data-a="draw:verite">Vérité</button></div>`:`<p class="mut ctr">${esc(cur.name)} choisit…</p>`;
-  else if(t.state==='wait')p=t.pid===me?`<div class="grid2"><button class="btn" data-a="done">${t.type==='action'?'C’est fait':'J’ai répondu'}</button><button class="btn line" data-a="pass">Passer</button></div>`:`<p class="mut ctr">${esc(cur.name)} ${t.type==='action'?'relève le défi':'prépare sa réponse'}…</p>`;
-  else p=t.pid===me?`<p class="mut ctr">${esc(oth?.name||'')} valide…</p>`:`<div class="grid2"><button class="btn" data-a="vote:1">Valider</button><button class="btn line" data-a="vote:0">Refuser</button></div>`;
-  p+='<button class="link" data-a="stop">Arrêter la partie</button>'}
- $('panel').className=p?'panel':'';$('panel').innerHTML=p;$('pl').style.display=m?'none':'';botStep()}
-(async()=>{cfg=getConfig();
- try{if(cfg.url&&cfg.key&&window.supabase){const c=window.supabase.createClient(cfg.url,cfg.key);await signIn(c);const {error}=await c.from('aov_rooms').select('code').limit(1);if(error)throw error;supa=c}else{db=await claude.use('db')}}catch(e){supa=null;if(cfg.url)toast('Connexion impossible : '+(e.message||'vérifie la configuration'));else if(AUTO)demo=true}
- ready=true;render();if(supa||db||demo)loadHome()})();
+ if(m){
+  const thLabel=m.theme==='surprise'?'Surprise':(THEMES[m.theme]?.label||'Couple');
+  const roundInfo=m.maxRounds>0?` · Manche ${Math.min(m.maxRounds,(m.roundsPlayed||0)+(t?1:1))}/${m.maxRounds}`:'';
+  const myJokers=m.jokers?.[me]??2;
+  if(!o){
+   p=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers}</span></div><p class="mut ctr">Partie prête · En attente de ton partenaire</p><div class="grid2"><button class="btn" data-a="shareinvite">Partager le lien</button><button class="btn line" data-a="copy">Copier le lien</button></div>`;
+  }else if(!t){
+   p=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers}</span></div>`;
+   p+=cur.id===me?`<div class="grid3"><button class="btn" data-a="draw:action">Action</button><button class="btn" data-a="draw:verite">Vérité</button><button class="btn line" data-a="draw:prefer">Tu préfères</button></div>`:`<p class="mut ctr">${esc(cur.name)} choisit…</p>`;
+  }else if(t.state==='wait'){
+   if(t.duration){p+=`<div class="tmeta"><span id="timer-val">${ICO.clock} ${t.duration}s</span><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers}</span></div><div class="tbar"><div id="timer-bar" class="tfill" style="width:100%"></div></div>`}
+   else{p+=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers}</span></div>`}
+   if(t.pid===me){
+    if(t.type==='prefer'){
+     p+=`<div class="grid2"><button class="btn" data-a="choosepref:a">Choix A</button><button class="btn" data-a="choosepref:b">Choix B</button></div>`;
+     p+=`<div class="qacts"><button class="link" data-a="pass">Passer (gage)</button><button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
+    }else{
+     p+=`<div class="grid2"><button class="btn" data-a="done">${t.type==='action'?'C’est fait':'J’ai répondu'}</button><button class="btn line" data-a="pass">Passer</button></div>`;
+      p+=`<div class="qacts"><button class="link" data-a="replycard:img">${ICO.cam} Photo</button><button class="link" data-a="replycard:video">${ICO.video} Vidéo</button><button class="link" data-a="replycard:audio">${ICO.mic} Vocal</button><button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
+     }
+    }else{
+     p+=`<p class="mut ctr">${esc(cur.name)} ${t.type==='action'?'relève le défi':'prépare sa réponse'}…</p>`;
+    }
+   }else{
+    p=t.pid===me?`<p class="mut ctr">${esc(oth?.name||'')} valide…</p>`:`<div class="grid2"><button class="btn" data-a="vote:1">Valider</button><button class="btn line" data-a="vote:0">Refuser</button></div>`;
+   }
+   p+='<button class="link" data-a="stop" style="padding:2px">Arrêter</button>';
+  }else if(SETUP){
+   p=`<div class="srow"><span class="slbl">Ambiance</span><div class="stabs">${Object.entries(THEMES).map(([k,v])=>`<button class="stab${SETUP_CFG.theme===k?' on':''}" data-a="settheme:${k}">${esc(v.label)}</button>`).join('')}<button class="stab${SETUP_CFG.theme==='surprise'?' on':''}" data-a="settheme:surprise">Surprise</button></div></div>
+   <div class="srow"><span class="slbl">Chrono</span><div class="stabs">${TIMERS.map(sec=>`<button class="stab${SETUP_CFG.timer===sec?' on':''}" data-a="settimer:${sec}">${sec?sec+'s':'Off'}</button>`).join('')}</div></div>
+   <div class="srow"><span class="slbl">Manches</span><div class="stabs">${ROUNDS.map(n=>`<button class="stab${SETUP_CFG.rounds===n?' on':''}" data-a="setrounds:${n}">${n?n:'Libre'}</button>`).join('')}</div></div>
+   <div class="srow"><span class="slbl">Jokers</span><div class="stabs">${JOKERS_OPT.map(n=>`<button class="stab${SETUP_CFG.jokers===n?' on':''}" data-a="setjokers:${n}">${n}</button>`).join('')}</div></div>
+   <div class="grid2" style="margin-top:4px"><button class="btn" data-a="startgame">Lancer</button><button class="btn line" data-a="cancelsetup">Annuler</button></div>`;
+  }
+  $('panel').className=p?'panel':'';$('panel').innerHTML=p;
+
+  const repHtml=REPLY?`<div class="repbar"><span>Réponse à <b>${esc(REPLY.who)}</b> : ${esc(REPLY.preview)}</span><button class="ibtn" data-a="cancelreply">✕</button></div>`:'';
+  const imgBarHtml=PENDING_IMG?`<div class="imgbar"><img src="${esc(PENDING_IMG)}" alt="Aperçu"><span>Photo prête · ajoute une légende ou envoie</span><button class="ibtn" data-a="clearimg" aria-label="Retirer">✕</button></div>`:'';
+  const plusHtml=PLUS_MENU?`<div id="plus-pop" class="plus-pop"><button data-a="pickimg">${ICO.cam} Photo</button><button data-a="vidstart">${ICO.video} Capsule vidéo (15s)</button></div>`:'';
+  const prevMsg=$('msg')?.value||'';
+  const hasMsg=!!PENDING_IMG||prevMsg.trim().length>0;
+  let cmpHtml='';
+  if(REC){
+   cmpHtml=`<div class="cmp"><div class="recbar"><span class="recdot"></span><b id="rec-sec" style="font-size:14px">0:00 / 0:30</b><span class="mut" style="margin-left:auto">Enregistrement…</span></div><button class="pill ico" data-a="reccancel" aria-label="Annuler">✕</button><button class="send" style="width:44px;height:44px" data-a="recstop" aria-label="Envoyer le vocal">↑</button></div>`;
+  }else{
+   cmpHtml=`<div class="cmp">${!m&&!SETUP?'<button class="pill" data-a="opensetup">Jouer</button>':''}<div class="capsule"><button class="cap-btn" data-a="toggleplus" aria-label="Ajouter un média">+</button><input id="msg" class="cap-inp" maxlength="500" placeholder="${PENDING_IMG?'Ajouter une légende…':'Message'}" aria-label="Message" autocomplete="off" enterkeyhint="send" value="${esc(prevMsg)}"><button id="act-btn" class="${hasMsg?'send':'cap-btn'}" data-a="${hasMsg?'send':'recstart'}" aria-label="${hasMsg?'Envoyer':'Envoyer un message vocal'}">${hasMsg?'↑':ICO.mic}</button></div></div>`;
+  }
+  const cb=$('cmp-box');const hadFocus=document.activeElement?.id==='msg';
+  cb.innerHTML=plusHtml+repHtml+imgBarHtml+cmpHtml;
+  if(hadFocus&&$('msg'))$('msg').focus();
+
+  syncTimer();botStep()
+}
+
+document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
+(()=>{ready=true;renderLock();if(name){if(PENDING_JOIN)joinByCode(PENDING_JOIN);else loadHome()}else render()})();
 </script>
+</body>
+</html>
