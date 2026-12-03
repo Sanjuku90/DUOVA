@@ -668,7 +668,7 @@ async function syncPushSubscriptions(silent=true){
 
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();PWA_PROMPT=e;if(ready)render()});
 window.addEventListener('appinstalled',()=>{PWA_INSTALLED=true;PWA_PROMPT=null;toast('DUOVA installé sur ton écran');render()});
-window.addEventListener('online',()=>{if(ready)render()});
+window.addEventListener('online',()=>{if(ready){render();resyncActive()}});
 window.addEventListener('offline',()=>{if(ready)render()});
 if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}
 
@@ -785,9 +785,31 @@ function enter(c,g){
  if(!demo){const l=rooms();if(!l.includes(c))localStorage.setItem('aov_rooms',JSON.stringify([...l,c]));syncPushSubscriptions(true)}
  subscribe();render();
 }
+let resyncSse=()=>{};
+let SYNC_BUSY=false;
+async function syncRoom(targetRoom=room){
+ if(demo||!targetRoom||room!==targetRoom||LOCKED||!navigator.onLine||SYNC_BUSY)return;
+ SYNC_BUSY=true;
+ try{
+  const s=await S.get(targetRoom);
+  if(room!==targetRoom)return;
+  if(!s){gone();return}
+  apply(s);
+ }catch{}
+ finally{SYNC_BUSY=false}
+}
+function resyncActive(){
+ if(!ready||LOCKED)return;
+ if(room){
+  if(!demo){syncRoom(room);sendPresence(REC?'recording':'online');resyncSse()}
+ }else if(name&&!ACCT&&!demo){
+  loadHome();
+ }
+}
 async function subscribe(){
  stop();
  clearInterval(PRES_INT);
+ resyncSse=()=>{};
  if(demo){
   PRESENCE.bot={status:'online',ts:Date.now()};
   PRES_INT=setInterval(()=>{if(room&&G?.players.some(p=>p.id==='bot')){PRESENCE.bot={status:PRESENCE.bot?.status||'online',ts:Date.now()};updateHeader()}},10000);
@@ -795,32 +817,98 @@ async function subscribe(){
   return;
  }
  const targetRoom=room;
- let es=null,closed=false;
- stop=()=>{closed=true;if(es)es.close();clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null};
- try{
-  const {ticket}=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/sse-token',{method:'POST',headers:authHeaders()});
-  if(closed||room!==targetRoom)return;
-  es=new EventSource('/api/rooms/'+encodeURIComponent(targetRoom)+'/events?t='+encodeURIComponent(ticket));
-  es.onmessage=async e=>{
-   try{
-    const d=JSON.parse(e.data);
-    if(d.type==='deleted')gone();
-    else if(d.type==='state'){
-     const dec=await decryptRoomState(d.state,getRoomKey(targetRoom));
-     apply(dec);
-    }else if(d.type==='presence'){
-     if(d.pid&&d.pid!==me){
-      if(d.status==='offline')delete PRESENCE[d.pid];
-      else PRESENCE[d.pid]={status:d.status,ts:d.ts||Date.now()};
+ let es=null,closed=false,sseOpen=false,connecting=false,backoff=1000,lastSseAt=Date.now();
+ let reconnTimer=null,watchdogTimer=null,fallbackTimer=null;
+ const closeEs=()=>{if(es){try{es.close()}catch{}es=null}sseOpen=false};
+ const scheduleReconnect=(delay=backoff)=>{
+  if(closed||room!==targetRoom||reconnTimer)return;
+  const wait=Math.min(12000,delay)+Math.floor(Math.random()*300);
+  backoff=Math.min(12000,Math.round(backoff*1.8));
+  reconnTimer=setTimeout(()=>{reconnTimer=null;connectSse()},wait);
+ };
+ const connectSse=async()=>{
+  if(closed||room!==targetRoom||connecting||LOCKED||!navigator.onLine)return;
+  connecting=true;
+  clearTimeout(reconnTimer);reconnTimer=null;
+  closeEs();
+  try{
+   const {ticket}=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/sse-token',{method:'POST',headers:authHeaders()});
+   if(closed||room!==targetRoom)return;
+   const nextEs=new EventSource('/api/rooms/'+encodeURIComponent(targetRoom)+'/events?t='+encodeURIComponent(ticket));
+   es=nextEs;
+   nextEs.onopen=()=>{
+    if(closed||es!==nextEs)return;
+    sseOpen=true;backoff=1000;lastSseAt=Date.now();
+    syncRoom(targetRoom);
+   };
+   nextEs.addEventListener('ping',()=>{
+    if(es!==nextEs)return;
+    sseOpen=true;lastSseAt=Date.now();
+   });
+   nextEs.onmessage=async e=>{
+    if(es!==nextEs)return;
+    sseOpen=true;lastSseAt=Date.now();
+    try{
+     const d=JSON.parse(e.data);
+     if(d.type==='deleted')gone();
+     else if(d.type==='state'){
+      const dec=await decryptRoomState(d.state,getRoomKey(targetRoom));
+      if(room===targetRoom)apply(dec);
+     }else if(d.type==='presence'){
+      if(d.pid&&d.pid!==me){
+       if(d.status==='offline')delete PRESENCE[d.pid];
+       else PRESENCE[d.pid]={status:d.status,ts:d.ts||Date.now()};
+       updateHeader();
+      }
+     }else if(d.type==='presence_snapshot'&&d.map){
+      Object.entries(d.map).forEach(([pid,info])=>{if(pid!==me)PRESENCE[pid]=info});
       updateHeader();
      }
-    }else if(d.type==='presence_snapshot'&&d.map){
-     Object.entries(d.map).forEach(([pid,info])=>{if(pid!==me)PRESENCE[pid]=info});
-     updateHeader();
-    }
-   }catch{}
-  };
- }catch{}
+    }catch{}
+   };
+   nextEs.onerror=()=>{
+    if(es!==nextEs)return;
+    closeEs();
+    scheduleReconnect();
+   };
+  }catch(err){
+   if(closed||room!==targetRoom)return;
+   if(err?.status===404){gone();return}
+   scheduleReconnect(err?.status===403?8000:backoff);
+  }finally{
+   connecting=false;
+  }
+ };
+ resyncSse=()=>{
+  if(closed||room!==targetRoom||LOCKED||!navigator.onLine)return;
+  if(!es||es.readyState!==EventSource.OPEN||Date.now()-lastSseAt>25000){
+   backoff=1000;
+   connectSse();
+  }
+ };
+ stop=()=>{
+  closed=true;resyncSse=()=>{};
+  clearTimeout(reconnTimer);reconnTimer=null;
+  clearInterval(watchdogTimer);watchdogTimer=null;
+  clearInterval(fallbackTimer);fallbackTimer=null;
+  clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null;
+  closeEs();
+ };
+ connectSse();
+ watchdogTimer=setInterval(()=>{
+  if(closed||room!==targetRoom||document.hidden||LOCKED||!navigator.onLine)return;
+  if((!es||es.readyState===EventSource.CLOSED)&&!reconnTimer&&!connecting){
+   connectSse();
+  }else if(es&&Date.now()-lastSseAt>35000&&!connecting){
+   closeEs();connectSse();syncRoom(targetRoom);
+  }
+ },10000);
+ fallbackTimer=setInterval(()=>{
+  if(closed||room!==targetRoom||document.hidden||LOCKED||!navigator.onLine)return;
+  if(!sseOpen||!es||es.readyState!==EventSource.OPEN){
+   syncRoom(targetRoom);
+  }
+ },4000);
  sendPresence('online');
  PRES_INT=setInterval(()=>{sendPresence(REC?'recording':'online');updateHeader()},18000);
 }
@@ -1084,7 +1172,7 @@ const ACT={
    if(ok){
     if(!PIN_HASH.startsWith('pbkdf2$')){PIN_HASH=await makePinHash(entered);localStorage.setItem('aov_pin',PIN_HASH)}
     PIN_FAILS=0;PIN_UNTIL=0;localStorage.removeItem('aov_pin_fail');localStorage.removeItem('aov_pin_until');
-    LOCKED=false;PIN_ENTRY='';renderLock();render();
+    LOCKED=false;PIN_ENTRY='';renderLock();render();resyncActive();
    }else{
     PIN_FAILS+=1;localStorage.setItem('aov_pin_fail',String(PIN_FAILS));
     if(PANIC_WIPE&&PIN_FAILS>=10){
@@ -1141,7 +1229,7 @@ const ACT={
      timeout:60000
     }
    });
-   if(cred){PIN_FAILS=0;PIN_UNTIL=0;localStorage.removeItem('aov_pin_fail');localStorage.removeItem('aov_pin_until');LOCKED=false;PIN_ENTRY='';renderLock();render()}
+   if(cred){PIN_FAILS=0;PIN_UNTIL=0;localStorage.removeItem('aov_pin_fail');localStorage.removeItem('aov_pin_until');LOCKED=false;PIN_ENTRY='';renderLock();render();resyncActive()}
   }catch{PIN_ERR=true;renderLock();setTimeout(()=>{PIN_ERR=false;renderLock()},360)}
  },
  async notif(){
@@ -1612,7 +1700,7 @@ document.addEventListener('visibilitychange',()=>{
   notify.n=0;document.title='DUOVA';
   if(PIN_HASH&&HIDDEN_AT&&Date.now()-HIDDEN_AT>90000){LOCKED=true;PIN_ENTRY='';renderLock()}
   HIDDEN_AT=0;
-  if(room)sendPresence('online');
+  resyncActive();
  }
 });
 
@@ -1950,9 +2038,9 @@ function chat(){
   }else{
    cmpHtml=`<div class="cmp">${!m&&!SETUP?'<button class="pill" data-a="opensetup">Jouer</button>':''}<div class="capsule"><button class="cap-btn" data-a="toggleplus" aria-label="Ajouter un média">+</button><input id="msg" class="cap-inp" maxlength="500" placeholder="${PENDING_IMG?'Ajouter une légende…':'Message'}" aria-label="Message" autocomplete="off" enterkeyhint="send" value="${esc(prevMsg)}"><button id="act-btn" class="${hasMsg?'send':'cap-btn'}" data-a="${hasMsg?'send':'recstart'}" aria-label="${hasMsg?'Envoyer':'Envoyer un message vocal'}">${hasMsg?'↑':ICO.mic}</button></div></div>`;
   }
-  const cb=$('cmp-box');const hadFocus=document.activeElement?.id==='msg';
+  const cb=$('cmp-box'),curInp=$('msg'),hadFocus=document.activeElement?.id==='msg',selA=hadFocus?curInp?.selectionStart:null,selB=hadFocus?curInp?.selectionEnd:null;
   cb.innerHTML=plusHtml+repHtml+imgBarHtml+cmpHtml;
-  if(hadFocus&&$('msg'))$('msg').focus();
+  if(hadFocus&&$('msg')){$('msg').focus();if(selA!==null&&selB!==null)try{$('msg').setSelectionRange(selA,selB)}catch{}}
 
   syncTimer();botStep()
  }

@@ -153,10 +153,21 @@ function isJoinAuthorized(code, current, creds) {
 
 function broadcast(code, payload) {
   const subs = listeners.get(code);
-  if (!subs) return;
+  if (!subs || subs.size === 0) return;
   const msg = `data: ${JSON.stringify(payload)}\n\n`;
-  for (const res of subs) {
-    res.write(msg);
+  for (const res of [...subs]) {
+    if (res.writableEnded || res.destroyed) {
+      subs.delete(res);
+      continue;
+    }
+    try {
+      res.write(msg);
+    } catch {
+      subs.delete(res);
+    }
+  }
+  if (subs.size === 0) {
+    listeners.delete(code);
   }
 }
 
@@ -671,13 +682,16 @@ app.get('/api/rooms/:code/events', (req, res) => {
     return res.status(401).end();
   }
 
+  req.socket?.setTimeout?.(0);
+  req.socket?.setNoDelay?.(true);
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
     'Cache-Control': 'no-cache, no-transform',
     Connection: 'keep-alive',
     'X-Accel-Buffering': 'no',
   });
-  res.write(': connected\n\n');
+  res.flushHeaders?.();
+  res.write('retry: 3000\n: connected\n\n');
 
   const snapshot = presenceState.get(code);
   if (snapshot) {
@@ -691,17 +705,33 @@ app.get('/api/rooms/:code/events', (req, res) => {
   }
   subs.add(res);
 
-  const keepAlive = setInterval(() => {
-    res.write(': ping\n\n');
-  }, 25000);
-
-  req.on('close', () => {
+  let cleaned = false;
+  let keepAlive = null;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
     clearInterval(keepAlive);
     subs.delete(res);
     if (subs.size === 0) {
       listeners.delete(code);
     }
-  });
+  };
+
+  keepAlive = setInterval(() => {
+    if (res.writableEnded || res.destroyed) {
+      cleanup();
+      return;
+    }
+    try {
+      res.write('event: ping\ndata: {}\n\n');
+    } catch {
+      cleanup();
+    }
+  }, 15000);
+
+  req.on('close', cleanup);
+  res.on('close', cleanup);
+  res.on('error', cleanup);
 });
 
 app.post('/api/transfer', rateLimit('transfer-gen', 10, 60000), (req, res) => {
