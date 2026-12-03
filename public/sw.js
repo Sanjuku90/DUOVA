@@ -1,4 +1,4 @@
-const CACHE_NAME = 'duova-shell-v6';
+const CACHE_NAME = 'duova-shell-v9';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
