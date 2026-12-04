@@ -112,7 +112,16 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .menu button:hover{background:var(--seg-bg)}
 .menu-sep{height:1px;background:var(--line);margin:4px 8px}
 .thread-wrap{position:relative;flex:1 1 0;width:100%;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);overflow:hidden;isolation:isolate;contain:layout paint;clip-path:inset(0)}
-#lb-slot:empty,#panel:empty{display:none}
+#lb-slot:empty,#panel:empty,#pin-bar:empty{display:none}
+#pin-bar{flex:none;width:100%;min-width:0}
+.pin-strip{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;border-radius:14px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--line);color:var(--text);font:inherit;cursor:pointer;text-align:left;min-width:0;transition:border-color .15s,transform .15s}
+.pin-strip:active{transform:scale(.99)}
+.pin-strip-l{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
+.pin-strip-l svg{color:var(--gold);flex:none}
+.pin-strip-title{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pin-strip-more{font-size:11px;color:var(--muted);font-weight:600;flex:none}
+.pin-strip-r{display:flex;align-items:center;gap:6px;flex:none}
+.pin-strip-date{font-size:11.5px;color:var(--muted);white-space:nowrap}
 #thread{width:100%;min-width:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:5px;min-height:0;overscroll-behavior:contain;scrollbar-width:none;padding:4px 8px}
 #thread::-webkit-scrollbar{display:none}
 .scroll-down{position:absolute;right:10px;bottom:10px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--text);display:grid;place-items:center;cursor:pointer;box-shadow:var(--lift);z-index:18;opacity:0;transform:translateY(10px) scale(.88);pointer-events:none;transition:opacity .18s,transform .18s cubic-bezier(.16,1,.3,1)}
@@ -269,6 +278,8 @@ button.row{background:none;border:0;width:100%;text-align:left;font:inherit;colo
 .seg button{border:0;background:none;color:var(--muted);padding:6px 4px;border-radius:8.5px;font:500 13px -apple-system,"Plus Jakarta Sans",sans-serif;cursor:pointer;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;transition:background-color .15s,color .15s}
 .seg button.on{background:var(--seg-on);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .seg3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.seg4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.seg4 button{font-size:12.5px;padding:6px 3px}
 .seg.compact{width:196px;flex:none}
 .confbar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px 12px;border-top:1px solid var(--line)}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.56);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px}
@@ -380,6 +391,43 @@ button.row{background:none;border:0;width:100%;text-align:left;font:inherit;colo
 .wish-txt.done{text-decoration:line-through;opacity:.56}
 .wish-meta{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);margin-top:2px}
 .wish-cat{padding:1px 7px;border-radius:999px;background:var(--seg-bg);color:var(--text);font-size:10.5px;font-weight:600}
+.date-form,.goal-form{background:var(--surface);border-radius:16px;padding:13px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:1px solid var(--line)}
+.date-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.date-inp{width:100%;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:0 12px;font:500 14px -apple-system,"Plus Jakarta Sans",sans-serif;color-scheme:inherit;outline:none}
+.date-inp:focus{border-color:var(--gold)}
+.date-togs{display:flex;flex-wrap:wrap;gap:6px}
+.date-row{display:flex;align-items:center;gap:10px;padding:11px 10px 11px 14px;border-top:1px solid var(--line);min-height:54px;min-width:0}
+.glist>.date-row:first-child{border-top:0}
+.date-main{flex:1;min-width:0;display:grid;gap:2px}
+.date-title{font-size:14.5px;font-weight:600;overflow-wrap:anywhere}
+.date-sub{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:11.5px;color:var(--muted)}
+.date-badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--gold) 14%,transparent);color:var(--gold);font-size:12px;font-weight:600;white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
+.date-badge.today{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.date-badge.past{background:var(--seg-bg);color:var(--muted)}
+.pin-btn.on{color:var(--gold)}
+.goal-sum{background:var(--surface);border-radius:16px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line)}
+.goal-sum b{font:700 19px -apple-system,"Plus Jakarta Sans",sans-serif;color:var(--gold);font-variant-numeric:tabular-nums}
+.goal-card{background:var(--surface);border-radius:18px;padding:14px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:1px solid var(--line)}
+.goal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
+.goal-title{font:600 16px/1.25 -apple-system,"Plus Jakarta Sans",sans-serif;overflow-wrap:anywhere}
+.goal-figs{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.goal-cur{font:700 22px/1 -apple-system,"Plus Jakarta Sans",sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.goal-tgt{font-size:13px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+.goal-pct{font-size:13px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums}
+.goal-pct.done{color:var(--ok)}
+.goal-prog{height:7px;border-radius:99px;background:var(--seg-bg);overflow:hidden}
+.goal-fill{height:100%;border-radius:99px;background:var(--gold);transition:width .3s ease}
+.goal-fill.done{background:var(--ok)}
+.goal-split{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.goal-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.goal-chip{min-height:36px;border-radius:11px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:600 13px -apple-system,"Plus Jakarta Sans",sans-serif;cursor:pointer;font-variant-numeric:tabular-nums;transition:border-color .15s,transform .12s}
+.goal-chip:active{transform:scale(.96);border-color:var(--gold)}
+.goal-card .join-bar{min-height:40px;padding:2px 3px 2px 12px;background:var(--bg)}
+.goal-card .join-bar input{height:30px;font-size:14px}
+.goal-card .join-bar .jbtn{height:32px;padding:0 12px;font-size:12.5px}
+.goal-hist{display:grid;gap:4px;padding-top:6px;border-top:1px solid var(--line)}
+.goal-hrow{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+.goal-hrow b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
 .pulse-layer{position:fixed;inset:0;pointer-events:none;z-index:92;overflow:hidden;display:grid;place-items:center}
 .pulse-pill{padding:9px 16px;border-radius:999px;background:var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid color-mix(in srgb,#e84a5f 36%,var(--line));color:var(--text);font:600 13.5px -apple-system,"Plus Jakarta Sans",sans-serif;display:inline-flex;align-items:center;gap:7px;box-shadow:var(--lift);animation:pulsePill 2.4s cubic-bezier(.16,1,.3,1) forwards}
 .pulse-ring{position:fixed;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;border:2px solid rgba(232,74,95,.55);animation:pulseRing 1.3s cubic-bezier(.16,1,.3,1) forwards}
@@ -392,6 +440,7 @@ button.row{background:none;border:0;width:100%;text-align:left;font:inherit;colo
  main.chat.kb{padding-bottom:2px}
  .grid3 .btn{font-size:13px;padding:0 6px}
  .grid2 .btn{font-size:13.5px;padding:0 10px}
+ .seg4 button{font-size:11.5px;padding:6px 2px}
 }
 @media (max-width:340px){.pref-opts{grid-template-columns:minmax(0,1fr)}}
 @keyframes splashIn{0%{opacity:0;transform:scale(.93) translateY(6px)}100%{opacity:1;transform:scale(1) translateY(0)}}
@@ -673,6 +722,8 @@ const QUIZ_BANK=[
  'Qui pense à l’autre en premier au réveil ?'
 ];
 const WISH_CATS={sortie:'Sortie',film:'Film',defi:'Défi',autre:'Envie'};
+const DATE_CATS={retrouvailles:'Retrouvailles',anniv:'Anniversaire',voyage:'Voyage',autre:'Date clé'};
+const GOAL_CATS={weekend:'Week-end',voyage:'Voyage',concert:'Concert',projet:'Projet'};
 const EMOJIS=['❤️','😂','🔥','😮','👏'];
 const TIMERS=[0,30,60,90];
 const ROUNDS=[0,6,10,16];
@@ -705,7 +756,7 @@ async function deriveE2eeKey(rkey){
 async function encryptRoomState(g,rkey){
  if(!rkey||!window.crypto?.subtle)return g;
  const key=await deriveE2eeKey(rkey),iv=crypto.getRandomValues(new Uint8Array(12));
- const payload={tz:g.tz,msgs:g.msgs,game:g.game,streak:g.streak,custom:g.custom,seen:g.seen,stats:g.stats,moments:g.moments,history:g.history,wishlist:g.wishlist,appearance:g.appearance};
+ const payload={tz:g.tz,msgs:g.msgs,game:g.game,streak:g.streak,custom:g.custom,seen:g.seen,stats:g.stats,moments:g.moments,history:g.history,wishlist:g.wishlist,dates:g.dates,goals:g.goals,appearance:g.appearance};
  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(payload)));
  const last=[...(g.msgs||[])].reverse().find(m=>m.k==='m'||m.k==='card'||m.k==='quiz'||m.k==='decide');
  return {
@@ -730,6 +781,8 @@ let LAST_TAP={id:null,ts:0},DEL_ASK=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_
 let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EPHEMERAL=null,GAL_TAB='all',STATS_TAB='overview',SHOW_SYNC=false;
 let QUICK_OPEN=false,QUICK_TAB='coin',QUIZ_OPEN=false,QUIZ_DRAFT='';
 let WISH_TAB='todo',WISH_CAT='sortie';
+let DATE_CAT='retrouvailles',DATE_REPEAT=false,DATE_PIN=true;
+let GOAL_TAB='active',GOAL_CAT='weekend',GOAL_FORM=false;
 let UNREAD_BELOW=0,LAST_MSG_COUNT=0,PULSE_UNTIL=0,LAST_PULSE_SENT=0;
 let PRIVACY_BLUR=localStorage.getItem('aov_priv_blur')!=='0';
 let THEME_MODE=localStorage.getItem('aov_theme')||'';
@@ -896,7 +949,7 @@ const baseGame=()=>({
  msgs:[],game:null,streak:{n:0,best:0,last:'',day:'',done:{},freezes:1,days:[],frozenDays:[]},
  custom:{action:[],verite:[]},seen:[],
  stats:{done:0,passed:0,refused:0,actions:0,verites:0,prefers:0,byPlayer:{}},
- moments:[],history:[],wishlist:[],
+ moments:[],history:[],wishlist:[],dates:[],goals:[],
  appearance:{bubble:BUBBLE_STYLE}
 });
 function ensureShape(g){
@@ -916,6 +969,8 @@ function ensureShape(g){
  g.moments=Array.isArray(g.moments)?g.moments:[];
  g.history=Array.isArray(g.history)?g.history:[];
  g.wishlist=Array.isArray(g.wishlist)?g.wishlist:[];
+ g.dates=Array.isArray(g.dates)?g.dates:[];
+ g.goals=Array.isArray(g.goals)?g.goals:[];
  if(g.appearance&&typeof g.appearance==='object'){
   const bb=g.appearance.bubble?normBubble(g.appearance.bubble):null;
   if(bb)g.appearance={bubble:bb};
@@ -1712,6 +1767,110 @@ const ACT={
  },
  galtab(t){GAL_TAB=t||'all';render()},
  statstab(t){STATS_TAB=t||'overview';render()},
+ opendates(){VIEW='stats';STATS_TAB='dates';MENU=false;PICK_REACT=null;SEL_MSG=null;render()},
+ datecat(c){DATE_CAT=DATE_CATS[c]?c:'retrouvailles';render()},
+ toggledaterepeat(){DATE_REPEAT=!DATE_REPEAT;render()},
+ toggledatepinform(){DATE_PIN=!DATE_PIN;render()},
+ async adddate(){
+  const tEl=$('dtitle'),dEl=$('dval');
+  const title=(tEl?.value||'').trim().slice(0,60);
+  const date=(dEl?.value||'').trim();
+  if(title.length<2)return toast('2 caractères minimum pour le titre.');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return toast('Choisis une date valide.');
+  const info=dateCountdownInfo({date,repeat:DATE_REPEAT},G?.tz);
+  const r=await mut(g=>{
+   if(g.dates.length>=30)return 'Limite de 30 dates atteinte.';
+   const item={id:Math.random().toString(36).slice(2,9),title,date,cat:DATE_CAT,repeat:DATE_REPEAT,pin:DATE_PIN,by:me,byName:name,ts:Date.now()};
+   g.dates.unshift(item);
+   post(g,{k:'sys',t:`📅 ${title} (${info.badge})`});
+   credit(g,me);
+  });
+  if(r){
+   if($('dtitle'))$('dtitle').value='';
+   if($('dval'))$('dval').value='';
+   toast('Date enregistrée');
+  }
+ },
+ toggledatepin(id){
+  return mut(g=>{
+   const it=g.dates.find(x=>x.id===id);
+   if(!it)return false;
+   it.pin=!it.pin;
+  });
+ },
+ deldate(id){return mut(g=>{g.dates=g.dates.filter(x=>x.id!==id)})},
+ goaltab(t){GOAL_TAB=t==='done'?'done':'active';render()},
+ goalcat(c){GOAL_CAT=GOAL_CATS[c]?c:'weekend';render()},
+ togglegoalform(){GOAL_FORM=!GOAL_FORM;render()},
+ async addgoal(){
+  const tEl=$('gtitle'),aEl=$('gtarget');
+  const title=(tEl?.value||'').trim().slice(0,60);
+  const raw=String(aEl?.value||'').replace(',','.').trim();
+  const target=Math.round((parseFloat(raw)||0)*100)/100;
+  if(title.length<2)return toast('2 caractères minimum pour le projet.');
+  if(!Number.isFinite(target)||target<1||target>100000)return toast('Entre un objectif entre 1 € et 100 000 €.');
+  const r=await mut(g=>{
+   if(g.goals.length>=15)return 'Limite de 15 tirelires atteinte.';
+   g.goals.unshift({id:Math.random().toString(36).slice(2,9),title,target,current:0,cat:GOAL_CAT,by:me,byName:name,ts:Date.now(),contributions:[]});
+   post(g,{k:'sys',t:`💶 Nouvelle tirelire : ${title} (${fmtEur(target)})`});
+   credit(g,me);
+  });
+  if(r){
+   GOAL_FORM=false;
+   GOAL_TAB='active';
+   if($('gtitle'))$('gtitle').value='';
+   if($('gtarget'))$('gtarget').value='';
+   toast('Tirelire créée');
+  }
+ },
+ async addfund(arg){
+  const idx=arg.indexOf('|');
+  const id=idx<0?arg:arg.slice(0,idx),rawAmt=idx<0?'0':arg.slice(idx+1);
+  const amt=Math.round((parseFloat(String(rawAmt).replace(',','.'))||0)*100)/100;
+  if(!id||!Number.isFinite(amt)||amt<=0||amt>50000)return toast('Montant invalide.');
+  let reachedNow=false;
+  const ok=await mut(g=>{
+   const goal=g.goals.find(x=>x.id===id);
+   if(!goal)return false;
+   const prevCur=goalCurrent(goal);
+   goal.contributions=Array.isArray(goal.contributions)?goal.contributions:[];
+   goal.contributions.unshift({id:Math.random().toString(36).slice(2,9),pid:me,name,amount:amt,ts:Date.now()});
+   if(goal.contributions.length>120)goal.contributions.length=120;
+   const nextCur=goalCurrent(goal);
+   goal.current=nextCur;
+   reachedNow=prevCur<goal.target&&nextCur>=goal.target;
+   if(reachedNow){
+    post(g,{k:'sys',t:`🎉 Tirelire « ${goal.title} » atteinte (${fmtEur(nextCur)} / ${fmtEur(goal.target)}) !`});
+   }else{
+    post(g,{k:'sys',t:`💶 ${name} a ajouté ${fmtEur(amt)} à « ${goal.title} » (${fmtEur(nextCur)} / ${fmtEur(goal.target)})`});
+   }
+   credit(g,me);
+  });
+  if(ok){
+   navigator.vibrate?.(14);
+   if(reachedNow){celebrate();toast('Objectif atteint ensemble !')}
+   else toast(`+${fmtEur(amt)} ajouté`);
+  }
+  return ok;
+ },
+ async addfundcustom(id){
+  const inp=$('gamt-'+id);
+  const raw=(inp?.value||'').trim();
+  if(!raw)return toast('Entre un montant en €.');
+  const ok=await ACT.addfund(id+'|'+raw);
+  if(ok&&$('gamt-'+id))$('gamt-'+id).value='';
+ },
+ delfund(arg){
+  const idx=arg.indexOf('|');if(idx<0)return;
+  const gid=arg.slice(0,idx),cid=arg.slice(idx+1);
+  return mut(g=>{
+   const goal=g.goals.find(x=>x.id===gid);
+   if(!goal||!Array.isArray(goal.contributions))return false;
+   goal.contributions=goal.contributions.filter(c=>c.id!==cid);
+   goal.current=goalCurrent(goal);
+  });
+ },
+ delgoal(id){return mut(g=>{g.goals=g.goals.filter(x=>x.id!==id)})},
  wishtab(t){WISH_TAB=t==='done'?'done':'todo';render()},
  wishcat(c){WISH_CAT=WISH_CATS[c]?c:'sortie';render()},
  async addwish(){
@@ -2504,6 +2663,9 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&e.target.id==='msg'&&!e.isComposing){e.preventDefault();ACT.send()}
  if(e.key==='Enter'&&e.target.id==='cinp'&&!e.isComposing){e.preventDefault();ACT.addcard()}
  if(e.key==='Enter'&&e.target.id==='winp'&&!e.isComposing){e.preventDefault();ACT.addwish()}
+ if(e.key==='Enter'&&e.target.id==='dtitle'&&!e.isComposing){e.preventDefault();ACT.adddate()}
+ if(e.key==='Enter'&&(e.target.id==='gtitle'||e.target.id==='gtarget')&&!e.isComposing){e.preventDefault();ACT.addgoal()}
+ if(e.key==='Enter'&&e.target.id?.startsWith('gamt-')&&!e.isComposing){e.preventDefault();ACT.addfundcustom(e.target.id.slice(5))}
  if(e.key==='Enter'&&e.target.id==='quiz-inp'&&!e.isComposing){e.preventDefault();ACT.sendquiz()}
  if(e.key==='Enter'&&e.target.id==='qb'&&!e.isComposing){e.preventDefault();ACT.pickchoice()}
 });
@@ -2617,7 +2779,10 @@ const ICO={
  down:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
  list:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>',
  coin:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6"/></svg>',
- quiz:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M4 19a5 5 0 0 1 10 0M14 19a4.5 4.5 0 0 1 6-3.8"/></svg>'
+ quiz:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M4 19a5 5 0 0 1 10 0M14 19a4.5 4.5 0 0 1 6-3.8"/></svg>',
+ cal:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
+ pin:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4l5 5-3.5 3.5L17 17l-4.5-4.5L7 18l-1-1 5.5-5.5L7 7l4.5.5z"/></svg>',
+ piggy:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 11c0-3.5-3-6-7-6-3.2 0-5.8 1.6-6.7 4H3v3.5h2.1c.4 1.4 1.3 2.6 2.4 3.4V19h3v-1.8c.5.1 1 .2 1.5.2.5 0 1-.1 1.5-.2V19h3v-2.8c1.5-1.1 2.5-2.9 2.5-5.2z"/><circle cx="15.5" cy="9.5" r=".8" fill="currentColor"/><path d="M10 8h4"/></svg>'
 };
 const BTAIL='<svg class="btail" viewBox="0 0 22 22" aria-hidden="true"><path fill="currentColor" d="M0 22L16 4C16 12.5 17.8 18 21.3 20.5C21.8 20.8 21.6 21.7 20.9 21.8C15.2 22 7.5 22 0 22Z"/></svg>';
 const ini=n=>esc([...(n||'?')][0].toUpperCase());
@@ -2732,6 +2897,7 @@ function render(){
  if(VIEW==='stats'){resetChatViewport();return statsView()}
  if(VIEW==='gallery'){resetChatViewport();return galleryView()}
  if(VIEW==='wishlist'){resetChatViewport();return wishlistView()}
+ if(VIEW==='goals'){resetChatViewport();return goalsView()}
  chat()
 }
 
@@ -2764,6 +2930,55 @@ function cardsView(){
  <div class="join-bar"><input id="cinp" maxlength="140" placeholder="${CTAB==='action'?'Ex : Fais un massage de 2 minutes…':'Ex : Quel est ton plus grand rêve ?'}"><button class="jbtn" data-a="addcard">Ajouter</button></div>
  ${items}`)}
 
+function dateCountdownInfo(it,tz){
+ const today=dayKey(tz);
+ const parts=String(it?.date||'').split('-').map(Number);
+ if(parts.length!==3||parts.some(n=>!Number.isFinite(n)))return{diff:9999,badge:'Date invalide',cls:'',shortDate:'',fullDate:''};
+ let [y,m,d]=parts;
+ const mkIso=(yy,mm,dd)=>{
+  const dt=new Date(Date.UTC(yy,mm-1,dd,12,0,0));
+  if(dt.getUTCMonth()!==mm-1){
+   const last=new Date(Date.UTC(yy,mm,0,12,0,0));
+   return last.toISOString().slice(0,10);
+  }
+  return dt.toISOString().slice(0,10);
+ };
+ let target=mkIso(y,m,d);
+ if(it.repeat&&target<today){
+  const ty=Number(today.slice(0,4));
+  target=mkIso(ty,m,d);
+  if(target<today)target=mkIso(ty+1,m,d);
+ }
+ const diff=Math.round((Date.parse(target+'T12:00:00Z')-Date.parse(today+'T12:00:00Z'))/86400000);
+ let badge='',cls='';
+ if(diff===0){badge='Aujourd’hui ♥';cls='today'}
+ else if(diff===1){badge='Demain'}
+ else if(diff>1){badge=`dans ${diff} j`}
+ else if(diff===-1){badge='Hier';cls='past'}
+ else{badge=`il y a ${Math.abs(diff)} j`;cls='past'}
+ const dtObj=new Date(Date.parse(target+'T12:00:00Z'));
+ const shortDate=dtObj.toLocaleDateString('fr-FR',{day:'numeric',month:'short',timeZone:'UTC'});
+ const fullDate=it.repeat?`${shortDate} · Chaque année`:dtObj.toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+ return{diff,badge,cls,shortDate,fullDate,target};
+}
+function sortDates(dates,tz){
+ return [...(dates||[])].map(it=>({it,info:dateCountdownInfo(it,tz)})).sort((a,b)=>{
+  const aUp=a.info.diff>=0,bUp=b.info.diff>=0;
+  if(aUp!==bUp)return aUp?-1:1;
+  return aUp?(a.info.diff-b.info.diff):(b.info.diff-a.info.diff);
+ });
+}
+function fmtEur(n){
+ const v=Math.round((Number(n)||0)*100)/100;
+ return v.toLocaleString('fr-FR',{minimumFractionDigits:v%1===0?0:2,maximumFractionDigits:2})+' €';
+}
+function goalCurrent(goal){
+ if(Array.isArray(goal?.contributions)&&goal.contributions.length){
+  return Math.round(goal.contributions.reduce((s,c)=>s+(Number(c.amount)||0),0)*100)/100;
+ }
+ return Math.round((Number(goal?.current)||0)*100)/100;
+}
+
 function statsView(){
  const g=ensureShape(G),st=g.stats,total=st.done+st.passed+st.refused,rate=total?Math.round((st.done/total)*100):0;
  const customTotal=g.custom.action.length+g.custom.verite.length;
@@ -2792,12 +3007,36 @@ function statsView(){
   <div class="stat-col"><b>${rate}%</b><small>Réussite</small></div>
   <div class="stat-col"><b>${customTotal}</b><small>Cartes perso</small></div>
  </section>`;
+ const sortedDates=sortDates(g.dates,g.tz);
  let tabBody='';
  if(STATS_TAB==='overview'){
-  tabBody=`<section class="glist">${g.players.map(p=>{
+  const nextDate=sortedDates.find(x=>x.it.pin&&x.info.diff>=0)||sortedDates.find(x=>x.info.diff>=0)||sortedDates[0];
+  const datePrev=nextDate?`<section class="glist"><button class="row" data-a="statstab:dates"><span class="nm">Prochaine date · ${esc(nextDate.it.title)}<span class="pv">${esc(nextDate.info.fullDate)}</span></span><span class="date-badge${nextDate.info.cls?' '+nextDate.info.cls:''}">${esc(nextDate.info.badge)}</span></button></section>`:'';
+  tabBody=datePrev+`<section class="glist">${g.players.map(p=>{
    const done=!!s.by[p.id],cnt=st.byPlayer[p.id]||0;
    return `<div class="row"><span class="av" style="width:34px;height:34px;font-size:13px">${ini(p.name)}</span><span class="nm">${esc(p.name)}<span class="pv" style="color:${done?'var(--ok)':'var(--muted)'}">${done?'Actif aujourd’hui':'En attente aujourd’hui'}</span></span><b style="font-variant-numeric:tabular-nums;font-size:14px">${cnt} validé${cnt>1?'s':''}</b></div>`;
   }).join('')}</section>`;
+ }else if(STATS_TAB==='dates'){
+  const cats=Object.entries(DATE_CATS).map(([k,lbl])=>`<button class="tchip${DATE_CAT===k?' on':''}" data-a="datecat:${k}">${lbl}</button>`).join('');
+  const form=`<section class="date-form">
+   <div class="theme-grid">${cats}</div>
+   <input id="dtitle" class="inp" maxlength="60" placeholder="Ex : Retrouvailles, Anniversaire, Rome…">
+   <div class="date-grid"><input id="dval" class="date-inp" type="date" aria-label="Date"><button class="btn sm" style="width:auto;padding:0 18px;min-height:42px" data-a="adddate">Ajouter</button></div>
+   <div class="date-togs">
+    <button class="tchip${DATE_REPEAT?' on':''}" data-a="toggledaterepeat">Chaque année</button>
+    <button class="tchip${DATE_PIN?' on':''}" data-a="toggledatepinform">Épingler en haut du chat</button>
+   </div>
+  </section>`;
+  const rows=sortedDates.length?`<section class="glist">${sortedDates.map(({it,info})=>`<div class="date-row">
+   <div class="date-main">
+    <div class="date-title">${esc(it.title)}</div>
+    <div class="date-sub"><span class="wish-cat">${esc(DATE_CATS[it.cat]||'Date')}</span><span>${esc(info.fullDate)}</span></div>
+   </div>
+   <span class="date-badge${info.cls?' '+info.cls:''}">${esc(info.badge)}</span>
+   <button class="ibtn pin-btn${it.pin?' on':''}" data-a="toggledatepin:${it.id}" title="${it.pin?'Désépingler du chat':'Épingler en haut du chat'}" aria-label="${it.pin?'Désépingler':'Épingler'}">${ICO.pin}</button>
+   <button class="ibtn" data-a="deldate:${it.id}" aria-label="Supprimer">✕</button>
+  </div>`).join('')}</section>`:`<div class="duo-empty">Aucune date enregistrée.<br>Ajoutez vos retrouvailles, anniversaires ou prochains voyages.</div>`;
+  tabBody=form+rows;
  }else if(STATS_TAB==='moments'){
   tabBody=g.moments.length?`<section class="glist">${g.moments.map(m=>`<div class="mom-card">
    <div class="tmeta" style="width:100%"><span>${m.k==='card'?(m.type==='action'?'Défi':m.type==='prefer'?'Dilemme':'Question'):m.k==='quiz'?'Quiz':m.k==='decide'?'Choix':'Moment'} · ${esc(m.byName)}</span><span>${fmtDate(m.ts)} <button class="ibtn" style="min-width:26px;min-height:26px;padding:2px" data-a="delmoment:${m.id}" title="Retirer">✕</button></span></div>
@@ -2810,8 +3049,59 @@ function statsView(){
  set(navTop+offlineBanner()+`
  ${streakCard}
  ${strip}
- <div class="seg seg3"><button class="${STATS_TAB==='overview'?'on':''}" data-a="statstab:overview">Scores</button><button class="${STATS_TAB==='moments'?'on':''}" data-a="statstab:moments">Moments (${g.moments.length})</button><button class="${STATS_TAB==='history'?'on':''}" data-a="statstab:history">Historique</button></div>
+ <div class="seg seg4"><button class="${STATS_TAB==='overview'?'on':''}" data-a="statstab:overview">Scores</button><button class="${STATS_TAB==='dates'?'on':''}" data-a="statstab:dates">Dates (${g.dates.length})</button><button class="${STATS_TAB==='moments'?'on':''}" data-a="statstab:moments">Moments</button><button class="${STATS_TAB==='history'?'on':''}" data-a="statstab:history">Historique</button></div>
  ${tabBody}${lightboxHtml()}`)}
+
+function goalsView(){
+ const g=ensureShape(G);
+ const list=(g.goals||[]).map(it=>{
+  const cur=goalCurrent(it),tgt=Math.max(1,Number(it.target)||1),done=cur>=tgt;
+  return{it,cur,tgt,done};
+ });
+ const active=list.filter(x=>!x.done),doneList=list.filter(x=>x.done);
+ const shown=GOAL_TAB==='done'?doneList:active;
+ const totalSaved=active.reduce((s,x)=>s+x.cur,0),totalTarget=active.reduce((s,x)=>s+x.tgt,0);
+ const cats=Object.entries(GOAL_CATS).map(([k,lbl])=>`<button class="tchip${GOAL_CAT===k?' on':''}" data-a="goalcat:${k}">${lbl}</button>`).join('');
+ const showForm=GOAL_FORM||(!list.length&&GOAL_TAB==='active');
+ const formHtml=showForm?`<section class="goal-form">
+  <div class="theme-grid">${cats}</div>
+  <div class="date-grid"><input id="gtitle" class="inp" maxlength="60" placeholder="Ex : Week-end à Rome, Concert…"><input id="gtarget" class="inp" style="width:104px" type="number" inputmode="decimal" min="1" max="100000" step="1" placeholder="Objectif €"></div>
+  <div class="${list.length?'grid2':''}">${list.length?'<button class="btn line sm" data-a="togglegoalform">Annuler</button>':''}<button class="btn sm" data-a="addgoal">Créer la tirelire</button></div>
+ </section>`:'';
+ const sumHtml=active.length?`<section class="goal-sum"><div><div class="eyebrow">Épargné à deux (en cours)</div><b>${fmtEur(totalSaved)}</b><span class="eyebrow"> / ${fmtEur(totalTarget)}</span></div>${!showForm?'<button class="btn sm" style="width:auto;padding:0 14px" data-a="togglegoalform">+ Projet</button>':''}</section>`:(!showForm&&GOAL_TAB==='active'?`<button class="btn" data-a="togglegoalform">+ Nouvelle tirelire</button>`:'');
+ const cards=shown.length?shown.map(({it,cur,tgt,done})=>{
+  const pct=Math.min(100,Math.round((cur/tgt)*100));
+  const rem=Math.max(0,Math.round((tgt-cur)*100)/100);
+  const contribs=Array.isArray(it.contributions)?it.contributions:[];
+  const byP={};
+  contribs.forEach(c=>{const k=c.pid||c.name;byP[k]=(byP[k]||0)+(Number(c.amount)||0)});
+  const splitParts=g.players.map(pl=>`${esc(pl.name)} : ${fmtEur(byP[pl.id]||0)}`);
+  const recentHtml=contribs.length?`<div class="goal-hist">${contribs.slice(0,4).map(c=>`<div class="goal-hrow"><span>${esc(c.name||'')} · ${fmtDate(c.ts)}</span><span style="display:inline-flex;align-items:center;gap:6px"><b>+${fmtEur(c.amount)}</b><button class="ibtn" style="min-width:24px;min-height:24px;padding:2px" data-a="delfund:${it.id}|${c.id}" aria-label="Annuler cet ajout">✕</button></span></div>`).join('')}</div>`:'';
+  return `<section class="goal-card">
+   <div class="goal-head">
+    <div style="min-width:0;display:grid;gap:4px"><div><span class="wish-cat">${esc(GOAL_CATS[it.cat]||'Projet')}</span></div><div class="goal-title">${esc(it.title)}</div></div>
+    <button class="ibtn" data-a="delgoal:${it.id}" aria-label="Supprimer">✕</button>
+   </div>
+   <div class="goal-figs">
+    <div><span class="goal-cur">${fmtEur(cur)}</span> <span class="goal-tgt">/ ${fmtEur(tgt)}</span></div>
+    <span class="goal-pct${done?' done':''}">${done?'Objectif atteint ♥':pct+'%'}</span>
+   </div>
+   <div class="goal-prog"><div class="goal-fill${done?' done':''}" style="width:${pct}%"></div></div>
+   <div class="goal-split"><span>${done?(cur>tgt?`Bonus de +${fmtEur(cur-tgt)} !`:'Prêt à en profiter ensemble !'):`Il reste ${fmtEur(rem)}`}</span><span>${splitParts.join(' · ')}</span></div>
+   <div class="goal-chips">
+    <button class="goal-chip" data-a="addfund:${it.id}|10">+10 €</button>
+    <button class="goal-chip" data-a="addfund:${it.id}|20">+20 €</button>
+    <button class="goal-chip" data-a="addfund:${it.id}|50">+50 €</button>
+   </div>
+   <div class="join-bar"><input id="gamt-${it.id}" type="number" inputmode="decimal" min="1" max="50000" step="0.5" placeholder="Autre montant (€)"><button class="jbtn" data-a="addfundcustom:${it.id}">Ajouter</button></div>
+   ${recentHtml}
+  </section>`;
+ }).join(''):`<div class="duo-empty">${GOAL_TAB==='done'?'Aucune tirelire complétée pour l’instant.':'Créez une tirelire commune pour suivre votre épargne à deux.'}</div>`;
+ const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Tirelire projet</span><span style="width:54px;flex:none"></span></header>`;
+ set(navTop+offlineBanner()+`
+ <div class="seg"><button class="${GOAL_TAB==='active'?'on':''}" data-a="goaltab:active">En cours (${active.length})</button><button class="${GOAL_TAB==='done'?'on':''}" data-a="goaltab:done">Atteints (${doneList.length})</button></div>
+ ${sumHtml}${formHtml}${cards}`);
+}
 
 function galleryView(){
  const g=ensureShape(G);
@@ -2966,16 +3256,25 @@ function quizSheetHtml(){
 }
 
 function chat(){
- const g=ensureShape(G),o=g.players.find(p=>p.id!==me),s=sk(g),first=app.dataset.m!==room||app.dataset.v!=='chat'||!$('thread')||!$('panel')||!$('cmp-box');
+ const g=ensureShape(G),o=g.players.find(p=>p.id!==me),s=sk(g),first=app.dataset.m!==room||app.dataset.v!=='chat'||!$('thread')||!$('panel')||!$('cmp-box')||!$('pin-bar');
  app.dataset.bubble=getBubbleStyle(g);
  if(first){
   app.dataset.m=room;app.dataset.v='chat';app.className='chat';
-  set(`<header class="top"><button class="nav-back" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="Je pense à toi" title="Je pense à toi">${ICO.heart}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden>`);
+  set(`<header class="top"><button class="nav-back" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="Je pense à toi" title="Je pense à toi">${ICO.heart}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div id="pin-bar"></div><div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden>`);
   $('thread')?.addEventListener('scroll',updateScrollBtn,{passive:true});
  }
  syncChatViewport();
  updateHeader();
- $('cmenu').innerHTML=MENU?`<div class="menu"><button data-a="openlook">${ICO.bubble}<span>Style des bulles</span></button><button data-a="view:wishlist">${ICO.list}<span>Liste d’envies</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes perso</span></button><button data-a="view:stats">${FLAME}<span>Flamme & Stats</span></button><div class="menu-sep"></div>${!o?'<button data-a="shareinvite">Partager l’invitation</button>':''}<button data-a="copy">${ICO.link}<span>Copier le lien</span></button>${!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?'<button data-a="installapp">Installer l’app</button>':''}</div>`:'';
+ const pinnedDates=sortDates(g.dates.filter(x=>x.pin),g.tz);
+ const pinEl=$('pin-bar');
+ if(pinEl){
+  if(pinnedDates.length){
+   const topPin=pinnedDates[0];
+   const extra=pinnedDates.length>1?`<span class="pin-strip-more">+${pinnedDates.length-1}</span>`:'';
+   pinEl.innerHTML=`<button class="pin-strip" data-a="opendates"><span class="pin-strip-l">${ICO.cal}<span class="pin-strip-title">${esc(topPin.it.title)}</span>${extra}</span><span class="pin-strip-r"><span class="pin-strip-date">${esc(topPin.info.shortDate)}</span><span class="date-badge${topPin.info.cls?' '+topPin.info.cls:''}">${esc(topPin.info.badge)}</span></span></button>`;
+  }else pinEl.innerHTML='';
+ }
+ $('cmenu').innerHTML=MENU?`<div class="menu"><button data-a="openlook">${ICO.bubble}<span>Style des bulles</span></button><button data-a="opendates">${ICO.cal}<span>Dates & Retrouvailles</span></button><button data-a="view:goals">${ICO.piggy}<span>Tirelire projet</span></button><button data-a="view:wishlist">${ICO.list}<span>Liste d’envies</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes perso</span></button><button data-a="view:stats">${FLAME}<span>Flamme & Stats</span></button><div class="menu-sep"></div>${!o?'<button data-a="shareinvite">Partager l’invitation</button>':''}<button data-a="copy">${ICO.link}<span>Copier le lien</span></button>${!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?'<button data-a="installapp">Installer l’app</button>':''}</div>`:'';
  $('lb-slot').innerHTML=lightboxHtml()||lookSheetHtml()||quickSheetHtml()||quizSheetHtml()||setupSheetHtml();
  const starSet=new Set(g.moments.map(x=>x.id));
  const yd=prev(s.t);let last='',h='';

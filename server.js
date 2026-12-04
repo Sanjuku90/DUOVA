@@ -378,6 +378,8 @@ function sanitizeRoomState(raw) {
     moments: Array.isArray(raw.moments) ? raw.moments : [],
     history: Array.isArray(raw.history) ? raw.history.slice(0, 50) : [],
     wishlist: Array.isArray(raw.wishlist) ? raw.wishlist.slice(0, 80) : [],
+    dates: Array.isArray(raw.dates) ? raw.dates.slice(0, 30) : [],
+    goals: Array.isArray(raw.goals) ? raw.goals.slice(0, 15) : [],
     appearance: raw.appearance && typeof raw.appearance === 'object' ? raw.appearance : undefined,
   };
 }
