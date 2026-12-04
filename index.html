@@ -89,7 +89,7 @@ button:focus-visible,.inp:focus-visible{outline:2px solid var(--gold);outline-of
 .inp:focus{border-color:var(--gold)}
 #toast{position:fixed;bottom:max(24px,calc(12px + env(safe-area-inset-bottom,0px)));left:50%;transform:translateX(-50%);background:var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--line);color:var(--text);padding:9px 16px;border-radius:999px;display:none;max-width:90%;font-size:13.5px;font-weight:500;z-index:96;box-shadow:var(--lift);text-align:center}
 .offbar{flex:none;background:color-mix(in srgb,var(--ko) 88%,transparent);backdrop-filter:var(--blur);color:#fff;text-align:center;font-size:12px;font-weight:600;padding:6px 12px;border-radius:12px}
-main.chat{position:fixed;top:0;bottom:0;left:0;right:0;margin:0 auto;width:100%;max-width:600px;display:flex;flex-direction:column;gap:7px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px max(8px,calc(env(safe-area-inset-bottom,0px) - 18px));overflow:hidden}
+main.chat{position:fixed;top:0;bottom:0;left:0;right:0;margin:0 auto;width:100%;max-width:600px;height:100dvh;max-height:100dvh;display:flex;flex-direction:column;gap:7px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px max(8px,calc(env(safe-area-inset-bottom,0px) - 18px));overflow:hidden}
 @media (min-width:760px){main.chat{padding:calc(12px + env(safe-area-inset-top,0px)) 24px max(10px,calc(env(safe-area-inset-bottom,0px) - 14px))}}
 main.chat.kb{padding-bottom:2px}
 main.chat>.top{flex:none;padding:3px 6px 3px 10px;border-radius:999px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--line);box-shadow:var(--lift)}
@@ -2658,40 +2658,38 @@ function isChatEditing(){
  const ae=document.activeElement;
  return !!(ae&&app.contains(ae)&&(ae.tagName==='TEXTAREA'||(ae.tagName==='INPUT'&&ae.type!=='file'&&ae.type!=='hidden')));
 }
-function resetChatViewport(){app.className='';app.style.height='';app.style.top='';app.style.bottom='';delete app.dataset.m;delete app.dataset.v;delete app.dataset.bubble}
-function idleFullHeight(){
- // PWA iPhone en portrait : l'app occupe tout l'écran. Après la fermeture du clavier, iOS peut garder
- // un viewport périmé (trop court) -> grand vide sous la barre de message. On force la vraie hauteur.
- const standalone=window.navigator.standalone===true||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches);
- if(!IS_IOS||!standalone)return 0;
- if(!(window.matchMedia&&window.matchMedia('(orientation: portrait)').matches))return 0;
- const sh=Math.max(window.screen?.width||0,window.screen?.height||0);
- if(!sh||sh>1000)return 0;
- return Math.max(window.innerHeight||0,sh);
-}
+function resetChatViewport(){app.className='';app.style.height='';app.style.maxHeight='';app.style.top='';app.style.bottom='';delete app.dataset.m;delete app.dataset.v;delete app.dataset.bubble}
 function syncChatViewport(){
  if(!room||VIEW!=='chat'||!app.classList.contains('chat'))return;
  const vv=window.visualViewport;
  const editing=isChatEditing();
- const idleH=idleFullHeight();
- const vvH=vv?vv.height:window.innerHeight;
- const curH=vv?Math.min(vvH,window.innerHeight||vvH):window.innerHeight;
- if(!editing||curH>FULL_VH)FULL_VH=Math.max(FULL_VH,window.innerHeight||0,vvH||0,idleH);
+ const winH=window.innerHeight||0;
+ const vvH=vv&&vv.height>0?vv.height:winH;
+ const curH=winH>0?Math.min(vvH,winH):vvH;
+ if(!editing||curH>FULL_VH)FULL_VH=Math.max(FULL_VH,winH,vvH);
  // Le clavier n'est considéré ouvert que si un champ est réellement actif.
- const kbOpen=editing&&((FULL_VH-curH>90)||(TOUCH_KB&&curH<(window.screen?.height||900)*0.78));
+ const kbOpen=editing&&curH>0&&((FULL_VH-curH>90)||(TOUCH_KB&&curH<(window.screen?.height||900)*0.78));
  const th=$('thread');
  const wasBottom=th?(th.scrollHeight-th.scrollTop-th.clientHeight<90):false;
  if(kbOpen){
   app.style.bottom='auto';
   app.style.height=curH+'px';
+  app.style.maxHeight=curH+'px';
   app.style.top=(vv?vv.offsetTop:0)+'px';
   app.classList.add('kb');
  }else{
-  app.style.bottom='';
-  app.style.height='';
-  app.style.top='';
-  if(idleH){app.style.top='0px';app.style.bottom='auto';app.style.height=idleH+'px'}
   app.classList.remove('kb');
+  if(vv&&vvH>0&&winH>0&&Math.abs(vvH-winH)>8){
+   app.style.top=(vv.offsetTop||0)+'px';
+   app.style.bottom='auto';
+   app.style.height=Math.round(vvH)+'px';
+   app.style.maxHeight=Math.round(vvH)+'px';
+  }else{
+   app.style.bottom='';
+   app.style.height='';
+   app.style.maxHeight='';
+   app.style.top='';
+  }
  }
  if(wasBottom&&th)th.scrollTop=th.scrollHeight;
  if(window.scrollY!==0||window.scrollX!==0)window.scrollTo(0,0);
@@ -2968,7 +2966,7 @@ function quizSheetHtml(){
 }
 
 function chat(){
- const g=ensureShape(G),o=g.players.find(p=>p.id!==me),s=sk(g),first=app.dataset.m!==room||app.dataset.v!=='chat';
+ const g=ensureShape(G),o=g.players.find(p=>p.id!==me),s=sk(g),first=app.dataset.m!==room||app.dataset.v!=='chat'||!$('thread')||!$('panel')||!$('cmp-box');
  app.dataset.bubble=getBubbleStyle(g);
  if(first){
   app.dataset.m=room;app.dataset.v='chat';app.className='chat';
@@ -3054,7 +3052,7 @@ function chat(){
   else if(g.msgs.length>LAST_MSG_COUNT)UNREAD_BELOW+=g.msgs.length-LAST_MSG_COUNT;
  }else UNREAD_BELOW=0;
  LAST_MSG_COUNT=g.msgs.length;
- th.innerHTML=h;th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()});th.querySelectorAll('video').forEach(v=>v.onloadedmetadata=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()});if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn();notify(g);
+ th.innerHTML=h;th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()});th.querySelectorAll('video').forEach(v=>v.onloadedmetadata=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()});if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn();try{notify(g)}catch{}
 
  const m=g.game,t=m?.turn,cur=m&&g.players[m.cur],oth=g.players.find(p=>p.id!==cur?.id);let p='';
  if(s.urgent&&!s.ok&&o){
@@ -3093,19 +3091,25 @@ function chat(){
   }
   $('panel').className=p?'panel':'';$('panel').innerHTML=p;
 
-  const repHtml=REPLY?`<div class="repbar"><span>Réponse à <b>${esc(REPLY.who)}</b> : ${esc(REPLY.preview)}</span><button class="ibtn" data-a="cancelreply">✕</button></div>`:'';
-  const plusHtml=PLUS_MENU?`<div id="plus-pop" class="plus-pop"><button data-a="pickmedia">${ICO.cam} Photo ou vidéo</button><button data-a="vidstart">${ICO.video} Caméra vidéo (15s)</button><button data-a="openquiz">${ICO.quiz} Qui de nous deux ?</button><button data-a="openquick">${ICO.coin} Pile ou face / Choix</button></div>`:'';
-  const prevMsg=$('msg')?.value||'';
-  const hasMsg=prevMsg.trim().length>0;
-  let cmpHtml='';
-  if(REC){
-   cmpHtml=`<div class="cmp"><div class="recbar"><span class="recdot"></span><b id="rec-sec" style="font-size:14px">0:00 / 0:30</b><span class="mut" style="margin-left:auto">Enregistrement…</span></div><button class="pill ico" data-a="reccancel" aria-label="Annuler">✕</button><button class="send" style="width:44px;height:44px" data-a="recstop" aria-label="Envoyer le vocal">↑</button></div>`;
-  }else{
-   cmpHtml=`<div class="cmp">${!m?'<button class="pill" data-a="opensetup">Jouer</button>':''}<div class="capsule"><button class="cap-btn" data-a="toggleplus" aria-label="Ajouter un média">+</button><input id="msg" class="cap-inp" maxlength="500" placeholder="Message" aria-label="Message" autocomplete="off" enterkeyhint="send" value="${esc(prevMsg)}"><button id="act-btn" class="${hasMsg?'send':'cap-btn'}" data-a="${hasMsg?'send':'recstart'}" aria-label="${hasMsg?'Envoyer':'Envoyer un message vocal'}">${hasMsg?'↑':ICO.mic}</button></div></div>`;
+  const cb=$('cmp-box'),curInp=$('msg'),cmpMode=(REC?'rec':(m?'game':'idle'))+(PLUS_MENU?'+p':'')+(REPLY?'+r':'');
+  if(cb&&!REC&&!PLUS_MENU&&!REPLY&&curInp&&cb.dataset.mode===cmpMode){
+   syncActionBtn();
+  }else if(cb){
+   const repHtml=REPLY?`<div class="repbar"><span>Réponse à <b>${esc(REPLY.who)}</b> : ${esc(REPLY.preview)}</span><button class="ibtn" data-a="cancelreply">✕</button></div>`:'';
+   const plusHtml=PLUS_MENU?`<div id="plus-pop" class="plus-pop"><button data-a="pickmedia">${ICO.cam} Photo ou vidéo</button><button data-a="vidstart">${ICO.video} Caméra vidéo (15s)</button><button data-a="openquiz">${ICO.quiz} Qui de nous deux ?</button><button data-a="openquick">${ICO.coin} Pile ou face / Choix</button></div>`:'';
+   const prevMsg=curInp?.value||'';
+   const hasMsg=prevMsg.trim().length>0;
+   let cmpHtml='';
+   if(REC){
+    cmpHtml=`<div class="cmp"><div class="recbar"><span class="recdot"></span><b id="rec-sec" style="font-size:14px">0:00 / 0:30</b><span class="mut" style="margin-left:auto">Enregistrement…</span></div><button class="pill ico" data-a="reccancel" aria-label="Annuler">✕</button><button class="send" style="width:44px;height:44px" data-a="recstop" aria-label="Envoyer le vocal">↑</button></div>`;
+   }else{
+    cmpHtml=`<div class="cmp">${!m?'<button class="pill" data-a="opensetup">Jouer</button>':''}<div class="capsule"><button class="cap-btn" data-a="toggleplus" aria-label="Ajouter un média">+</button><input id="msg" class="cap-inp" maxlength="500" placeholder="Message" aria-label="Message" autocomplete="off" enterkeyhint="send" value="${esc(prevMsg)}"><button id="act-btn" class="${hasMsg?'send':'cap-btn'}" data-a="${hasMsg?'send':'recstart'}" aria-label="${hasMsg?'Envoyer':'Envoyer un message vocal'}">${hasMsg?'↑':ICO.mic}</button></div></div>`;
+   }
+   const hadFocus=document.activeElement?.id==='msg',selA=hadFocus?curInp?.selectionStart:null,selB=hadFocus?curInp?.selectionEnd:null;
+   cb.dataset.mode=cmpMode;
+   cb.innerHTML=plusHtml+repHtml+cmpHtml;
+   if(hadFocus&&$('msg')){$('msg').focus();if(selA!==null&&selB!==null)try{$('msg').setSelectionRange(selA,selB)}catch{}}
   }
-  const cb=$('cmp-box'),curInp=$('msg'),hadFocus=document.activeElement?.id==='msg',selA=hadFocus?curInp?.selectionStart:null,selB=hadFocus?curInp?.selectionEnd:null;
-  cb.innerHTML=plusHtml+repHtml+cmpHtml;
-  if(hadFocus&&$('msg')){$('msg').focus();if(selA!==null&&selB!==null)try{$('msg').setSelectionRange(selA,selB)}catch{}}
 
   syncTimer()
  }
