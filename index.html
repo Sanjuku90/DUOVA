@@ -2659,14 +2659,26 @@ function isChatEditing(){
  return !!(ae&&app.contains(ae)&&(ae.tagName==='TEXTAREA'||(ae.tagName==='INPUT'&&ae.type!=='file'&&ae.type!=='hidden')));
 }
 function resetChatViewport(){app.className='';app.style.height='';app.style.top='';app.style.bottom='';delete app.dataset.m;delete app.dataset.v;delete app.dataset.bubble}
+function idleFullHeight(){
+ // PWA iPhone en portrait : l'app occupe tout l'écran. Après la fermeture du clavier, iOS peut garder
+ // un viewport périmé (trop court) -> grand vide sous la barre de message. On force la vraie hauteur.
+ const standalone=window.navigator.standalone===true||(window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches);
+ if(!IS_IOS||!standalone)return 0;
+ if(!(window.matchMedia&&window.matchMedia('(orientation: portrait)').matches))return 0;
+ const sh=Math.max(window.screen?.width||0,window.screen?.height||0);
+ if(!sh||sh>1000)return 0;
+ return Math.max(window.innerHeight||0,sh);
+}
 function syncChatViewport(){
  if(!room||VIEW!=='chat'||!app.classList.contains('chat'))return;
  const vv=window.visualViewport;
  const editing=isChatEditing();
+ const idleH=idleFullHeight();
  const vvH=vv?vv.height:window.innerHeight;
  const curH=vv?Math.min(vvH,window.innerHeight||vvH):window.innerHeight;
- if(!editing||curH>FULL_VH)FULL_VH=Math.max(FULL_VH,window.innerHeight||0,vvH||0);
- const kbOpen=(FULL_VH-curH>90)||(TOUCH_KB&&editing&&curH<(window.screen?.height||900)*0.78);
+ if(!editing||curH>FULL_VH)FULL_VH=Math.max(FULL_VH,window.innerHeight||0,vvH||0,idleH);
+ // Le clavier n'est considéré ouvert que si un champ est réellement actif.
+ const kbOpen=editing&&((FULL_VH-curH>90)||(TOUCH_KB&&curH<(window.screen?.height||900)*0.78));
  const th=$('thread');
  const wasBottom=th?(th.scrollHeight-th.scrollTop-th.clientHeight<90):false;
  if(kbOpen){
@@ -2678,6 +2690,7 @@ function syncChatViewport(){
   app.style.bottom='';
   app.style.height='';
   app.style.top='';
+  if(idleH){app.style.top='0px';app.style.bottom='auto';app.style.height=idleH+'px'}
   app.classList.remove('kb');
  }
  if(wasBottom&&th)th.scrollTop=th.scrollHeight;
@@ -2692,7 +2705,7 @@ function scheduleViewportSync(){
    syncChatViewport();
    KB_TIMER=setTimeout(()=>{
     syncChatViewport();
-    KB_TIMER=setTimeout(syncChatViewport,220);
+    KB_TIMER=setTimeout(()=>{syncChatViewport();KB_TIMER=setTimeout(syncChatViewport,450)},220);
    },180);
   },120);
  },60);
@@ -2703,6 +2716,9 @@ if(window.visualViewport){
 }
 window.addEventListener('resize',syncChatViewport);
 window.addEventListener('orientationchange',()=>{FULL_VH=0;scheduleViewportSync()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleViewportSync()});
+window.addEventListener('pageshow',()=>scheduleViewportSync());
+window.addEventListener('focus',()=>scheduleViewportSync());
 document.addEventListener('focusin',e=>{if(app.contains(e.target)&&app.classList.contains('chat'))scheduleViewportSync()});
 document.addEventListener('focusout',()=>{if(app.classList.contains('chat'))requestAnimationFrame(scheduleViewportSync)});
 window.addEventListener('scroll',()=>{if(room&&VIEW==='chat'&&(window.scrollY!==0||window.scrollX!==0))window.scrollTo(0,0)},{passive:true});
