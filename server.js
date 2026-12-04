@@ -17,7 +17,14 @@ const PROFILES_FILE = path.join(DATA_DIR, 'duova-profiles.json');
 const PUSH_FILE = path.join(DATA_DIR, 'duova-push.json');
 const VAPID_FILE = path.join(DATA_DIR, 'duova-vapid.json');
 const DELETED_FILE = path.join(DATA_DIR, 'duova-deleted.json');
+const ACTIVITY_FILE = path.join(DATA_DIR, 'duova-activity.json');
 const LEGACY_FILE = '/tmp/aov-rooms.json';
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Un duo complet inactif depuis ROOM_TTL_DAYS est purgé du serveur (les clients peuvent le restaurer
+// depuis leur cache local). Un salon jamais rejoint par le partenaire expire plus vite.
+const ROOM_TTL_DAYS = Math.max(7, Number(process.env.ROOM_TTL_DAYS) || 180);
+const PENDING_ROOM_TTL_DAYS = Math.max(1, Number(process.env.PENDING_ROOM_TTL_DAYS) || 30);
+const CLEANUP_EVERY_MS = 6 * 60 * 60 * 1000;
 
 app.set('trust proxy', 1);
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -30,6 +37,7 @@ const deletedRooms = new Map();
 const listeners = new Map();
 const presenceState = new Map();
 const sseTickets = new Map();
+const roomActivity = new Map();
 
 function loadJsonMap(filePath, targetMap) {
   try {
@@ -64,6 +72,7 @@ loadJsonMap(AUTH_FILE, roomAuth);
 loadJsonMap(PROFILES_FILE, profiles);
 loadJsonMap(PUSH_FILE, pushSubs);
 loadJsonMap(DELETED_FILE, deletedRooms);
+loadJsonMap(ACTIVITY_FILE, roomActivity);
 
 let vapidKeys = null;
 try {
@@ -106,6 +115,46 @@ function persistDeleted() {
     }
   }
   atomicWrite(DELETED_FILE, deletedRooms);
+}
+
+function persistActivity() {
+  atomicWrite(ACTIVITY_FILE, roomActivity);
+}
+
+function touchRoom(code) {
+  roomActivity.set(code, Date.now());
+}
+
+function purgeInactiveRooms(now = Date.now()) {
+  let purged = 0;
+  for (const [code, state] of rooms.entries()) {
+    const last = roomActivity.get(code);
+    if (!last) {
+      // Salon antérieur au suivi d'activité : délai de grâce à partir d'aujourd'hui.
+      roomActivity.set(code, now);
+      continue;
+    }
+    const pending = !Array.isArray(state?.players) || state.players.length < 2;
+    const ttl = (pending ? PENDING_ROOM_TTL_DAYS : ROOM_TTL_DAYS) * DAY_MS;
+    if (now - last <= ttl) continue;
+    rooms.delete(code);
+    roomAuth.delete(code);
+    presenceState.delete(code);
+    pushSubs.delete(code);
+    roomActivity.delete(code);
+    purged++;
+  }
+  for (const code of roomActivity.keys()) {
+    if (!rooms.has(code)) roomActivity.delete(code);
+  }
+  persistActivity();
+  if (purged > 0) {
+    persistRooms();
+    persistAuth();
+    persistPush();
+    console.log(`Nettoyage : ${purged} salon(s) inactif(s) purgé(s).`);
+  }
+  return purged;
 }
 
 function persistProfiles() {
@@ -573,8 +622,10 @@ app.post('/api/rooms', rateLimit('room-create', 20, 60000), (req, res) => {
     joinHash,
   });
   rooms.set(code, state);
+  touchRoom(code);
   persistAuth();
   persistRooms();
+  persistActivity();
   persistDeleted();
   return res.status(201).json({ state });
 });
@@ -613,8 +664,10 @@ app.post('/api/rooms/restore', rateLimit('room-restore', 40, 60000), (req, res) 
     joinHash: sha256Hex(creds.joinToken),
   });
   rooms.set(code, state);
+  touchRoom(code);
   persistAuth();
   persistRooms();
+  persistActivity();
   return res.status(201).json({ state });
 });
 
@@ -673,7 +726,9 @@ app.put('/api/rooms/:code', rateLimit('room-put', 240, 60000), (req, res) => {
   }
 
   rooms.set(code, state);
+  touchRoom(code);
   persistRooms();
+  persistActivity();
   broadcast(code, { type: 'state', state });
   notifyPush(code, current, state).catch(() => {});
   return res.json({ ok: true, state });
@@ -696,7 +751,9 @@ app.delete('/api/rooms/:code', rateLimit('room-del', 20, 60000), (req, res) => {
   roomAuth.delete(code);
   presenceState.delete(code);
   pushSubs.delete(code);
+  roomActivity.delete(code);
   deletedRooms.set(code, Date.now());
+  persistActivity();
   persistRooms();
   persistAuth();
   persistPush();
@@ -908,12 +965,16 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on http://0.0.0.0:${PORT}`);
 });
 
+purgeInactiveRooms();
+setInterval(purgeInactiveRooms, CLEANUP_EVERY_MS).unref();
+
 function shutdown() {
   persistRooms();
   persistAuth();
   persistProfiles();
   persistPush();
   persistDeleted();
+  persistActivity();
   for (const subs of listeners.values()) {
     for (const res of subs) {
       try { res.end(); } catch {}

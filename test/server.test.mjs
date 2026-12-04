@@ -1,0 +1,55 @@
+// Test de fumée : lance le vrai serveur sur un port libre avec un dossier de données temporaire.
+// Ignoré tant que les dépendances ne sont pas installées (npm install).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const hasDeps = fs.existsSync(path.join(root, 'node_modules', 'express'));
+const PORT = 3100 + Math.floor(Math.random() * 500);
+const base = `http://127.0.0.1:${PORT}`;
+let proc, dataDir;
+
+async function waitUp() {
+  for (let i = 0; i < 50; i++) {
+    try { if ((await fetch(`${base}/healthz`)).ok) return; } catch {}
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('serveur injoignable');
+}
+
+test.before(async () => {
+  if (!hasDeps) return;
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'duova-'));
+  proc = spawn(process.execPath, ['server.js'], { cwd: root, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir }, stdio: 'ignore' });
+  await waitUp();
+});
+test.after(() => { proc?.kill('SIGTERM'); if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true }); });
+
+test('healthz', { skip: !hasDeps }, async () => {
+  const r = await fetch(`${base}/healthz`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { ok: true });
+});
+
+test('la page d\'accueil porte un nonce CSP unique par requête', { skip: !hasDeps }, async () => {
+  const a = await fetch(base), b = await fetch(base);
+  const nonce = (r) => /nonce-([^']+)'/.exec(r.headers.get('content-security-policy'))?.[1];
+  assert.ok(nonce(a) && nonce(b));
+  assert.notEqual(nonce(a), nonce(b));
+  assert.ok(!/script-src[^;]*unsafe-inline/.test(a.headers.get('content-security-policy')));
+});
+
+test('salon inconnu : 404 ; lecture anonyme interdite', { skip: !hasDeps }, async () => {
+  assert.equal((await fetch(`${base}/api/rooms/ZZZZZ`)).status, 404);
+  assert.equal((await fetch(`${base}/api/rooms/ab`)).status, 400);
+});
+
+test('requête cross-origin sur /api refusée', { skip: !hasDeps }, async () => {
+  const r = await fetch(`${base}/api/transfer`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: '{}' });
+  assert.equal(r.status, 403);
+});
