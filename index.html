@@ -88,11 +88,11 @@ button:focus-visible,.inp:focus-visible{outline:2px solid var(--gold);outline-of
 .inp{width:100%;min-width:0;min-height:44px;border-radius:13px;border:1px solid var(--line);background:var(--surface);color:var(--text);padding:0 13px;font:400 15.5px -apple-system,"Plus Jakarta Sans",sans-serif;outline:none;transition:border-color .15s}
 .inp:focus{border-color:var(--gold)}
 #toast{position:fixed;bottom:max(24px,calc(12px + env(safe-area-inset-bottom,0px)));left:50%;transform:translateX(-50%);background:var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--line);color:var(--text);padding:9px 16px;border-radius:999px;display:none;max-width:90%;font-size:13.5px;font-weight:500;z-index:96;box-shadow:var(--lift);text-align:center}
-.offbar{background:color-mix(in srgb,var(--ko) 88%,transparent);backdrop-filter:var(--blur);color:#fff;text-align:center;font-size:12px;font-weight:600;padding:6px 12px;border-radius:12px}
-main.chat{position:fixed;top:0;left:0;right:0;margin:0 auto;width:100%;max-width:600px;height:100dvh;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-columns:minmax(0,1fr);gap:7px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px calc(10px + env(safe-area-inset-bottom,0px));overflow:hidden}
-main.chat.kb{padding-bottom:8px}
-@media (min-width:760px){main.chat{padding:calc(12px + env(safe-area-inset-top,0px)) 24px calc(16px + env(safe-area-inset-bottom,0px))}}
-main.chat>.top{padding:3px 6px 3px 10px;border-radius:999px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--line);box-shadow:var(--lift)}
+.offbar{flex:none;background:color-mix(in srgb,var(--ko) 88%,transparent);backdrop-filter:var(--blur);color:#fff;text-align:center;font-size:12px;font-weight:600;padding:6px 12px;border-radius:12px}
+main.chat{position:fixed;top:0;left:0;right:0;margin:0 auto;width:100%;max-width:600px;height:100dvh;display:flex;flex-direction:column;gap:7px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px max(8px,calc(env(safe-area-inset-bottom,0px) - 10px));overflow:hidden}
+@media (min-width:760px){main.chat{padding:calc(12px + env(safe-area-inset-top,0px)) 24px max(12px,calc(env(safe-area-inset-bottom,0px) - 8px))}}
+main.chat.kb{padding-bottom:4px}
+main.chat>.top{flex:none;padding:3px 6px 3px 10px;border-radius:999px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--line);box-shadow:var(--lift)}
 main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .who{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;gap:1px}
 .who-top{display:flex;align-items:center;justify-content:center;gap:5px;font:600 15px -apple-system,"Plus Jakarta Sans",sans-serif;max-width:100%;min-width:0}
@@ -111,8 +111,8 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .menu button{background:none;border:0;color:var(--text);font:500 14px -apple-system,"Plus Jakarta Sans",sans-serif;text-align:left;padding:9px 11px;border-radius:11px;cursor:pointer;min-height:38px;display:flex;align-items:center;gap:9px}
 .menu button:hover{background:var(--seg-bg)}
 .menu-sep{height:1px;background:var(--line);margin:4px 8px}
-.thread-wrap{position:relative;width:100%;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);overflow:hidden;isolation:isolate;contain:layout paint;clip-path:inset(0)}
-#lb-slot:empty{display:none}
+.thread-wrap{position:relative;flex:1 1 0;width:100%;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);overflow:hidden;isolation:isolate;contain:layout paint;clip-path:inset(0)}
+#lb-slot:empty,#panel:empty{display:none}
 #thread{width:100%;min-width:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:5px;min-height:0;overscroll-behavior:contain;scrollbar-width:none;padding:4px 8px}
 #thread::-webkit-scrollbar{display:none}
 .scroll-down{position:absolute;right:10px;bottom:10px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--text);display:grid;place-items:center;cursor:pointer;box-shadow:var(--lift);z-index:18;opacity:0;transform:translateY(10px) scale(.88);pointer-events:none;transition:opacity .18s,transform .18s cubic-bezier(.16,1,.3,1)}
@@ -179,7 +179,7 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .recap-card{width:100%;min-width:0;background:var(--surface);border:1px solid color-mix(in srgb,var(--gold) 36%,transparent);border-radius:18px;padding:15px 14px;text-align:center;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;animation:cardIn .26s cubic-bezier(.16,1,.3,1)}
 .recap-scores{display:flex;justify-content:center;flex-wrap:wrap;gap:8px 14px;font-size:14px;font-variant-numeric:tabular-nums}
 .fl{display:inline-flex;align-items:center;gap:3px;color:var(--gold);font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;flex:none}
-.panel{width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:9px 11px;border:1px solid var(--line);border-radius:18px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+.panel{flex:none;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:9px 11px;border:1px solid var(--line);border-radius:18px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
 .panel .btn{min-height:38px;font-size:13.5px}
 .choice-btn{width:100%;min-width:0;min-height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);font:600 13.5px -apple-system,"Plus Jakarta Sans",sans-serif;cursor:pointer;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:transform .12s,border-color .15s}
 .choice-btn:active{transform:scale(.97);border-color:var(--gold)}
@@ -200,7 +200,7 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .look-prev{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:5px}
 .look-prev .b{cursor:default;font-size:13.5px;padding:7px 12px}
 .look-prev .b:active{transform:none}
-.cmp-wrap{width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;position:relative}
+.cmp-wrap{flex:none;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;position:relative}
 .cmp{width:100%;min-width:0;display:flex;gap:6px;align-items:center}
 .capsule{flex:1;min-width:0;display:flex;align-items:center;gap:2px;min-height:42px;padding:3px 4px 3px 6px;border-radius:999px;border:1px solid var(--line);background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);transition:border-color .15s}
 .capsule:focus-within{border-color:var(--gold)}
@@ -388,8 +388,8 @@ button.row{background:none;border:0;width:100%;text-align:left;font:inherit;colo
 .priv-blur.on{display:flex}
 @media (max-width:420px){
  main{padding:calc(10px + env(safe-area-inset-top,0px)) 14px calc(36px + env(safe-area-inset-bottom,0px));gap:13px}
- main.chat{padding:calc(6px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px));gap:6px}
- main.chat.kb{padding-bottom:8px}
+ main.chat{padding:calc(6px + env(safe-area-inset-top,0px)) 10px max(8px,calc(env(safe-area-inset-bottom,0px) - 10px));gap:6px}
+ main.chat.kb{padding-bottom:4px}
  .grid3 .btn{font-size:13px;padding:0 6px}
  .grid2 .btn{font-size:13.5px;padding:0 10px}
 }
@@ -2647,24 +2647,54 @@ function lightboxHtml(){
 }
 function set(html){const a=document.activeElement,aid=a&&a.id,k={};app.querySelectorAll('input').forEach(i=>{k[i.id]=i.value});app.innerHTML=html;app.querySelectorAll('input').forEach(i=>{if(k[i.id])i.value=k[i.id]});if(aid){const f=$(aid);if(f)f.focus()}}
 
+let FULL_VH=0,KB_TIMER=0;
+const TOUCH_KB=IS_IOS||Boolean(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches);
+function isChatEditing(){
+ const ae=document.activeElement;
+ return !!(ae&&app.contains(ae)&&(ae.tagName==='TEXTAREA'||(ae.tagName==='INPUT'&&ae.type!=='file'&&ae.type!=='hidden')));
+}
 function resetChatViewport(){app.className='';app.style.height='';app.style.top='';delete app.dataset.m;delete app.dataset.v;delete app.dataset.bubble}
 function syncChatViewport(){
  if(!room||VIEW!=='chat'||!app.classList.contains('chat'))return;
  const vv=window.visualViewport;
- if(vv){
-  const kbOpen=window.innerHeight-vv.height>120;
-  app.style.height=vv.height+'px';
-  app.style.top=vv.offsetTop+'px';
-  app.classList.toggle('kb',kbOpen);
+ const editing=isChatEditing();
+ const vvH=vv?vv.height:window.innerHeight;
+ const curH=vv?Math.min(vvH,window.innerHeight||vvH):window.innerHeight;
+ if(!editing||curH>FULL_VH)FULL_VH=Math.max(FULL_VH,window.innerHeight||0,vvH||0);
+ const kbOpen=(FULL_VH-curH>90)||(TOUCH_KB&&editing&&curH<(window.screen?.height||900)*0.78);
+ const th=$('thread');
+ const wasBottom=th?(th.scrollHeight-th.scrollTop-th.clientHeight<90):false;
+ if(kbOpen){
+  app.style.height=curH+'px';
+  app.style.top=(vv?vv.offsetTop:0)+'px';
+  app.classList.add('kb');
  }else{
-  app.style.height='';app.style.top='';app.classList.remove('kb');
+  app.style.height='';
+  app.style.top='';
+  app.classList.remove('kb');
  }
+ if(wasBottom&&th)th.scrollTop=th.scrollHeight;
  if(window.scrollY!==0||window.scrollX!==0)window.scrollTo(0,0);
+}
+function scheduleViewportSync(){
+ syncChatViewport();
+ clearTimeout(KB_TIMER);
+ KB_TIMER=setTimeout(()=>{
+  syncChatViewport();
+  KB_TIMER=setTimeout(()=>{
+   syncChatViewport();
+   KB_TIMER=setTimeout(syncChatViewport,180);
+  },120);
+ },60);
 }
 if(window.visualViewport){
  window.visualViewport.addEventListener('resize',syncChatViewport);
  window.visualViewport.addEventListener('scroll',syncChatViewport);
 }
+window.addEventListener('resize',syncChatViewport);
+window.addEventListener('orientationchange',()=>{FULL_VH=0;scheduleViewportSync()});
+document.addEventListener('focusin',e=>{if(app.contains(e.target)&&app.classList.contains('chat'))scheduleViewportSync()});
+document.addEventListener('focusout',()=>{if(app.classList.contains('chat'))scheduleViewportSync()});
 window.addEventListener('scroll',()=>{if(room&&VIEW==='chat'&&(window.scrollY!==0||window.scrollX!==0))window.scrollTo(0,0)},{passive:true});
 function render(){
  if(!ready||LOCKED)return;
