@@ -134,19 +134,19 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .b.th{background:var(--surface);color:var(--text);border:1px solid var(--line);border-bottom-left-radius:5px}
 .b time{display:block;font-size:10.5px;opacity:.62;text-align:right;margin-top:2px;font-variant-numeric:tabular-nums}
 .b.me time{opacity:.76}
-.btail{display:none;position:absolute;bottom:0;width:20px;height:20px;pointer-events:none;z-index:0}
+.btail{display:none;position:absolute;bottom:0;width:22px;height:22px;pointer-events:none;z-index:0}
 .msgw.me .btail{right:-6px;color:var(--btn)}
 .msgw.th .btail{left:-6px;color:var(--surface);transform:scaleX(-1)}
 [data-bubble="virgule"] .b{border-radius:19px;padding:8px 13px}
 [data-bubble="virgule"] .b.th{border:0}
 [data-bubble="virgule"] .msgw.me.grp-first .b{border-bottom-right-radius:10px}
 [data-bubble="virgule"] .msgw.me.grp-mid .b{border-top-right-radius:10px;border-bottom-right-radius:10px}
-[data-bubble="virgule"] .msgw.me.grp-last .b{border-top-right-radius:10px;border-bottom-right-radius:12px}
-[data-bubble="virgule"] .msgw.me.grp-single .b{border-bottom-right-radius:12px}
+[data-bubble="virgule"] .msgw.me.grp-last .b{border-top-right-radius:10px;border-bottom-right-radius:16px}
+[data-bubble="virgule"] .msgw.me.grp-single .b{border-bottom-right-radius:16px}
 [data-bubble="virgule"] .msgw.th.grp-first .b{border-bottom-left-radius:10px}
 [data-bubble="virgule"] .msgw.th.grp-mid .b{border-top-left-radius:10px;border-bottom-left-radius:10px}
-[data-bubble="virgule"] .msgw.th.grp-last .b{border-top-left-radius:10px;border-bottom-left-radius:12px}
-[data-bubble="virgule"] .msgw.th.grp-single .b{border-bottom-left-radius:12px}
+[data-bubble="virgule"] .msgw.th.grp-last .b{border-top-left-radius:10px;border-bottom-left-radius:16px}
+[data-bubble="virgule"] .msgw.th.grp-single .b{border-bottom-left-radius:16px}
 [data-bubble="virgule"] .msgw.grp-end .b:not(:has(.mwrap.nocap)) .btail{display:block}
 [data-bubble="arrondie"] .b{border-radius:20px;padding:8px 14px}
 [data-bubble="arrondie"] .b.th{border:0}
@@ -775,7 +775,7 @@ async function checkPinHash(p,stored){
 let PIN_HASH=localStorage.getItem('aov_pin')||'';
 let BIO_ID=localStorage.getItem('aov_bio_id')||'',BIO_OK=false;
 let PIN_FAILS=Number(localStorage.getItem('aov_pin_fail')||0),PIN_UNTIL=Number(localStorage.getItem('aov_pin_until')||0),PIN_TICK=null;
-let LOCKED=!!PIN_HASH,PIN_ENTRY='',PIN_ERR=false,HIDDEN_AT=0;
+let LOCKED=!!PIN_HASH,PIN_ENTRY='',PIN_ERR=false,HIDDEN_AT=0,BIO_BUSY=false;
 let PRESENCE={};
 let AUD={id:null,el:null,playing:false,cur:0,dur:0,seekRatio:null,rate:1};
 let PWA_PROMPT=null,PWA_INSTALLED=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
@@ -797,6 +797,7 @@ function renderLock(){
  const el=$('lock-overlay');if(!el)return;
  clearTimeout(PIN_TICK);
  if(!LOCKED||!PIN_HASH){el.className='lock-overlay';el.innerHTML='';return}
+ resetChatViewport();
  app.innerHTML='';EPHEMERAL=null;LIGHTBOX=null;PENDING_MEDIA=null;renderMediaPreview();
  el.className='lock-overlay on';
  const waitSec=Math.max(0,Math.ceil((PIN_UNTIL-Date.now())/1000));
@@ -1825,7 +1826,8 @@ const ACT={
    if(ok){
     if(!PIN_HASH.startsWith('pbkdf2$')){PIN_HASH=await makePinHash(entered);localStorage.setItem('aov_pin',PIN_HASH)}
     PIN_FAILS=0;PIN_UNTIL=0;localStorage.removeItem('aov_pin_fail');localStorage.removeItem('aov_pin_until');
-    LOCKED=false;PIN_ENTRY='';renderLock();render();resyncActive();
+    LOCKED=false;PIN_ENTRY='';renderLock();render();
+    if(!room&&name&&PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else resyncActive();
    }else{
     PIN_FAILS+=1;localStorage.setItem('aov_pin_fail',String(PIN_FAILS));
     if(PANIC_WIPE&&PIN_FAILS>=10){
@@ -1854,6 +1856,7 @@ const ACT={
  async togglebio(){
   if(BIO_ID){BIO_ID='';localStorage.removeItem('aov_bio_id');toast('Déverrouillage biométrique désactivé');render();return}
   if(!window.isSecureContext||!window.PublicKeyCredential)return toast('Biométrie disponible uniquement en HTTPS.');
+  BIO_BUSY=true;
   try{
    const cred=await navigator.credentials.create({
     publicKey:{
@@ -1871,9 +1874,11 @@ const ACT={
     toast('Face ID / Empreinte activé');render();
    }
   }catch{toast('Configuration biométrique annulée ou indisponible.')}
+  finally{BIO_BUSY=false}
  },
  async biounlock(){
   if(!BIO_ID||!window.PublicKeyCredential||Date.now()<PIN_UNTIL)return;
+  BIO_BUSY=true;
   try{
    const cred=await navigator.credentials.get({
     publicKey:{
@@ -1884,8 +1889,9 @@ const ACT={
      timeout:60000
     }
    });
-   if(cred){PIN_FAILS=0;PIN_UNTIL=0;localStorage.removeItem('aov_pin_fail');localStorage.removeItem('aov_pin_until');LOCKED=false;PIN_ENTRY='';renderLock();render();resyncActive()}
+   if(cred){PIN_FAILS=0;PIN_UNTIL=0;localStorage.removeItem('aov_pin_fail');localStorage.removeItem('aov_pin_until');LOCKED=false;PIN_ENTRY='';renderLock();render();if(!room&&name&&PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else resyncActive()}
   }catch{PIN_ERR=true;renderLock();setTimeout(()=>{PIN_ERR=false;renderLock()},360)}
+  finally{BIO_BUSY=false}
  },
  async notif(){
   if(!('Notification' in window))return toast('Notifications non prises en charge ici.');
@@ -2494,13 +2500,19 @@ function setPrivacyBlur(on){
  const el=$('privacy-blur');if(!el)return;
  el.classList.toggle('on',Boolean(on&&PRIVACY_BLUR&&!LOCKED));
 }
+function lockOnLeave(){
+ if(PIN_HASH&&!LOCKED&&!BIO_BUSY){
+  LOCKED=true;PIN_ENTRY='';PIN_ERR=false;renderLock();
+ }
+}
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){
   HIDDEN_AT=Date.now();
+  lockOnLeave();
   setPrivacyBlur(true);
  }else{
   notify.n=0;document.title='DUOVA';
-  if(PIN_HASH&&HIDDEN_AT&&Date.now()-HIDDEN_AT>90000){LOCKED=true;PIN_ENTRY='';renderLock()}
+  if(PIN_HASH&&HIDDEN_AT&&!LOCKED&&!BIO_BUSY){LOCKED=true;PIN_ENTRY='';PIN_ERR=false;renderLock()}
   HIDDEN_AT=0;
   setPrivacyBlur(false);
   resyncActive();
@@ -2508,8 +2520,8 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('blur',()=>setPrivacyBlur(true));
 window.addEventListener('focus',()=>{if(!document.hidden)setPrivacyBlur(false)});
-window.addEventListener('pagehide',()=>setPrivacyBlur(true));
-window.addEventListener('pageshow',()=>{if(!document.hidden)setPrivacyBlur(false)});
+window.addEventListener('pagehide',()=>{HIDDEN_AT=Date.now();lockOnLeave();setPrivacyBlur(true)});
+window.addEventListener('pageshow',()=>{if(!document.hidden){if(PIN_HASH&&HIDDEN_AT&&!LOCKED&&!BIO_BUSY){LOCKED=true;PIN_ENTRY='';PIN_ERR=false;renderLock()}HIDDEN_AT=0;setPrivacyBlur(false);resyncActive()}});
 $('privacy-blur')?.addEventListener('click',()=>{if(!document.hidden)setPrivacyBlur(false)});
 
 function account(){
@@ -2573,7 +2585,7 @@ const ICO={
  coin:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6"/></svg>',
  quiz:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M4 19a5 5 0 0 1 10 0M14 19a4.5 4.5 0 0 1 6-3.8"/></svg>'
 };
-const BTAIL='<svg class="btail" viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M2 20L12 8C12.5 13.5 15 17 19.5 18.5C14.2 20.2 8 20 2 20Z"/></svg>';
+const BTAIL='<svg class="btail" viewBox="0 0 22 22" aria-hidden="true"><path fill="currentColor" d="M0 22L16 4C16 12.5 17.8 18 21.3 20.5C21.8 20.8 21.6 21.7 20.9 21.8C15.2 22 7.5 22 0 22Z"/></svg>';
 const ini=n=>esc([...(n||'?')][0].toUpperCase());
 const fmt=ts=>new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 const fmtDate=ts=>new Date(ts).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
