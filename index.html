@@ -724,6 +724,16 @@ const QUIZ_BANK=[
 const WISH_CATS={sortie:'Sortie',film:'Film',defi:'Défi',autre:'Envie'};
 const DATE_CATS={retrouvailles:'Retrouvailles',anniv:'Anniversaire',voyage:'Voyage',autre:'Date clé'};
 const GOAL_CATS={weekend:'Week-end',voyage:'Voyage',concert:'Concert',projet:'Projet'};
+const GOAL_CURS={
+ EUR:{label:'EUR €',sym:'€',dec:2,max:100000,chips:[10,20,50]},
+ XOF:{label:'XOF',sym:'FCFA',dec:0,max:50000000,chips:[1000,5000,10000]},
+ XAF:{label:'XAF',sym:'FCFA',dec:0,max:50000000,chips:[1000,5000,10000]},
+ USD:{label:'USD $',sym:'$',dec:2,max:100000,chips:[10,20,50]},
+ CAD:{label:'CAD $',sym:'$ CA',dec:2,max:100000,chips:[10,20,50]},
+ CHF:{label:'CHF',sym:'CHF',dec:2,max:100000,chips:[10,20,50]},
+ GBP:{label:'GBP £',sym:'£',dec:2,max:100000,chips:[10,20,50]},
+ MAD:{label:'MAD',sym:'DH',dec:0,max:1000000,chips:[50,100,200]}
+};
 const EMOJIS=['❤️','😂','🔥','😮','👏'];
 const TIMERS=[0,30,60,90];
 const ROUNDS=[0,6,10,16];
@@ -782,7 +792,7 @@ let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EP
 let QUICK_OPEN=false,QUICK_TAB='coin',QUIZ_OPEN=false,QUIZ_DRAFT='';
 let WISH_TAB='todo',WISH_CAT='sortie';
 let DATE_CAT='retrouvailles',DATE_REPEAT=false,DATE_PIN=true;
-let GOAL_TAB='active',GOAL_CAT='weekend',GOAL_FORM=false;
+let GOAL_TAB='active',GOAL_CAT='weekend',GOAL_FORM=false,GOAL_CUR=(GOAL_CURS[localStorage.getItem('aov_goal_cur')]?localStorage.getItem('aov_goal_cur'):'EUR');
 let UNREAD_BELOW=0,LAST_MSG_COUNT=0,PULSE_UNTIL=0,LAST_PULSE_SENT=0;
 let PRIVACY_BLUR=localStorage.getItem('aov_priv_blur')!=='0';
 let THEME_MODE=localStorage.getItem('aov_theme')||'';
@@ -1801,18 +1811,21 @@ const ACT={
  deldate(id){return mut(g=>{g.dates=g.dates.filter(x=>x.id!==id)})},
  goaltab(t){GOAL_TAB=t==='done'?'done':'active';render()},
  goalcat(c){GOAL_CAT=GOAL_CATS[c]?c:'weekend';render()},
+ goalcur(c){GOAL_CUR=GOAL_CURS[c]?c:'EUR';localStorage.setItem('aov_goal_cur',GOAL_CUR);render()},
  togglegoalform(){GOAL_FORM=!GOAL_FORM;render()},
  async addgoal(){
   const tEl=$('gtitle'),aEl=$('gtarget');
   const title=(tEl?.value||'').trim().slice(0,60);
-  const raw=String(aEl?.value||'').replace(',','.').trim();
-  const target=Math.round((parseFloat(raw)||0)*100)/100;
+  const cur=GOAL_CURS[GOAL_CUR]?GOAL_CUR:'EUR',cfg=GOAL_CURS[cur];
+  const raw=String(aEl?.value||'').replace(/\s+/g,'').replace(',','.').trim();
+  const parsed=parseFloat(raw)||0;
+  const target=cfg.dec===0?Math.round(parsed):Math.round(parsed*100)/100;
   if(title.length<2)return toast('2 caractères minimum pour le projet.');
-  if(!Number.isFinite(target)||target<1||target>100000)return toast('Entre un objectif entre 1 € et 100 000 €.');
+  if(!Number.isFinite(target)||target<1||target>cfg.max)return toast(`Entre un objectif entre 1 et ${fmtAmt(cfg.max,cur)}.`);
   const r=await mut(g=>{
    if(g.goals.length>=15)return 'Limite de 15 tirelires atteinte.';
-   g.goals.unshift({id:Math.random().toString(36).slice(2,9),title,target,current:0,cat:GOAL_CAT,by:me,byName:name,ts:Date.now(),contributions:[]});
-   post(g,{k:'sys',t:`💶 Nouvelle tirelire : ${title} (${fmtEur(target)})`});
+   g.goals.unshift({id:Math.random().toString(36).slice(2,9),title,target,current:0,cat:GOAL_CAT,cur,by:me,byName:name,ts:Date.now(),contributions:[]});
+   post(g,{k:'sys',t:`💶 Nouvelle tirelire : ${title} (${fmtAmt(target,cur)})`});
    credit(g,me);
   });
   if(r){
@@ -1826,12 +1839,16 @@ const ACT={
  async addfund(arg){
   const idx=arg.indexOf('|');
   const id=idx<0?arg:arg.slice(0,idx),rawAmt=idx<0?'0':arg.slice(idx+1);
-  const amt=Math.round((parseFloat(String(rawAmt).replace(',','.'))||0)*100)/100;
-  if(!id||!Number.isFinite(amt)||amt<=0||amt>50000)return toast('Montant invalide.');
-  let reachedNow=false;
+  const goalCur=(G?.goals?.find(x=>x.id===id)?.cur)||'EUR';
+  const cfg=GOAL_CURS[goalCur]||GOAL_CURS.EUR;
+  const parsed=parseFloat(String(rawAmt).replace(/\s+/g,'').replace(',','.'))||0;
+  const amt=cfg.dec===0?Math.round(parsed):Math.round(parsed*100)/100;
+  if(!id||!Number.isFinite(amt)||amt<=0||amt>cfg.max)return toast('Montant invalide.');
+  let reachedNow=false,usedCur=goalCur;
   const ok=await mut(g=>{
    const goal=g.goals.find(x=>x.id===id);
    if(!goal)return false;
+   usedCur=GOAL_CURS[goal.cur]?goal.cur:'EUR';
    const prevCur=goalCurrent(goal);
    goal.contributions=Array.isArray(goal.contributions)?goal.contributions:[];
    goal.contributions.unshift({id:Math.random().toString(36).slice(2,9),pid:me,name,amount:amt,ts:Date.now()});
@@ -1840,23 +1857,23 @@ const ACT={
    goal.current=nextCur;
    reachedNow=prevCur<goal.target&&nextCur>=goal.target;
    if(reachedNow){
-    post(g,{k:'sys',t:`🎉 Tirelire « ${goal.title} » atteinte (${fmtEur(nextCur)} / ${fmtEur(goal.target)}) !`});
+    post(g,{k:'sys',t:`🎉 Tirelire « ${goal.title} » atteinte (${fmtAmt(nextCur,usedCur)} / ${fmtAmt(goal.target,usedCur)}) !`});
    }else{
-    post(g,{k:'sys',t:`💶 ${name} a ajouté ${fmtEur(amt)} à « ${goal.title} » (${fmtEur(nextCur)} / ${fmtEur(goal.target)})`});
+    post(g,{k:'sys',t:`💶 ${name} a ajouté ${fmtAmt(amt,usedCur)} à « ${goal.title} » (${fmtAmt(nextCur,usedCur)} / ${fmtAmt(goal.target,usedCur)})`});
    }
    credit(g,me);
   });
   if(ok){
    navigator.vibrate?.(14);
    if(reachedNow){celebrate();toast('Objectif atteint ensemble !')}
-   else toast(`+${fmtEur(amt)} ajouté`);
+   else toast(`+${fmtAmt(amt,usedCur)} ajouté`);
   }
   return ok;
  },
  async addfundcustom(id){
   const inp=$('gamt-'+id);
   const raw=(inp?.value||'').trim();
-  if(!raw)return toast('Entre un montant en €.');
+  if(!raw)return toast('Entre un montant.');
   const ok=await ACT.addfund(id+'|'+raw);
   if(ok&&$('gamt-'+id))$('gamt-'+id).value='';
  },
@@ -2968,15 +2985,20 @@ function sortDates(dates,tz){
   return aUp?(a.info.diff-b.info.diff):(b.info.diff-a.info.diff);
  });
 }
-function fmtEur(n){
- const v=Math.round((Number(n)||0)*100)/100;
- return v.toLocaleString('fr-FR',{minimumFractionDigits:v%1===0?0:2,maximumFractionDigits:2})+' €';
+function fmtAmt(n,cur='EUR'){
+ const cfg=GOAL_CURS[cur]||GOAL_CURS.EUR;
+ const v=cfg.dec===0?Math.round(Number(n)||0):Math.round((Number(n)||0)*100)/100;
+ const num=v.toLocaleString('fr-FR',{minimumFractionDigits:(cfg.dec===0||v%1===0)?0:2,maximumFractionDigits:cfg.dec});
+ return `${num} ${cfg.sym}`;
 }
+const fmtEur=n=>fmtAmt(n,'EUR');
 function goalCurrent(goal){
+ const cfg=GOAL_CURS[goal?.cur]||GOAL_CURS.EUR;
+ const mult=cfg.dec===0?1:100;
  if(Array.isArray(goal?.contributions)&&goal.contributions.length){
-  return Math.round(goal.contributions.reduce((s,c)=>s+(Number(c.amount)||0),0)*100)/100;
+  return Math.round(goal.contributions.reduce((s,c)=>s+(Number(c.amount)||0),0)*mult)/mult;
  }
- return Math.round((Number(goal?.current)||0)*100)/100;
+ return Math.round((Number(goal?.current)||0)*mult)/mult;
 }
 
 function statsView(){
@@ -3055,45 +3077,55 @@ function statsView(){
 function goalsView(){
  const g=ensureShape(G);
  const list=(g.goals||[]).map(it=>{
+  const code=GOAL_CURS[it.cur]?it.cur:'EUR';
   const cur=goalCurrent(it),tgt=Math.max(1,Number(it.target)||1),done=cur>=tgt;
-  return{it,cur,tgt,done};
+  return{it,code,cur,tgt,done};
  });
  const active=list.filter(x=>!x.done),doneList=list.filter(x=>x.done);
  const shown=GOAL_TAB==='done'?doneList:active;
- const totalSaved=active.reduce((s,x)=>s+x.cur,0),totalTarget=active.reduce((s,x)=>s+x.tgt,0);
  const cats=Object.entries(GOAL_CATS).map(([k,lbl])=>`<button class="tchip${GOAL_CAT===k?' on':''}" data-a="goalcat:${k}">${lbl}</button>`).join('');
+ const curs=Object.entries(GOAL_CURS).map(([k,cfg])=>`<button class="tchip${GOAL_CUR===k?' on':''}" data-a="goalcur:${k}">${cfg.label}</button>`).join('');
+ const formCfg=GOAL_CURS[GOAL_CUR]||GOAL_CURS.EUR;
  const showForm=GOAL_FORM||(!list.length&&GOAL_TAB==='active');
  const formHtml=showForm?`<section class="goal-form">
   <div class="theme-grid">${cats}</div>
-  <div class="date-grid"><input id="gtitle" class="inp" maxlength="60" placeholder="Ex : Week-end à Rome, Concert…"><input id="gtarget" class="inp" style="width:104px" type="number" inputmode="decimal" min="1" max="100000" step="1" placeholder="Objectif €"></div>
+  <div class="sheet-row"><span class="sheet-lbl">Devise</span><div class="theme-grid">${curs}</div></div>
+  <div class="date-grid"><input id="gtitle" class="inp" maxlength="60" placeholder="Ex : Week-end, Concert, Voyage…"><input id="gtarget" class="inp" style="width:124px" type="number" inputmode="${formCfg.dec===0?'numeric':'decimal'}" min="1" max="${formCfg.max}" step="${formCfg.dec===0?1:0.5}" placeholder="Objectif (${esc(formCfg.sym)})"></div>
   <div class="${list.length?'grid2':''}">${list.length?'<button class="btn line sm" data-a="togglegoalform">Annuler</button>':''}<button class="btn sm" data-a="addgoal">Créer la tirelire</button></div>
  </section>`:'';
- const sumHtml=active.length?`<section class="goal-sum"><div><div class="eyebrow">Épargné à deux (en cours)</div><b>${fmtEur(totalSaved)}</b><span class="eyebrow"> / ${fmtEur(totalTarget)}</span></div>${!showForm?'<button class="btn sm" style="width:auto;padding:0 14px" data-a="togglegoalform">+ Projet</button>':''}</section>`:(!showForm&&GOAL_TAB==='active'?`<button class="btn" data-a="togglegoalform">+ Nouvelle tirelire</button>`:'');
- const cards=shown.length?shown.map(({it,cur,tgt,done})=>{
+ const byCur={};
+ active.forEach(x=>{
+  if(!byCur[x.code])byCur[x.code]={cur:0,tgt:0};
+  byCur[x.code].cur+=x.cur;byCur[x.code].tgt+=x.tgt;
+ });
+ const curKeys=Object.keys(byCur);
+ const sumBody=curKeys.length===1
+  ?`<b>${fmtAmt(byCur[curKeys[0]].cur,curKeys[0])}</b><span class="eyebrow"> / ${fmtAmt(byCur[curKeys[0]].tgt,curKeys[0])}</span>`
+  :`<b>${curKeys.map(k=>fmtAmt(byCur[k].cur,k)).join(' · ')}</b>`;
+ const sumHtml=active.length?`<section class="goal-sum"><div style="min-width:0"><div class="eyebrow">Épargné à deux (en cours)</div>${sumBody}</div>${!showForm?'<button class="btn sm" style="width:auto;padding:0 14px;flex:none" data-a="togglegoalform">+ Projet</button>':''}</section>`:(!showForm&&GOAL_TAB==='active'?`<button class="btn" data-a="togglegoalform">+ Nouvelle tirelire</button>`:'');
+ const cards=shown.length?shown.map(({it,code,cur,tgt,done})=>{
+  const cfg=GOAL_CURS[code]||GOAL_CURS.EUR;
   const pct=Math.min(100,Math.round((cur/tgt)*100));
-  const rem=Math.max(0,Math.round((tgt-cur)*100)/100);
+  const rem=Math.max(0,cfg.dec===0?Math.round(tgt-cur):Math.round((tgt-cur)*100)/100);
   const contribs=Array.isArray(it.contributions)?it.contributions:[];
   const byP={};
   contribs.forEach(c=>{const k=c.pid||c.name;byP[k]=(byP[k]||0)+(Number(c.amount)||0)});
-  const splitParts=g.players.map(pl=>`${esc(pl.name)} : ${fmtEur(byP[pl.id]||0)}`);
-  const recentHtml=contribs.length?`<div class="goal-hist">${contribs.slice(0,4).map(c=>`<div class="goal-hrow"><span>${esc(c.name||'')} · ${fmtDate(c.ts)}</span><span style="display:inline-flex;align-items:center;gap:6px"><b>+${fmtEur(c.amount)}</b><button class="ibtn" style="min-width:24px;min-height:24px;padding:2px" data-a="delfund:${it.id}|${c.id}" aria-label="Annuler cet ajout">✕</button></span></div>`).join('')}</div>`:'';
+  const splitParts=g.players.map(pl=>`${esc(pl.name)} : ${fmtAmt(byP[pl.id]||0,code)}`);
+  const chipsHtml=cfg.chips.map(v=>`<button class="goal-chip" data-a="addfund:${it.id}|${v}">+${fmtAmt(v,code)}</button>`).join('');
+  const recentHtml=contribs.length?`<div class="goal-hist">${contribs.slice(0,4).map(c=>`<div class="goal-hrow"><span>${esc(c.name||'')} · ${fmtDate(c.ts)}</span><span style="display:inline-flex;align-items:center;gap:6px"><b>+${fmtAmt(c.amount,code)}</b><button class="ibtn" style="min-width:24px;min-height:24px;padding:2px" data-a="delfund:${it.id}|${c.id}" aria-label="Annuler cet ajout">✕</button></span></div>`).join('')}</div>`:'';
   return `<section class="goal-card">
    <div class="goal-head">
-    <div style="min-width:0;display:grid;gap:4px"><div><span class="wish-cat">${esc(GOAL_CATS[it.cat]||'Projet')}</span></div><div class="goal-title">${esc(it.title)}</div></div>
+    <div style="min-width:0;display:grid;gap:4px"><div style="display:flex;align-items:center;gap:6px"><span class="wish-cat">${esc(GOAL_CATS[it.cat]||'Projet')}</span><span class="wish-cat">${esc(code)}</span></div><div class="goal-title">${esc(it.title)}</div></div>
     <button class="ibtn" data-a="delgoal:${it.id}" aria-label="Supprimer">✕</button>
    </div>
    <div class="goal-figs">
-    <div><span class="goal-cur">${fmtEur(cur)}</span> <span class="goal-tgt">/ ${fmtEur(tgt)}</span></div>
+    <div><span class="goal-cur">${fmtAmt(cur,code)}</span> <span class="goal-tgt">/ ${fmtAmt(tgt,code)}</span></div>
     <span class="goal-pct${done?' done':''}">${done?'Objectif atteint ♥':pct+'%'}</span>
    </div>
    <div class="goal-prog"><div class="goal-fill${done?' done':''}" style="width:${pct}%"></div></div>
-   <div class="goal-split"><span>${done?(cur>tgt?`Bonus de +${fmtEur(cur-tgt)} !`:'Prêt à en profiter ensemble !'):`Il reste ${fmtEur(rem)}`}</span><span>${splitParts.join(' · ')}</span></div>
-   <div class="goal-chips">
-    <button class="goal-chip" data-a="addfund:${it.id}|10">+10 €</button>
-    <button class="goal-chip" data-a="addfund:${it.id}|20">+20 €</button>
-    <button class="goal-chip" data-a="addfund:${it.id}|50">+50 €</button>
-   </div>
-   <div class="join-bar"><input id="gamt-${it.id}" type="number" inputmode="decimal" min="1" max="50000" step="0.5" placeholder="Autre montant (€)"><button class="jbtn" data-a="addfundcustom:${it.id}">Ajouter</button></div>
+   <div class="goal-split"><span>${done?(cur>tgt?`Bonus de +${fmtAmt(cur-tgt,code)} !`:'Prêt à en profiter ensemble !'):`Il reste ${fmtAmt(rem,code)}`}</span><span>${splitParts.join(' · ')}</span></div>
+   <div class="goal-chips">${chipsHtml}</div>
+   <div class="join-bar"><input id="gamt-${it.id}" type="number" inputmode="${cfg.dec===0?'numeric':'decimal'}" min="1" max="${cfg.max}" step="${cfg.dec===0?1:0.5}" placeholder="Autre montant (${esc(cfg.sym)})"><button class="jbtn" data-a="addfundcustom:${it.id}">Ajouter</button></div>
    ${recentHtml}
   </section>`;
  }).join(''):`<div class="duo-empty">${GOAL_TAB==='done'?'Aucune tirelire complétée pour l’instant.':'Créez une tirelire commune pour suivre votre épargne à deux.'}</div>`;
