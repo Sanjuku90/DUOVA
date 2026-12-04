@@ -18,7 +18,6 @@ const PUSH_FILE = path.join(DATA_DIR, 'duova-push.json');
 const VAPID_FILE = path.join(DATA_DIR, 'duova-vapid.json');
 const DELETED_FILE = path.join(DATA_DIR, 'duova-deleted.json');
 const IPBANS_FILE = path.join(DATA_DIR, 'duova-ipbans.json');
-const LEGACY_FILE = '/tmp/aov-rooms.json';
 const RAW_TTL_DAYS = process.env.ROOM_TTL_DAYS !== undefined && process.env.ROOM_TTL_DAYS !== '' ? Number(process.env.ROOM_TTL_DAYS) : 30;
 const DEFAULT_ROOM_TTL_DAYS = Number.isInteger(RAW_TTL_DAYS) && RAW_TTL_DAYS >= 0 && RAW_TTL_DAYS <= 365 ? RAW_TTL_DAYS : 30;
 const ALLOWED_TTL_DAYS = new Set([0, 1, 7, 30, 90, DEFAULT_ROOM_TTL_DAYS]);
@@ -68,10 +67,6 @@ function atomicWrite(filePath, map) {
 }
 
 loadJsonMap(ROOMS_FILE, rooms);
-if (rooms.size === 0 && fs.existsSync(LEGACY_FILE)) {
-  loadJsonMap(LEGACY_FILE, rooms);
-  if (rooms.size > 0) atomicWrite(ROOMS_FILE, rooms);
-}
 loadJsonMap(AUTH_FILE, roomAuth);
 loadJsonMap(PROFILES_FILE, profiles);
 loadJsonMap(PUSH_FILE, pushSubs);

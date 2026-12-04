@@ -10,8 +10,8 @@ const start = html.indexOf('const THEMES=');
 const end = html.indexOf('const WISH_CATS');
 assert.ok(start > 0 && end > start, 'banques de contenu introuvables dans index.html');
 const ctx = {};
-vm.runInNewContext(`${html.slice(start, end)};this.THEMES=THEMES;this.GAGES=GAGES;this.QUIZ_BANK=QUIZ_BANK;`, ctx);
-const { THEMES, GAGES, QUIZ_BANK } = ctx;
+vm.runInNewContext(`${html.slice(start, end)};this.THEMES=THEMES;this.GAGES=GAGES;`, ctx);
+const { THEMES, GAGES } = ctx;
 
 test('5 ambiances avec actions, vérités et « Tu préfères »', () => {
   assert.deepEqual(Object.keys(THEMES).sort(), ['couple', 'drole', 'hot', 'soft', 'soiree']);
@@ -46,14 +46,11 @@ test('cartes bien formées et sans doublon dans une ambiance', () => {
 test('clés de suivi « déjà vu » uniques sur toute l\'app (g.seen est partagé entre ambiances)', () => {
   const keys = [];
   for (const t of Object.values(THEMES)) keys.push(...t.action, ...t.verite, ...t.prefer.map((c) => c.q));
-  keys.push(...QUIZ_BANK);
   const dup = keys.filter((k, i) => keys.indexOf(k) !== i);
   assert.deepEqual([...new Set(dup)], [], 'clés en double : une carte masque les autres');
 });
 
-test('gages et quiz non vides, sans doublon', () => {
+test('gages non vides, sans doublon', () => {
   assert.ok(GAGES.length >= 5);
   assert.equal(new Set(GAGES).size, GAGES.length);
-  assert.ok(QUIZ_BANK.length >= 20);
-  assert.equal(new Set(QUIZ_BANK).size, QUIZ_BANK.length);
 });

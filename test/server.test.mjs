@@ -28,7 +28,16 @@ test.before(async () => {
   proc = spawn(process.execPath, ['server.js'], { cwd: root, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir }, stdio: 'ignore' });
   await waitUp();
 });
-test.after(() => { proc?.kill('SIGTERM'); if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true }); });
+test.after(async () => {
+  if (proc && proc.exitCode === null) {
+    await new Promise((resolve) => {
+      proc.once('exit', resolve);
+      proc.kill('SIGTERM');
+      setTimeout(resolve, 4000).unref();
+    });
+  }
+  if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
+});
 
 test('healthz', { skip: !hasDeps }, async () => {
   const r = await fetch(`${base}/healthz`);
