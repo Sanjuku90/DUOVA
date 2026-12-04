@@ -548,7 +548,7 @@ app.get('/api/rooms/:code', rateLimit('room-get', 300, 60000), (req, res) => {
   if (!isMemberAuthorized(code, state, creds) && !isJoinAuthorized(code, state, creds)) {
     return res.status(403).json({ error: 'Lien secret requis pour accéder à ce duo.' });
   }
-  return res.json({ state });
+  return res.json({ state, presence: getFreshPresence(code) });
 });
 
 app.post('/api/rooms', rateLimit('room-create', 20, 60000), (req, res) => {
@@ -703,6 +703,21 @@ app.delete('/api/rooms/:code', rateLimit('room-del', 20, 60000), (req, res) => {
   return res.json({ ok: true });
 });
 
+function getFreshPresence(code) {
+  const roomPres = presenceState.get(code);
+  if (!roomPres) return {};
+  const now = Date.now();
+  const out = {};
+  for (const [id, info] of Object.entries(roomPres)) {
+    if (info && now - (info.ts || 0) < 45000) {
+      out[id] = info;
+    } else {
+      delete roomPres[id];
+    }
+  }
+  return out;
+}
+
 app.post('/api/rooms/:code/presence', rateLimit('presence', 240, 60000), (req, res) => {
   const code = String(req.params.code || '').toUpperCase();
   const { pid, status } = req.body || {};
@@ -725,7 +740,7 @@ app.post('/api/rooms/:code/presence', rateLimit('presence', 240, 60000), (req, r
   if (safeStatus === 'pulse') {
     roomPres[pid] = { status: roomPres[pid]?.status && roomPres[pid].status !== 'offline' ? roomPres[pid].status : 'online', ts };
     broadcast(code, { type: 'pulse', pid, ts });
-    return res.json({ ok: true });
+    return res.json({ ok: true, presence: getFreshPresence(code) });
   }
   if (safeStatus === 'offline') {
     delete roomPres[pid];
@@ -733,7 +748,7 @@ app.post('/api/rooms/:code/presence', rateLimit('presence', 240, 60000), (req, r
     roomPres[pid] = { status: safeStatus, ts };
   }
   broadcast(code, { type: 'presence', pid, status: safeStatus, ts });
-  return res.json({ ok: true });
+  return res.json({ ok: true, presence: getFreshPresence(code) });
 });
 
 app.post('/api/rooms/:code/sse-token', rateLimit('sse-tok', 180, 60000), (req, res) => {

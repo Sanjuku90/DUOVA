@@ -111,7 +111,8 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .menu button{background:none;border:0;color:var(--text);font:500 14px -apple-system,"Plus Jakarta Sans",sans-serif;text-align:left;padding:9px 11px;border-radius:11px;cursor:pointer;min-height:38px;display:flex;align-items:center;gap:9px}
 .menu button:hover{background:var(--seg-bg)}
 .menu-sep{height:1px;background:var(--line);margin:4px 8px}
-.thread-wrap{position:relative;width:100%;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);overflow:hidden}
+.thread-wrap{position:relative;width:100%;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);overflow:hidden;isolation:isolate;contain:layout paint;clip-path:inset(0)}
+#lb-slot:empty{display:none}
 #thread{width:100%;min-width:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:5px;min-height:0;overscroll-behavior:contain;scrollbar-width:none;padding:4px 8px}
 #thread::-webkit-scrollbar{display:none}
 .scroll-down{position:absolute;right:10px;bottom:10px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--text);display:grid;place-items:center;cursor:pointer;box-shadow:var(--lift);z-index:18;opacity:0;transform:translateY(10px) scale(.88);pointer-events:none;transition:opacity .18s,transform .18s cubic-bezier(.16,1,.3,1)}
@@ -775,7 +776,7 @@ async function checkPinHash(p,stored){
 let PIN_HASH=localStorage.getItem('aov_pin')||'';
 let BIO_ID=localStorage.getItem('aov_bio_id')||'',BIO_OK=false;
 let PIN_FAILS=Number(localStorage.getItem('aov_pin_fail')||0),PIN_UNTIL=Number(localStorage.getItem('aov_pin_until')||0),PIN_TICK=null;
-let LOCKED=!!PIN_HASH,PIN_ENTRY='',PIN_ERR=false,HIDDEN_AT=0,BIO_BUSY=false;
+let LOCKED=!!PIN_HASH,PIN_ENTRY='',PIN_ERR=false,HIDDEN_AT=0,BIO_BUSY=false,PICKING_MEDIA=false,SHARING=false,PICK_TO=null;
 let PRESENCE={};
 let AUD={id:null,el:null,playing:false,cur:0,dur:0,seekRatio:null,rate:1};
 let PWA_PROMPT=null,PWA_INSTALLED=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
@@ -797,7 +798,7 @@ function renderLock(){
  const el=$('lock-overlay');if(!el)return;
  clearTimeout(PIN_TICK);
  if(!LOCKED||!PIN_HASH){el.className='lock-overlay';el.innerHTML='';return}
- resetChatViewport();
+ cancelRec();cancelVid();resetChatViewport();
  app.innerHTML='';EPHEMERAL=null;LIGHTBOX=null;PENDING_MEDIA=null;renderMediaPreview();
  el.className='lock-overlay on';
  const waitSec=Math.max(0,Math.ceil((PIN_UNTIL-Date.now())/1000));
@@ -1071,6 +1072,7 @@ const S={
   const tok=joinTok||(rkey?await deriveJoinToken(rkey):'');
   try{
    const d=await api('/api/rooms/'+encodeURIComponent(c),{headers:authHeaders(tok)});
+   if(c===room&&d.presence)syncPresenceMap(d.presence);
    const dec=await decryptRoomState(d.state,rkey);
    if(dec&&!keyOverride&&dec.players?.some(p=>p.id===me))cacheSaveRoom(c,dec);
    return dec;
@@ -1133,11 +1135,23 @@ async function mut(fn,c=room,joinTok='',keyOverride=''){
  }
  return null}
 
+function syncPresenceMap(map){
+ if(!map||typeof map!=='object')return;
+ const next={};
+ Object.entries(map).forEach(([pid,info])=>{
+  if(pid!==me&&info&&typeof info==='object')next[pid]=info;
+ });
+ PRESENCE=next;
+ updateHeader();
+}
 function sendPresence(status){
  if(!room)return;
- fetch('/api/rooms/'+encodeURIComponent(room)+'/presence',{
+ const target=room;
+ fetch('/api/rooms/'+encodeURIComponent(target)+'/presence',{
   method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},
   body:JSON.stringify({pid:me,status}),keepalive:status==='offline'
+ }).then(r=>r.ok?r.json():null).then(d=>{
+  if(room===target&&d?.presence)syncPresenceMap(d.presence);
  }).catch(()=>{});
 }
 
@@ -1626,8 +1640,13 @@ const ACT={
  },
  ctab(t){CTAB=t==='verite'?'verite':'action';render()},
  toggleplus(){PLUS_MENU=!PLUS_MENU;render()},
- pickmedia(){PLUS_MENU=false;render();$('fmedia')?.click()},
- pickimg(){PLUS_MENU=false;render();$('fi')?.click()},
+ openFileInput(id){
+  PICKING_MEDIA=true;clearTimeout(PICK_TO);
+  PICK_TO=setTimeout(()=>{PICKING_MEDIA=false},60000);
+  $(id)?.click();
+ },
+ pickmedia(){PLUS_MENU=false;render();ACT.openFileInput('fmedia')},
+ pickimg(){PLUS_MENU=false;render();ACT.openFileInput('fi')},
  clearmedia(){
   if(PENDING_MEDIA?.cap&&$('msg')&&!$('msg').value)$('msg').value=PENDING_MEDIA.cap;
   PENDING_MEDIA=null;renderMediaPreview();syncActionBtn();
@@ -2014,8 +2033,10 @@ const ACT={
   const c=cArg||room;if(!c)return;
   const url=inviteUrl(c);MENU=false;DEL_ASK=null;render();
   if(navigator.share){
+   SHARING=true;
    try{await navigator.share({title:'DUOVA',text:`Rejoins ma partie sur DUOVA (code ${c})`,url});return}
    catch(e){if(e?.name==='AbortError')return}
+   finally{SHARING=false}
   }
   ACT.copy(c);
  },
@@ -2184,7 +2205,7 @@ const ACT={
  replycard(mode){
   const t=G?.game?.turn;if(!t)return;
   REPLY={id:t.cardId||t.pid,who:t.type==='action'?'Défi':'Question',preview:(t.text||'').slice(0,80)};
-  if(mode==='img')$('fi')?.click();
+  if(mode==='img')ACT.openFileInput('fi');
   else if(mode==='video')startVid();
   else if(mode==='audio')startRec();
   else{render();$('msg')?.focus()}
@@ -2462,7 +2483,7 @@ document.addEventListener('input',e=>{
   }
  }
 });
-document.addEventListener('change',e=>{if(e.target.id==='fi'||e.target.id==='fmedia')ACT.mediafile(e.target.files[0])});
+document.addEventListener('change',e=>{if(e.target.id==='fi'||e.target.id==='fmedia'){PICKING_MEDIA=false;clearTimeout(PICK_TO);ACT.mediafile(e.target.files[0])}});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&PENDING_MEDIA){ACT.clearmedia();return}
  if(e.key==='Escape'&&QUICK_OPEN){ACT.cancelquick();return}
@@ -2501,7 +2522,7 @@ function setPrivacyBlur(on){
  el.classList.toggle('on',Boolean(on&&PRIVACY_BLUR&&!LOCKED));
 }
 function lockOnLeave(){
- if(PIN_HASH&&!LOCKED&&!BIO_BUSY){
+ if(PIN_HASH&&!LOCKED&&!BIO_BUSY&&!PICKING_MEDIA&&!SHARING){
   LOCKED=true;PIN_ENTRY='';PIN_ERR=false;renderLock();
  }
 }
@@ -2512,16 +2533,24 @@ document.addEventListener('visibilitychange',()=>{
   setPrivacyBlur(true);
  }else{
   notify.n=0;document.title='DUOVA';
-  if(PIN_HASH&&HIDDEN_AT&&!LOCKED&&!BIO_BUSY){LOCKED=true;PIN_ENTRY='';PIN_ERR=false;renderLock()}
+  if(PIN_HASH&&HIDDEN_AT&&!LOCKED&&!BIO_BUSY&&!PICKING_MEDIA&&!SHARING){LOCKED=true;PIN_ENTRY='';PIN_ERR=false;renderLock()}
   HIDDEN_AT=0;
   setPrivacyBlur(false);
+  if('serviceWorker' in navigator)navigator.serviceWorker.getRegistration().then(r=>r?.update()).catch(()=>{});
   resyncActive();
  }
 });
-window.addEventListener('blur',()=>setPrivacyBlur(true));
-window.addEventListener('focus',()=>{if(!document.hidden)setPrivacyBlur(false)});
+window.addEventListener('blur',()=>{
+ HIDDEN_AT=Date.now();
+ lockOnLeave();
+ setPrivacyBlur(true);
+});
+window.addEventListener('focus',()=>{
+ if(PICKING_MEDIA){clearTimeout(PICK_TO);PICK_TO=setTimeout(()=>{PICKING_MEDIA=false},1200)}
+ if(!document.hidden){setPrivacyBlur(false);resyncActive()}
+});
 window.addEventListener('pagehide',()=>{HIDDEN_AT=Date.now();lockOnLeave();setPrivacyBlur(true)});
-window.addEventListener('pageshow',()=>{if(!document.hidden){if(PIN_HASH&&HIDDEN_AT&&!LOCKED&&!BIO_BUSY){LOCKED=true;PIN_ENTRY='';PIN_ERR=false;renderLock()}HIDDEN_AT=0;setPrivacyBlur(false);resyncActive()}});
+window.addEventListener('pageshow',()=>{if(!document.hidden){if(PIN_HASH&&HIDDEN_AT&&!LOCKED&&!BIO_BUSY&&!PICKING_MEDIA&&!SHARING){LOCKED=true;PIN_ENTRY='';PIN_ERR=false;renderLock()}HIDDEN_AT=0;setPrivacyBlur(false);resyncActive()}});
 $('privacy-blur')?.addEventListener('click',()=>{if(!document.hidden)setPrivacyBlur(false)});
 
 function account(){
