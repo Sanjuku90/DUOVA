@@ -1,4 +1,4 @@
-const CACHE_NAME = 'duova-shell-v16';
+const CACHE_NAME = 'duova-shell-v17';
 const SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -45,7 +45,7 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req.url, { cache: 'no-store', credentials: 'same-origin' })
         .then((res) => {
           if (res && res.status === 200 && res.type === 'basic') {
             const copy = res.clone();
