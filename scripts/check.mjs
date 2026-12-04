@@ -23,7 +23,8 @@ if (/\son(click|change|input|submit|load)=/i.test(html)) {
   fail('Attribut inline on*= détecté : interdit par la CSP (script-src sans unsafe-inline).');
 }
 
-// 2. Service worker et manifeste
+// 2. Cartes, service worker et manifeste
+try { new vm.Script(read('public/cards.js'), { filename: 'public/cards.js' }); } catch (e) { fail(`cards.js : ${e.message}`); }
 try { new vm.Script(read('public/sw.js'), { filename: 'sw.js' }); } catch (e) { fail(`sw.js : ${e.message}`); }
 let manifest = {};
 try { manifest = JSON.parse(read('public/manifest.webmanifest')); } catch (e) { fail(`manifest : ${e.message}`); }

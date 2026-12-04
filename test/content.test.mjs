@@ -5,12 +5,9 @@ import vm from 'node:vm';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
-const start = html.indexOf('const THEMES=');
-const end = html.indexOf('const WISH_CATS');
-assert.ok(start > 0 && end > start, 'banques de contenu introuvables dans index.html');
+const cardsCode = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public', 'cards.js'), 'utf8');
 const ctx = {};
-vm.runInNewContext(`${html.slice(start, end)};this.THEMES=THEMES;this.GAGES=GAGES;`, ctx);
+vm.runInNewContext(`${cardsCode};this.THEMES=THEMES;this.GAGES=GAGES;`, ctx);
 const { THEMES, GAGES } = ctx;
 
 test('5 ambiances avec actions, vérités et « Tu préfères »', () => {

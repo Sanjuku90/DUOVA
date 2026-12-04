@@ -1,6 +1,8 @@
-const CACHE_NAME = 'duova-shell-v18';
+const CACHE_NAME = 'duova-shell-v19';
 const SHELL_ASSETS = [
   '/',
+  '/styles.css',
+  '/cards.js',
   '/manifest.webmanifest',
   '/icon.svg',
   '/apple-touch-icon.png',
