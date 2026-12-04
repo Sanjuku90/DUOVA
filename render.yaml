@@ -16,10 +16,6 @@ services:
         value: production
       - key: DATA_DIR
         value: /var/data
-      - key: ROOM_TTL_DAYS
-        value: "180"
-      - key: PENDING_ROOM_TTL_DAYS
-        value: "30"
       - key: VAPID_SUBJECT
         value: mailto:contact@duova.app
       - key: VAPID_PUBLIC_KEY

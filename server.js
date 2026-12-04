@@ -17,14 +17,17 @@ const PROFILES_FILE = path.join(DATA_DIR, 'duova-profiles.json');
 const PUSH_FILE = path.join(DATA_DIR, 'duova-push.json');
 const VAPID_FILE = path.join(DATA_DIR, 'duova-vapid.json');
 const DELETED_FILE = path.join(DATA_DIR, 'duova-deleted.json');
-const ACTIVITY_FILE = path.join(DATA_DIR, 'duova-activity.json');
+const IPBANS_FILE = path.join(DATA_DIR, 'duova-ipbans.json');
 const LEGACY_FILE = '/tmp/aov-rooms.json';
+const RAW_TTL_DAYS = process.env.ROOM_TTL_DAYS !== undefined && process.env.ROOM_TTL_DAYS !== '' ? Number(process.env.ROOM_TTL_DAYS) : 30;
+const DEFAULT_ROOM_TTL_DAYS = Number.isInteger(RAW_TTL_DAYS) && RAW_TTL_DAYS >= 0 && RAW_TTL_DAYS <= 365 ? RAW_TTL_DAYS : 30;
+const ALLOWED_TTL_DAYS = new Set([0, 1, 7, 30, 90, DEFAULT_ROOM_TTL_DAYS]);
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Un duo complet inactif depuis ROOM_TTL_DAYS est purgé du serveur (les clients peuvent le restaurer
-// depuis leur cache local). Un salon jamais rejoint par le partenaire expire plus vite.
-const ROOM_TTL_DAYS = Math.max(7, Number(process.env.ROOM_TTL_DAYS) || 180);
-const PENDING_ROOM_TTL_DAYS = Math.max(1, Number(process.env.PENDING_ROOM_TTL_DAYS) || 30);
-const CLEANUP_EVERY_MS = 6 * 60 * 60 * 1000;
+const TRANSFER_FAIL_WINDOW_MS = 15 * 60 * 1000;
+const TRANSFER_MAX_FAILS = 5;
+const TRANSFER_BLOCK_DURATIONS_MS = [15 * 60 * 1000, 2 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
+const TRANSFER_STRIKE_DECAY_MS = 24 * 60 * 60 * 1000;
+const TRANSFER_MAX_CODE_FAILS = 8;
 
 app.set('trust proxy', 1);
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -34,10 +37,11 @@ const roomAuth = new Map();
 const profiles = new Map();
 const pushSubs = new Map();
 const deletedRooms = new Map();
+const ipBans = new Map();
 const listeners = new Map();
 const presenceState = new Map();
 const sseTickets = new Map();
-const roomActivity = new Map();
+const lastTouchSave = new Map();
 
 function loadJsonMap(filePath, targetMap) {
   try {
@@ -72,7 +76,7 @@ loadJsonMap(AUTH_FILE, roomAuth);
 loadJsonMap(PROFILES_FILE, profiles);
 loadJsonMap(PUSH_FILE, pushSubs);
 loadJsonMap(DELETED_FILE, deletedRooms);
-loadJsonMap(ACTIVITY_FILE, roomActivity);
+loadJsonMap(IPBANS_FILE, ipBans);
 
 let vapidKeys = null;
 try {
@@ -101,10 +105,29 @@ function persistPush() {
   atomicWrite(PUSH_FILE, pushSubs);
 }
 
+function getDeletedInfo(code) {
+  const entry = deletedRooms.get(code);
+  if (!entry) return null;
+  if (typeof entry === 'number') return { ts: entry, reason: 'deleted' };
+  if (typeof entry === 'object' && entry.ts) {
+    return { ts: Number(entry.ts), reason: entry.reason === 'expired' ? 'expired' : 'deleted' };
+  }
+  return null;
+}
+
+function deletedErrorPayload(code) {
+  const info = getDeletedInfo(code);
+  if (info?.reason === 'expired') {
+    return { error: 'Ce duo a expiré par inactivité.', deleted: true, expired: true };
+  }
+  return { error: 'Ce duo a été supprimé.', deleted: true, expired: false };
+}
+
 function persistDeleted() {
   const now = Date.now();
-  for (const [k, ts] of deletedRooms.entries()) {
-    if (now - Number(ts || 0) > 30 * 24 * 60 * 60 * 1000) {
+  for (const [k, v] of deletedRooms.entries()) {
+    const ts = typeof v === 'number' ? v : Number(v?.ts || 0);
+    if (now - ts > 30 * DAY_MS) {
       deletedRooms.delete(k);
     }
   }
@@ -117,45 +140,99 @@ function persistDeleted() {
   atomicWrite(DELETED_FILE, deletedRooms);
 }
 
-function persistActivity() {
-  atomicWrite(ACTIVITY_FILE, roomActivity);
+function normalizeTtlDays(val) {
+  return Number.isInteger(val) && val >= 0 && val <= 365 ? val : DEFAULT_ROOM_TTL_DAYS;
 }
 
-function touchRoom(code) {
-  roomActivity.set(code, Date.now());
-}
-
-function purgeInactiveRooms(now = Date.now()) {
-  let purged = 0;
-  for (const [code, state] of rooms.entries()) {
-    const last = roomActivity.get(code);
-    if (!last) {
-      // Salon antérieur au suivi d'activité : délai de grâce à partir d'aujourd'hui.
-      roomActivity.set(code, now);
-      continue;
+function ensureRoomMeta(code) {
+  let auth = roomAuth.get(code);
+  let changed = false;
+  if (!auth || typeof auth !== 'object') {
+    auth = { members: {}, joinHash: null, ttlDays: DEFAULT_ROOM_TTL_DAYS, lastActiveAt: Date.now() };
+    roomAuth.set(code, auth);
+    changed = true;
+  } else {
+    if (!Number.isInteger(auth.ttlDays) || auth.ttlDays < 0 || auth.ttlDays > 365) {
+      auth.ttlDays = DEFAULT_ROOM_TTL_DAYS;
+      changed = true;
     }
-    const pending = !Array.isArray(state?.players) || state.players.length < 2;
-    const ttl = (pending ? PENDING_ROOM_TTL_DAYS : ROOM_TTL_DAYS) * DAY_MS;
-    if (now - last <= ttl) continue;
-    rooms.delete(code);
-    roomAuth.delete(code);
-    presenceState.delete(code);
-    pushSubs.delete(code);
-    roomActivity.delete(code);
-    purged++;
+    if (!Number.isFinite(auth.lastActiveAt) || auth.lastActiveAt <= 0) {
+      auth.lastActiveAt = Date.now();
+      changed = true;
+    }
   }
-  for (const code of roomActivity.keys()) {
-    if (!rooms.has(code)) roomActivity.delete(code);
-  }
-  persistActivity();
-  if (purged > 0) {
-    persistRooms();
+  return { auth, changed };
+}
+
+function getRoomExpiration(code) {
+  const auth = roomAuth.get(code);
+  const ttlDays = normalizeTtlDays(auth?.ttlDays);
+  const lastActiveAt = Number.isFinite(auth?.lastActiveAt) && auth.lastActiveAt > 0 ? auth.lastActiveAt : Date.now();
+  const expiresAt = ttlDays > 0 ? lastActiveAt + ttlDays * DAY_MS : null;
+  return { ttlDays, lastActiveAt, expiresAt };
+}
+
+function isRoomExpired(code) {
+  const auth = roomAuth.get(code);
+  if (!auth) return false;
+  const ttlDays = normalizeTtlDays(auth.ttlDays);
+  if (ttlDays <= 0) return false;
+  const lastActiveAt = Number.isFinite(auth.lastActiveAt) && auth.lastActiveAt > 0 ? auth.lastActiveAt : Date.now();
+  return Date.now() >= lastActiveAt + ttlDays * DAY_MS;
+}
+
+function touchRoomActivity(code, { save = true } = {}) {
+  const { auth } = ensureRoomMeta(code);
+  const now = Date.now();
+  auth.lastActiveAt = now;
+  if (save) {
+    lastTouchSave.set(code, now);
     persistAuth();
-    persistPush();
-    console.log(`Nettoyage : ${purged} salon(s) inactif(s) purgé(s).`);
+  } else {
+    const prevSave = lastTouchSave.get(code) || 0;
+    if (now - prevSave >= 60000) {
+      lastTouchSave.set(code, now);
+      persistAuth();
+    }
+  }
+}
+
+function expireRoom(code) {
+  if (!rooms.has(code)) return false;
+  rooms.delete(code);
+  roomAuth.delete(code);
+  presenceState.delete(code);
+  pushSubs.delete(code);
+  lastTouchSave.delete(code);
+  deletedRooms.set(code, { ts: Date.now(), reason: 'expired' });
+  persistRooms();
+  persistAuth();
+  persistPush();
+  persistDeleted();
+  broadcast(code, { type: 'deleted', reason: 'expired' });
+  return true;
+}
+
+function purgeExpiredRooms() {
+  let purged = 0;
+  for (const code of [...rooms.keys()]) {
+    if (isRoomExpired(code)) {
+      if (expireRoom(code)) purged++;
+    }
   }
   return purged;
 }
+
+let bootMetaChanged = false;
+for (const code of rooms.keys()) {
+  if (ensureRoomMeta(code).changed) bootMetaChanged = true;
+}
+if (bootMetaChanged) persistAuth();
+purgeExpiredRooms();
+setInterval(() => {
+  purgeExpiredRooms();
+  persistIpBans();
+}, 5 * 60 * 1000).unref();
 
 function persistProfiles() {
   const now = Date.now();
@@ -165,6 +242,129 @@ function persistProfiles() {
     }
   }
   atomicWrite(PROFILES_FILE, profiles);
+}
+
+function getClientIp(req) {
+  let raw = String(req.ip || req.socket?.remoteAddress || '').trim();
+  if (raw.startsWith('::ffff:')) raw = raw.slice(7);
+  return raw || 'unknown';
+}
+
+function formatBlockDuration(ms) {
+  const sec = Math.max(1, Math.ceil(ms / 1000));
+  if (sec < 60) return `${sec} s`;
+  const min = Math.ceil(sec / 60);
+  if (min < 60) return `${min} min`;
+  const hrs = Math.ceil(min / 60);
+  return `${hrs} h`;
+}
+
+function persistIpBans() {
+  const now = Date.now();
+  for (const [k, v] of ipBans.entries()) {
+    if (!v || typeof v !== 'object') {
+      ipBans.delete(k);
+      continue;
+    }
+    const blocked = (v.blockedUntil || 0) > now;
+    const stale = now - (v.lastFailAt || 0) > TRANSFER_STRIKE_DECAY_MS;
+    if (!blocked && stale) {
+      ipBans.delete(k);
+    }
+  }
+  if (ipBans.size > 5000) {
+    for (const [k, v] of ipBans.entries()) {
+      if ((v.blockedUntil || 0) <= now) {
+        ipBans.delete(k);
+        if (ipBans.size <= 4000) break;
+      }
+    }
+  }
+  atomicWrite(IPBANS_FILE, ipBans);
+}
+
+function getIpBlockStatus(scope, ip) {
+  const key = `${scope}:${ip}`;
+  const rec = ipBans.get(key);
+  if (!rec) return null;
+  const now = Date.now();
+  if (rec.blockedUntil && rec.blockedUntil > now) {
+    return {
+      blocked: true,
+      remainingMs: rec.blockedUntil - now,
+      retryAfterSec: Math.max(1, Math.ceil((rec.blockedUntil - now) / 1000)),
+      strikes: rec.strikes || 1,
+    };
+  }
+  return null;
+}
+
+function recordIpFailure(scope, ip) {
+  const key = `${scope}:${ip}`;
+  const now = Date.now();
+  let rec = ipBans.get(key);
+  if (!rec || typeof rec !== 'object') {
+    rec = { fails: 0, windowStart: now, strikes: 0, blockedUntil: 0, lastFailAt: now };
+  }
+  if (rec.lastFailAt && now - rec.lastFailAt > TRANSFER_STRIKE_DECAY_MS && (!rec.blockedUntil || now >= rec.blockedUntil)) {
+    rec.strikes = 0;
+    rec.fails = 0;
+    rec.windowStart = now;
+  }
+  if (!rec.windowStart || now - rec.windowStart >= TRANSFER_FAIL_WINDOW_MS) {
+    rec.fails = 0;
+    rec.windowStart = now;
+  }
+  rec.fails += 1;
+  rec.lastFailAt = now;
+
+  if (rec.fails >= TRANSFER_MAX_FAILS) {
+    rec.strikes = (rec.strikes || 0) + 1;
+    const idx = Math.min(rec.strikes - 1, TRANSFER_BLOCK_DURATIONS_MS.length - 1);
+    const dur = TRANSFER_BLOCK_DURATIONS_MS[idx];
+    rec.blockedUntil = now + dur;
+    rec.fails = 0;
+    rec.windowStart = now;
+    ipBans.set(key, rec);
+    persistIpBans();
+    return {
+      blocked: true,
+      remainingMs: dur,
+      retryAfterSec: Math.ceil(dur / 1000),
+      remainingAttempts: 0,
+      strikes: rec.strikes,
+    };
+  }
+
+  ipBans.set(key, rec);
+  persistIpBans();
+  return {
+    blocked: false,
+    remainingAttempts: Math.max(0, TRANSFER_MAX_FAILS - rec.fails),
+    strikes: rec.strikes || 0,
+  };
+}
+
+function clearIpFailures(scope, ip) {
+  const key = `${scope}:${ip}`;
+  const rec = ipBans.get(key);
+  if (!rec) return;
+  if (!rec.strikes) {
+    ipBans.delete(key);
+  } else {
+    rec.fails = 0;
+    ipBans.set(key, rec);
+  }
+  persistIpBans();
+}
+
+function sendIpBlocked(res, status) {
+  res.setHeader('Retry-After', String(status.retryAfterSec));
+  return res.status(429).json({
+    error: `Trop de tentatives. Adresse IP bloquée pendant ${formatBlockDuration(status.remainingMs)}.`,
+    blocked: true,
+    retryAfterSec: status.retryAfterSec,
+  });
 }
 
 function sha256Hex(val) {
@@ -218,7 +418,13 @@ function isMemberAuthorized(code, current, creds) {
   if (!current || !Array.isArray(current.players)) return false;
   if (!creds.pid || !current.players.some((p) => p.id === creds.pid)) return false;
   if (isValidSecret(creds.secret)) {
-    const nextAuth = { members: { [creds.pid]: sha256Hex(creds.secret) }, joinHash: null };
+    const prevAuth = roomAuth.get(code);
+    const nextAuth = {
+      members: { [creds.pid]: sha256Hex(creds.secret) },
+      joinHash: null,
+      ttlDays: normalizeTtlDays(prevAuth?.ttlDays),
+      lastActiveAt: Number.isFinite(prevAuth?.lastActiveAt) ? prevAuth.lastActiveAt : Date.now(),
+    };
     roomAuth.set(code, nextAuth);
     persistAuth();
   }
@@ -529,7 +735,12 @@ app.post('/api/rooms/:code/push', rateLimit('push', 40, 60000), (req, res) => {
   const creds = readCallerCreds(req);
   const current = rooms.get(code);
   if (!/^[A-Z0-9]{5}$/.test(code) || !current) {
+    if (deletedRooms.has(code)) return res.status(410).json(deletedErrorPayload(code));
     return res.status(404).json({ error: 'Duo introuvable.' });
+  }
+  if (isRoomExpired(code)) {
+    expireRoom(code);
+    return res.status(410).json(deletedErrorPayload(code));
   }
   if (!isMemberAuthorized(code, current, creds) || pid !== creds.pid) {
     return res.status(403).json({ error: 'Accès refusé.' });
@@ -570,7 +781,12 @@ app.delete('/api/rooms/:code/push', (req, res) => {
   const creds = readCallerCreds(req);
   const current = rooms.get(code);
   if (!/^[A-Z0-9]{5}$/.test(code) || !current) {
+    if (deletedRooms.has(code)) return res.status(410).json(deletedErrorPayload(code));
     return res.status(404).json({ error: 'Duo introuvable.' });
+  }
+  if (isRoomExpired(code)) {
+    expireRoom(code);
+    return res.status(410).json(deletedErrorPayload(code));
   }
   if (!isMemberAuthorized(code, current, creds) || pid !== creds.pid) {
     return res.status(403).json({ error: 'Accès refusé.' });
@@ -583,6 +799,42 @@ app.delete('/api/rooms/:code/push', (req, res) => {
   return res.json({ ok: true });
 });
 
+app.get('/api/rooms/:code/preview', rateLimit('room-preview', 60, 60000), (req, res) => {
+  const code = String(req.params.code || '').toUpperCase();
+  if (!/^[A-Z0-9]{5}$/.test(code)) {
+    return res.status(400).json({ status: 'invalid', error: 'Code d’invitation invalide.' });
+  }
+  const state = rooms.get(code);
+  if (!state) {
+    if (deletedRooms.has(code)) {
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    return res.status(404).json({ status: 'not_found', error: 'Ce duo est introuvable ou a expiré.' });
+  }
+  if (isRoomExpired(code)) {
+    expireRoom(code);
+    return res.status(410).json(deletedErrorPayload(code));
+  }
+  const creds = readCallerCreds(req);
+  if (isMemberAuthorized(code, state, creds)) {
+    const other = (state.players || []).find((p) => p.id !== creds.pid) || state.players?.[0];
+    return res.json({ status: 'member', inviterName: String(other?.name || '').slice(0, 30), code });
+  }
+  if (Array.isArray(state.players) && state.players.length >= 2) {
+    return res.status(409).json({ status: 'full', error: 'Ce duo est déjà complet.' });
+  }
+  if (!isJoinAuthorized(code, state, creds)) {
+    return res.status(403).json({ status: 'key_required', error: 'Lien d’invitation incomplet ou invalide.' });
+  }
+  const hostPlayer = (state.players || []).find((p) => p.id === state.host) || state.players?.[0];
+  return res.json({
+    status: 'open',
+    inviterName: String(hostPlayer?.name || '').slice(0, 30),
+    code,
+    expiration: getRoomExpiration(code),
+  });
+});
+
 app.get('/api/rooms/:code', rateLimit('room-get', 300, 60000), (req, res) => {
   const code = String(req.params.code || '').toUpperCase();
   if (!/^[A-Z0-9]{5}$/.test(code)) {
@@ -591,15 +843,19 @@ app.get('/api/rooms/:code', rateLimit('room-get', 300, 60000), (req, res) => {
   const state = rooms.get(code);
   if (!state) {
     if (deletedRooms.has(code)) {
-      return res.status(410).json({ error: 'Ce duo a été supprimé.', deleted: true });
+      return res.status(410).json(deletedErrorPayload(code));
     }
     return res.status(404).json({ error: 'Duo introuvable.' });
+  }
+  if (isRoomExpired(code)) {
+    expireRoom(code);
+    return res.status(410).json(deletedErrorPayload(code));
   }
   const creds = readCallerCreds(req);
   if (!isMemberAuthorized(code, state, creds) && !isJoinAuthorized(code, state, creds)) {
     return res.status(403).json({ error: 'Lien secret requis pour accéder à ce duo.' });
   }
-  return res.json({ state, presence: getFreshPresence(code) });
+  return res.json({ state, presence: getFreshPresence(code), expiration: getRoomExpiration(code) });
 });
 
 app.post('/api/rooms', rateLimit('room-create', 20, 60000), (req, res) => {
@@ -613,21 +869,25 @@ app.post('/api/rooms', rateLimit('room-create', 20, 60000), (req, res) => {
     return res.status(403).json({ error: 'Authentification du joueur requise.' });
   }
   if (rooms.has(code)) {
-    return res.status(409).json({ error: 'Code déjà pris, réessaie.' });
+    if (isRoomExpired(code)) {
+      expireRoom(code);
+    } else {
+      return res.status(409).json({ error: 'Code déjà pris, réessaie.' });
+    }
   }
   deletedRooms.delete(code);
   const joinHash = creds.joinToken && creds.joinToken.length >= 16 ? sha256Hex(creds.joinToken) : null;
   roomAuth.set(code, {
     members: { [creds.pid]: sha256Hex(creds.secret) },
     joinHash,
+    ttlDays: DEFAULT_ROOM_TTL_DAYS,
+    lastActiveAt: Date.now(),
   });
   rooms.set(code, state);
-  touchRoom(code);
   persistAuth();
   persistRooms();
-  persistActivity();
   persistDeleted();
-  return res.status(201).json({ state });
+  return res.status(201).json({ state, expiration: getRoomExpiration(code) });
 });
 
 app.post('/api/rooms/restore', rateLimit('room-restore', 40, 60000), (req, res) => {
@@ -638,7 +898,7 @@ app.post('/api/rooms/restore', rateLimit('room-restore', 40, 60000), (req, res) 
     return res.status(400).json({ error: 'Requête invalide.' });
   }
   if (deletedRooms.has(code)) {
-    return res.status(410).json({ error: 'Ce duo a été supprimé.', deleted: true });
+    return res.status(410).json(deletedErrorPayload(code));
   }
   if (!creds.pid || !isValidSecret(creds.secret) || !state.players.some((p) => p.id === creds.pid)) {
     return res.status(403).json({ error: 'Authentification du joueur requise.' });
@@ -648,27 +908,32 @@ app.post('/api/rooms/restore', rateLimit('room-restore', 40, 60000), (req, res) 
   }
   const existing = rooms.get(code);
   if (existing) {
+    if (isRoomExpired(code)) {
+      expireRoom(code);
+      return res.status(410).json(deletedErrorPayload(code));
+    }
     if (!isMemberAuthorized(code, existing, creds)) {
       return res.status(403).json({ error: 'Accès refusé.' });
     }
+    touchRoomActivity(code, { save: true });
     if ((state.rev || 0) > (existing.rev || 0)) {
       rooms.set(code, state);
       persistRooms();
       broadcast(code, { type: 'state', state });
-      return res.json({ state });
+      return res.json({ state, expiration: getRoomExpiration(code) });
     }
-    return res.json({ state: existing });
+    return res.json({ state: existing, expiration: getRoomExpiration(code) });
   }
   roomAuth.set(code, {
     members: { [creds.pid]: sha256Hex(creds.secret) },
     joinHash: sha256Hex(creds.joinToken),
+    ttlDays: DEFAULT_ROOM_TTL_DAYS,
+    lastActiveAt: Date.now(),
   });
   rooms.set(code, state);
-  touchRoom(code);
   persistAuth();
   persistRooms();
-  persistActivity();
-  return res.status(201).json({ state });
+  return res.status(201).json({ state, expiration: getRoomExpiration(code) });
 });
 
 app.put('/api/rooms/:code', rateLimit('room-put', 240, 60000), (req, res) => {
@@ -682,9 +947,13 @@ app.put('/api/rooms/:code', rateLimit('room-put', 240, 60000), (req, res) => {
   const current = rooms.get(code);
   if (!current) {
     if (deletedRooms.has(code)) {
-      return res.status(410).json({ error: 'Ce duo a été supprimé.', deleted: true });
+      return res.status(410).json(deletedErrorPayload(code));
     }
     return res.status(404).json({ error: 'Salon introuvable.' });
+  }
+  if (isRoomExpired(code)) {
+    expireRoom(code);
+    return res.status(410).json(deletedErrorPayload(code));
   }
   if (!creds.pid || !isValidSecret(creds.secret)) {
     return res.status(403).json({ error: 'Authentification requise.' });
@@ -714,7 +983,12 @@ app.put('/api/rooms/:code', rateLimit('room-put', 240, 60000), (req, res) => {
     }
     const nextMembers = { ...(auth?.members || {}) };
     nextMembers[creds.pid] = sha256Hex(creds.secret);
-    roomAuth.set(code, { members: nextMembers, joinHash: null });
+    roomAuth.set(code, {
+      members: nextMembers,
+      joinHash: null,
+      ttlDays: normalizeTtlDays(auth?.ttlDays),
+      lastActiveAt: Date.now(),
+    });
     persistAuth();
   } else {
     if ((current.rev || 0) !== rev) {
@@ -723,15 +997,50 @@ app.put('/api/rooms/:code', rateLimit('room-put', 240, 60000), (req, res) => {
     if (state.players.length > current.players.length) {
       return res.status(403).json({ error: 'Seul le partenaire invité peut s’ajouter lui-même.' });
     }
+    touchRoomActivity(code, { save: true });
   }
 
   rooms.set(code, state);
-  touchRoom(code);
   persistRooms();
-  persistActivity();
+  const expiration = getRoomExpiration(code);
   broadcast(code, { type: 'state', state });
   notifyPush(code, current, state).catch(() => {});
-  return res.json({ ok: true, state });
+  return res.json({ ok: true, state, expiration });
+});
+
+app.patch('/api/rooms/:code/expiration', rateLimit('room-exp', 30, 60000), (req, res) => {
+  const code = String(req.params.code || '').toUpperCase();
+  if (!/^[A-Z0-9]{5}$/.test(code)) {
+    return res.status(400).json({ error: 'Code invalide.' });
+  }
+  const current = rooms.get(code);
+  if (!current) {
+    if (deletedRooms.has(code)) {
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    return res.status(404).json({ error: 'Duo introuvable.' });
+  }
+  if (isRoomExpired(code)) {
+    expireRoom(code);
+    return res.status(410).json(deletedErrorPayload(code));
+  }
+  const creds = readCallerCreds(req);
+  if (!isMemberAuthorized(code, current, creds)) {
+    return res.status(403).json({ error: 'Accès refusé.' });
+  }
+  const rawDays = req.body?.ttlDays;
+  const ttlDays = Number(rawDays);
+  if (!Number.isInteger(ttlDays) || !ALLOWED_TTL_DAYS.has(ttlDays)) {
+    return res.status(400).json({ error: 'Durée d’expiration invalide.' });
+  }
+  const { auth } = ensureRoomMeta(code);
+  auth.ttlDays = ttlDays;
+  auth.lastActiveAt = Date.now();
+  lastTouchSave.set(code, auth.lastActiveAt);
+  persistAuth();
+  const expiration = getRoomExpiration(code);
+  broadcast(code, { type: 'expiration', expiration });
+  return res.json({ ok: true, expiration });
 });
 
 app.delete('/api/rooms/:code', rateLimit('room-del', 20, 60000), (req, res) => {
@@ -741,6 +1050,9 @@ app.delete('/api/rooms/:code', rateLimit('room-del', 20, 60000), (req, res) => {
   }
   const current = rooms.get(code);
   if (!current) {
+    if (deletedRooms.has(code)) {
+      return res.status(410).json(deletedErrorPayload(code));
+    }
     return res.status(404).json({ error: 'Duo introuvable.' });
   }
   const creds = readCallerCreds(req);
@@ -751,14 +1063,13 @@ app.delete('/api/rooms/:code', rateLimit('room-del', 20, 60000), (req, res) => {
   roomAuth.delete(code);
   presenceState.delete(code);
   pushSubs.delete(code);
-  roomActivity.delete(code);
-  deletedRooms.set(code, Date.now());
-  persistActivity();
+  lastTouchSave.delete(code);
+  deletedRooms.set(code, { ts: Date.now(), reason: 'deleted' });
   persistRooms();
   persistAuth();
   persistPush();
   persistDeleted();
-  broadcast(code, { type: 'deleted' });
+  broadcast(code, { type: 'deleted', reason: 'deleted' });
   return res.json({ ok: true });
 });
 
@@ -783,7 +1094,12 @@ app.post('/api/rooms/:code/presence', rateLimit('presence', 240, 60000), (req, r
   const creds = readCallerCreds(req);
   const current = rooms.get(code);
   if (!/^[A-Z0-9]{5}$/.test(code) || !current) {
+    if (deletedRooms.has(code)) return res.status(410).json(deletedErrorPayload(code));
     return res.status(404).json({ error: 'Duo introuvable.' });
+  }
+  if (isRoomExpired(code)) {
+    expireRoom(code);
+    return res.status(410).json(deletedErrorPayload(code));
   }
   if (!isMemberAuthorized(code, current, creds) || pid !== creds.pid) {
     return res.status(403).json({ error: 'Accès refusé.' });
@@ -797,6 +1113,7 @@ app.post('/api/rooms/:code/presence', rateLimit('presence', 240, 60000), (req, r
     presenceState.set(code, roomPres);
   }
   if (safeStatus === 'pulse') {
+    touchRoomActivity(code, { save: false });
     roomPres[pid] = { status: roomPres[pid]?.status && roomPres[pid].status !== 'offline' ? roomPres[pid].status : 'online', ts };
     broadcast(code, { type: 'pulse', pid, ts });
     return res.json({ ok: true, presence: getFreshPresence(code) });
@@ -804,6 +1121,7 @@ app.post('/api/rooms/:code/presence', rateLimit('presence', 240, 60000), (req, r
   if (safeStatus === 'offline') {
     delete roomPres[pid];
   } else {
+    touchRoomActivity(code, { save: false });
     roomPres[pid] = { status: safeStatus, ts };
   }
   broadcast(code, { type: 'presence', pid, status: safeStatus, ts });
@@ -818,9 +1136,13 @@ app.post('/api/rooms/:code/sse-token', rateLimit('sse-tok', 180, 60000), (req, r
   const current = rooms.get(code);
   if (!current) {
     if (deletedRooms.has(code)) {
-      return res.status(410).json({ error: 'Ce duo a été supprimé.', deleted: true });
+      return res.status(410).json(deletedErrorPayload(code));
     }
     return res.status(404).json({ error: 'Duo introuvable.' });
+  }
+  if (isRoomExpired(code)) {
+    expireRoom(code);
+    return res.status(410).json(deletedErrorPayload(code));
   }
   const creds = readCallerCreds(req);
   if (!isMemberAuthorized(code, current, creds)) {
@@ -902,7 +1224,12 @@ app.get('/api/rooms/:code/events', (req, res) => {
 });
 
 app.post('/api/transfer', rateLimit('transfer-gen', 10, 60000), (req, res) => {
+  const ip = getClientIp(req);
+  const blockStatus = getIpBlockStatus('transfer', ip);
+  if (blockStatus) return sendIpBlocked(res, blockStatus);
+
   const blob = req.body?.blob;
+  const auth = req.body?.auth;
   if (
     !blob ||
     typeof blob !== 'object' ||
@@ -919,32 +1246,91 @@ app.post('/api/transfer', rateLimit('transfer-gen', 10, 60000), (req, res) => {
     typeof blob.ct !== 'string' ||
     blob.ct.length < 16 ||
     blob.ct.length > 65536 ||
-    !B64_RE.test(blob.ct)
+    !B64_RE.test(blob.ct) ||
+    typeof auth !== 'string' ||
+    auth.length < 16 ||
+    auth.length > 128 ||
+    !B64_RE.test(auth)
   ) {
     return res.status(400).json({ error: 'Profil chiffré invalide.' });
+  }
+  persistProfiles();
+  if (profiles.size >= 5000) {
+    return res.status(503).json({ error: 'Service temporairement saturé, réessaie plus tard.' });
   }
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let code = '';
   for (let i = 0; i < 6; i++) {
     code += chars[crypto.randomInt(chars.length)];
   }
-  profiles.set(code, { blob: { v: 1, salt: blob.salt, iv: blob.iv, ct: blob.ct }, ts: Date.now() });
+  profiles.set(code, {
+    blob: { v: 1, salt: blob.salt, iv: blob.iv, ct: blob.ct },
+    authHash: sha256Hex(auth),
+    failedClaims: 0,
+    ts: Date.now(),
+  });
   persistProfiles();
   return res.status(201).json({ code });
 });
 
-app.get('/api/transfer/:code', rateLimit('transfer-use', 12, 60000), (req, res) => {
-  const code = String(req.params.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (!/^[A-Z0-9]{6}$/.test(code)) {
-    return res.status(400).json({ error: 'Code à 6 caractères requis.' });
+app.post('/api/transfer/claim', (req, res) => {
+  const ip = getClientIp(req);
+  const blockStatus = getIpBlockStatus('transfer', ip);
+  if (blockStatus) return sendIpBlocked(res, blockStatus);
+
+  const code = String(req.body?.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const auth = typeof req.body?.auth === 'string' ? req.body.auth.trim() : '';
+  if (!/^[A-Z0-9]{6}$/.test(code) || auth.length < 16 || auth.length > 128 || !B64_RE.test(auth)) {
+    const fail = recordIpFailure('transfer', ip);
+    if (fail.blocked) return sendIpBlocked(res, fail);
+    return res.status(400).json({
+      error: `Code de transfert invalide (${fail.remainingAttempts} essai${fail.remainingAttempts > 1 ? 's' : ''} restant${fail.remainingAttempts > 1 ? 's' : ''}).`,
+      remainingAttempts: fail.remainingAttempts,
+    });
   }
+
   const entry = profiles.get(code);
-  if (!entry || Date.now() - (entry.ts || 0) > 24 * 60 * 60 * 1000 || !entry.blob) {
-    return res.status(404).json({ error: 'Code expiré ou introuvable.' });
+  const expired = !entry || Date.now() - (entry.ts || 0) > 24 * 60 * 60 * 1000 || !entry.blob;
+  if (expired) {
+    if (entry) {
+      profiles.delete(code);
+      persistProfiles();
+    }
+    const fail = recordIpFailure('transfer', ip);
+    if (fail.blocked) return sendIpBlocked(res, fail);
+    return res.status(403).json({
+      error: `Code invalide ou expiré (${fail.remainingAttempts} essai${fail.remainingAttempts > 1 ? 's' : ''} restant${fail.remainingAttempts > 1 ? 's' : ''}).`,
+      remainingAttempts: fail.remainingAttempts,
+    });
   }
+
+  if (!entry.authHash || !safeEqualHex(sha256Hex(auth), entry.authHash)) {
+    entry.failedClaims = (entry.failedClaims || 0) + 1;
+    if (entry.failedClaims >= TRANSFER_MAX_CODE_FAILS) {
+      profiles.delete(code);
+    }
+    persistProfiles();
+    const fail = recordIpFailure('transfer', ip);
+    if (fail.blocked) return sendIpBlocked(res, fail);
+    return res.status(403).json({
+      error: `Code invalide ou expiré (${fail.remainingAttempts} essai${fail.remainingAttempts > 1 ? 's' : ''} restant${fail.remainingAttempts > 1 ? 's' : ''}).`,
+      remainingAttempts: fail.remainingAttempts,
+    });
+  }
+
+  clearIpFailures('transfer', ip);
   profiles.delete(code);
   persistProfiles();
   return res.json({ blob: entry.blob });
+});
+
+app.get('/api/transfer/:code', (req, res) => {
+  const ip = getClientIp(req);
+  const blockStatus = getIpBlockStatus('transfer', ip);
+  if (blockStatus) return sendIpBlocked(res, blockStatus);
+  const fail = recordIpFailure('transfer', ip);
+  if (fail.blocked) return sendIpBlocked(res, fail);
+  return res.status(404).json({ error: 'Route introuvable.' });
 });
 
 app.use('/api', (_req, res) => {
@@ -965,16 +1351,13 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on http://0.0.0.0:${PORT}`);
 });
 
-purgeInactiveRooms();
-setInterval(purgeInactiveRooms, CLEANUP_EVERY_MS).unref();
-
 function shutdown() {
   persistRooms();
   persistAuth();
   persistProfiles();
   persistPush();
   persistDeleted();
-  persistActivity();
+  persistIpBans();
   for (const subs of listeners.values()) {
     for (const res of subs) {
       try { res.end(); } catch {}

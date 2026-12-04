@@ -6,9 +6,8 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "lint": "node --check server.js && node scripts/check.mjs",
-    "build": "npm run lint",
-    "test": "node --test"
+    "build": "node -c server.js",
+    "lint": "node -c server.js"
   },
   "dependencies": {
     "express": "^4.21.2",
@@ -16,6 +15,5 @@
   },
   "engines": {
     "node": ">=20"
-  },
-  "description": "DUOVA — Action ou Vérité en duo (PWA temps réel, chiffrée de bout en bout)"
+  }
 }

@@ -45,7 +45,25 @@ button:focus-visible,.inp:focus-visible{outline:2px solid var(--gold);outline-of
 .hero{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:2px 2px 0}
 .hero h1{font-size:26px;line-height:1.12;letter-spacing:-.03em}
 .hero p{margin:0;color:var(--muted);font-size:13px;display:inline-flex;align-items:center;gap:5px}
-.onboard{display:grid;gap:14px;padding:24px 20px;margin-top:6vh;border-radius:24px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--lift)}
+main.onb-page{max-width:440px;min-height:100dvh;display:flex;flex-direction:column;gap:18px;padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px))}
+.onb-top{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.onb-wrap{width:100%;margin:auto 0;display:grid;gap:18px;padding-bottom:4vh}
+.onb-hero{display:grid;gap:6px}
+.onb-kicker{font-size:12.5px;font-weight:500;color:var(--gold);margin:0}
+.onb-inviter{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);margin-bottom:2px}
+.onb-inviter .av{width:28px;height:28px;font-size:12px;border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);background:color-mix(in srgb,var(--gold) 14%,var(--surface));color:var(--gold)}
+.onb-inviter b{color:var(--text);font-weight:600}
+.onb-title{font-family:Fraunces,Georgia,"Times New Roman",serif;font-weight:600;font-size:clamp(30px,8vw,38px);line-height:1.08;letter-spacing:-.028em;text-wrap:balance;margin:0}
+.onb-title em{font-style:italic;font-weight:400;color:var(--gold)}
+.onb-lead{margin:0;color:var(--muted);font-size:13.5px;line-height:1.4}
+.onb-panel{display:grid;gap:14px;padding:18px;border-radius:22px;background:radial-gradient(320px 140px at 50% 0%,color-mix(in srgb,var(--gold) 8%,transparent),transparent 74%),var(--surface);box-shadow:var(--lift)}
+.onb-acts{display:grid;gap:8px}
+.onb-field{display:flex;align-items:center;gap:10px}
+.onb-field .inp{min-height:46px}
+.onb-field .av{width:44px;height:44px;font-size:15px;border:1px solid var(--line);transition:border-color .15s,background-color .15s,color .15s}
+.onb-field .av.on{border-color:color-mix(in srgb,var(--gold) 45%,transparent);background:color-mix(in srgb,var(--gold) 14%,var(--surface));color:var(--gold)}
+.onb-cta{min-height:46px;font-size:15px}
+.onb-note{margin:0;text-align:center;font-size:12px;color:var(--muted);line-height:1.35}
 .gsec{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
 .glabel{padding:0 14px;font-size:12px;font-weight:500;color:var(--muted)}
 .glist{background:var(--surface);border-radius:16px;overflow:hidden}
@@ -549,12 +567,12 @@ const THEMES={
    'Quelle chanson te reste dans la tête dès que tu l’entends 2 secondes ?'
   ],
   prefer:[
-   {q:'Côté fous rires :',a:'Avoir le hoquet avant chaque fou rire',b:'Parler avec un accent aléatoire chaque lundi'},
+   {q:'Tu préfères :',a:'Avoir le hoquet avant chaque fou rire',b:'Parler avec un accent aléatoire chaque lundi'},
    {q:'En public :',a:'Trébucher sans tomber devant tout le monde',b:'Dire « vous aussi » quand le serveur dit bon appétit'},
    {q:'Sur une île déserte avec une seule chose :',a:'Un wifi mais 1% de batterie infini',b:'Une enceinte qui joue une seule musique'},
    {q:'Pour toujours :',a:'Ne manger que des plats trop salés',b:'Ne boire que des boissons tièdes'},
    {q:'Si ton téléphone parlait :',a:'Il lirait tes notes secrètes à voix haute',b:'Il montrerait tes 5 dernières photos'},
-   {q:'Pour une journée absurde :',a:'Chanter tout ce que tu veux dire pendant 1h',b:'Marcher en crabe jusqu’à la cuisine'}
+   {q:'Tu préfères :',a:'Chanter tout ce que tu veux dire pendant 1h',b:'Marcher en crabe jusqu’à la cuisine'}
   ]},
  couple:{label:'Couple',desc:'Romantique & proche',
   action:[
@@ -637,7 +655,7 @@ const THEMES={
   prefer:[
    {q:'Pour démarrer la nuit :',a:'Préliminaires lents et torrides pendant 30 minutes',b:'Passage direct, intense et sauvage contre le mur'},
    {q:'Pendant l’acte :',a:'Des mots très crus murmurés juste au creux de l’oreille',b:'Des regards brûlants et des gestes qui prennent le contrôle'},
-   {q:'Dans le feu de l’action :',a:'Avoir les yeux bandés et subir chaque caresse',b:'Mener le jeu et garder l’autre à ta merci'},
+   {q:'Tu préfères :',a:'Avoir les yeux bandés et subir chaque caresse',b:'Mener le jeu et garder l’autre à ta merci'},
    {q:'Pour pimenter :',a:'Un sexting / photos coquines toute la journée avant de se voir',b:'Une surprise très chaude dès l’ouverture de la porte'},
    {q:'Comme terrain de jeu :',a:'Sous la douche brûlante ou dans un bain à la bougie',b:'Dans une chambre d’hôtel avec un grand miroir'},
    {q:'Sur le rythme :',a:'Lenteur extrême qui fait monter le désir à bloc',b:'Rythme effréné sans reprendre son souffle'},
@@ -681,7 +699,7 @@ const THEMES={
    {q:'En soirée :',a:'Être le DJ qui gère toute la playlist',b:'Être au centre de la piste toute la nuit'},
    {q:'Le lendemain matin :',a:'Brunch géant avec toute la bande',b:'Silence absolu et canapé en duo'},
    {q:'Pour une fête :',a:'Un karaoké sans pitié',b:'Des jeux de société qui tournent au chaos'},
-   {q:'Pour finir la soirée :',a:'Finir la soirée en after improvisé',b:'Rentrer tôt mais avec un énorme snack'},
+   {q:'Tu préfères :',a:'Finir la soirée en after improvisé',b:'Rentrer tôt mais avec un énorme snack'},
    {q:'Si on fait un road-trip :',a:'Festival de musique en plein air',b:'Cabane isolée avec jeux et musique'},
    {q:'Sur scène :',a:'Chanter devant 200 personnes',b:'Faire un discours improvisé de 2 minutes'}
   ]}
@@ -788,7 +806,7 @@ let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
 let SETUP=false,SETUP_CFG={theme:'couple',timer:60,rounds:0,jokers:2};
 let REPLY=null,PICK_REACT=null,REC=null,TIMER_INT=null,REC_INT=null,PRES_INT=null,TYPE_TO=null;
 let LAST_TAP={id:null,ts:0},DEL_ASK=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='';
-let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EPHEMERAL=null,GAL_TAB='all',STATS_TAB='overview',SHOW_SYNC=false;
+let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EPHEMERAL=null,GAL_TAB='all',STATS_TAB='overview',SHOW_SYNC=false,ONB_TAB='new',ONB_NAME_DRAFT='',INVITE_PREVIEW=null,INVITE_BUSY=false;
 let QUICK_OPEN=false,QUICK_TAB='coin',QUIZ_OPEN=false,QUIZ_DRAFT='';
 let WISH_TAB='todo',WISH_CAT='sortie';
 let DATE_CAT='retrouvailles',DATE_REPEAT=false,DATE_PIN=true;
@@ -810,6 +828,17 @@ function normBubble(b){
 let BUBBLE_STYLE=normBubble(localStorage.getItem('aov_bubble_style'));
 localStorage.removeItem('aov_chat_theme');
 let LOOK_OPEN=false,LOOK_DRAFT=BUBBLE_STYLE;
+let EXP_OPEN=false,EXP_DRAFT=30,ROOM_EXP={};
+function saveRoomExp(c,exp){if(c&&exp&&typeof exp==='object')ROOM_EXP[c]=exp}
+function fmtExpLabel(days){return days===0?'Jamais':days===1?'24 heures':`${days} jours`}
+function fmtExpShort(exp){
+ if(!exp||!exp.ttlDays)return 'Aucune expiration';
+ if(!exp.expiresAt)return exp.ttlDays===1?'Expire après 24h':`Expire après ${exp.ttlDays} j`;
+ const ms=Math.max(0,exp.expiresAt-Date.now());
+ if(ms<3600000)return `Expire dans ${Math.max(1,Math.ceil(ms/60000))} min`;
+ if(ms<86400000)return `Expire dans ${Math.ceil(ms/3600000)} h`;
+ return `Expire dans ${Math.ceil(ms/86400000)} j`;
+}
 function getBubbleStyle(g=G){
  return g?.appearance?.bubble?normBubble(g.appearance.bubble):BUBBLE_STYLE;
 }
@@ -904,7 +933,7 @@ const INITIAL_INV=readInviteCode();
 let PENDING_JOIN=INITIAL_INV.code,PENDING_KEY=INITIAL_INV.key;
 const inviteUrl=c=>{const k=getRoomKey(c);return k?`${location.origin}/#${c}.${k}`:`${location.origin}/#${c}`};
 function clearInviteUrl(){
- PENDING_JOIN='';PENDING_KEY='';
+ PENDING_JOIN='';PENDING_KEY='';INVITE_PREVIEW=null;INVITE_BUSY=false;
  try{
   const u=new URL(location.href);
   if(u.searchParams.has('join')||/^\/join\//i.test(u.pathname)||u.hash)history.replaceState(null,'','/');
@@ -1132,6 +1161,7 @@ function forgetRoom(c){
  if(!c)return;
  const list=rooms().filter(x=>x!==c);
  localStorage.setItem('aov_rooms',JSON.stringify(list));
+ delete ROOM_EXP[c];
  delRoomKey(c);
  cacheDeleteRoom(c);
 }
@@ -1142,19 +1172,21 @@ const S={
   const tok=joinTok||(rkey?await deriveJoinToken(rkey):'');
   try{
    const d=await api('/api/rooms/'+encodeURIComponent(c),{headers:authHeaders(tok)});
+   if(d.expiration)saveRoomExp(c,d.expiration);
    if(c===room&&d.presence)syncPresenceMap(d.presence);
    const dec=await decryptRoomState(d.state,rkey);
    if(dec&&!keyOverride&&dec.players?.some(p=>p.id===me))cacheSaveRoom(c,dec);
    return dec;
   }catch(e){
-   if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true});
+   if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true,expired:Boolean(e.data?.expired)});
    if(e.status===404)return null;
    throw e;
   }
  },
  async add(c,g){
   const rkey=getRoomKey(c),joinTok=await deriveJoinToken(rkey),payload=await encryptRoomState(g,rkey);
-  await api('/api/rooms',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload})});
+  const d=await api('/api/rooms',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload})});
+  if(d?.expiration)saveRoomExp(c,d.expiration);
   await cacheSaveRoom(c,g);
  },
  async restore(c,g){
@@ -1163,22 +1195,24 @@ const S={
   const joinTok=await deriveJoinToken(rkey),payload=await encryptRoomState(g,rkey);
   try{
    const d=await api('/api/rooms/restore',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload})});
+   if(d?.expiration)saveRoomExp(c,d.expiration);
    const dec=await decryptRoomState(d.state,rkey);
    await cacheSaveRoom(c,dec);
    return dec;
   }catch(e){
-   if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true});
+   if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true,expired:Boolean(e.data?.expired)});
    throw e;
   }
  },
  async put(c,g,rev,joinTok=''){
   try{
    const rkey=getRoomKey(c),tok=joinTok||(rkey?await deriveJoinToken(rkey):''),payload=await encryptRoomState(g,rkey);
-   await api('/api/rooms/'+encodeURIComponent(c),{method:'PUT',headers:authHeaders(tok),body:JSON.stringify({state:payload,rev})});
+   const d=await api('/api/rooms/'+encodeURIComponent(c),{method:'PUT',headers:authHeaders(tok),body:JSON.stringify({state:payload,rev})});
+   if(d?.expiration)saveRoomExp(c,d.expiration);
    await cacheSaveRoom(c,g);
    return true;
   }catch(e){
-   if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true});
+   if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true,expired:Boolean(e.data?.expired)});
    if(e.status===409)return false;
    throw e;
   }
@@ -1200,7 +1234,7 @@ async function mut(fn,c=room,joinTok='',keyOverride=''){
   g.rev=rev+1;
   if(await S.put(c,g,rev,joinTok)){if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;render()}return g}
  }toast('Réseau chargé, réessaie.')}catch(e){
-  if(e?.deleted){gone(c);return null}
+  if(e?.deleted){gone(c,Boolean(e.expired));return null}
   toast(e.message||'Synchronisation impossible')
  }
  return null}
@@ -1234,10 +1268,10 @@ function apply(s){
   render();
  }
 }
-function gone(target=room){
+function gone(target=room,expired=false){
  if(!target)return;
  forgetRoom(target);
- toast('Le duo a été supprimé.');
+ toast(expired?'Ce duo a expiré par inactivité.':'Le duo a été supprimé.');
  if(target===room)detach();
  else loadHome();
 }
@@ -1260,12 +1294,12 @@ function showPulseAnim(isSelf,senderName=''){
 function detach(fromPop=false){
  sendPresence('offline');
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null};
- cancelRec();cancelVid();stopAudio();room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;QUICK_OPEN=false;QUIZ_OPEN=false;UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
+ cancelRec();cancelVid();stopAudio();room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;QUICK_OPEN=false;QUIZ_OPEN=false;UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
  if(!fromPop&&history.state?.duovaRoom){try{history.replaceState(null,'','/')}catch{}}
  loadHome();
 }
 function enter(c,g){
- room=c;G=ensureShape(g);VIEW='chat';SETUP=false;LOOK_OPEN=false;QUICK_OPEN=false;QUIZ_OPEN=false;UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
+ room=c;G=ensureShape(g);VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;QUICK_OPEN=false;QUIZ_OPEN=false;UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
  const l=rooms();if(!l.includes(c))localStorage.setItem('aov_rooms',JSON.stringify([...l,c]));
  if(!G._compact)cacheSaveRoom(c,G);
  else cacheGetRoom(c).then(full=>{if(full&&!full._compact&&room===c)apply(full)});
@@ -1294,7 +1328,7 @@ async function syncRoom(targetRoom=room){
   }
   apply(s);
  }catch(e){
-  if(e?.deleted&&room===targetRoom)gone(targetRoom);
+  if(e?.deleted&&room===targetRoom)gone(targetRoom,Boolean(e.expired));
  }
  finally{SYNC_BUSY=false}
 }
@@ -1346,8 +1380,11 @@ async function subscribe(){
     sseOpen=true;lastSseAt=Date.now();
     try{
      const d=JSON.parse(e.data);
-     if(d.type==='deleted')gone(targetRoom);
-     else if(d.type==='state'){
+     if(d.type==='deleted')gone(targetRoom,d.reason==='expired');
+     else if(d.type==='expiration'&&d.expiration){
+      saveRoomExp(targetRoom,d.expiration);
+      if(room===targetRoom)render();
+     }else if(d.type==='state'){
       const dec=await decryptRoomState(d.state,getRoomKey(targetRoom));
       if(room===targetRoom)apply(dec);
      }else if(d.type==='pulse'){
@@ -1377,7 +1414,7 @@ async function subscribe(){
    };
   }catch(err){
    if(closed||room!==targetRoom)return;
-   if(err?.status===410||err?.data?.deleted){gone(targetRoom);return}
+   if(err?.status===410||err?.data?.deleted){gone(targetRoom,Boolean(err?.data?.expired));return}
    if(err?.status===404){await syncRoom(targetRoom);scheduleReconnect(2000);return}
    scheduleReconnect(err?.status===403?8000:backoff);
   }finally{
@@ -1628,13 +1665,34 @@ function waveBars(id,ratio){
 }
 const fmtSec=s=>{const sec=Math.max(0,Math.floor(s||0));return `${Math.floor(sec/60)}:${String(sec%60).padStart(2,'0')}`};
 
+async function loadInvitePreview(code,key=''){
+ if(!/^[A-Z0-9]{5}$/.test(code||'')){clearInviteUrl();if(name)loadHome();else render();return}
+ INVITE_PREVIEW={code,loading:true,status:'loading',inviterName:'',error:''};
+ render();
+ try{
+  const tok=key?await deriveJoinToken(key):'';
+  const res=await fetch('/api/rooms/'+encodeURIComponent(code)+'/preview',{headers:authHeaders(tok)});
+  const d=await res.json().catch(()=>({}));
+  if(res.ok){
+   if(d.status==='member'&&name){return joinByCode(code,key)}
+   INVITE_PREVIEW={code,loading:false,status:d.status==='member'?'open':(d.status||'open'),inviterName:d.inviterName||'',error:''};
+  }else{
+   const st=d.expired?'expired':d.deleted?'deleted':(d.status||(res.status===409?'full':res.status===403?'key_required':'not_found'));
+   INVITE_PREVIEW={code,loading:false,status:st,inviterName:'',error:d.error||''};
+  }
+ }catch{
+  INVITE_PREVIEW={code,loading:false,status:'open',inviterName:'',error:''};
+ }
+ render();
+}
+
 async function joinByCode(rawInput,keyArg=''){
  const parsed=parseInviteInput(rawInput);
  const c=parsed.code;
  const key=keyArg||parsed.key||(c===PENDING_JOIN?PENDING_KEY:'')||getRoomKey(c);
  if(!/^[A-Z0-9]{5}$/.test(c)){clearInviteUrl();return toast('Colle le lien secret ou le code à 5 lettres.')}
  const joinTok=key?await deriveJoinToken(key):'';
- let cur;try{cur=await S.get(c,joinTok,key)}catch(e){if(e?.deleted){forgetRoom(c);clearInviteUrl();return toast('Ce duo a été supprimé.')}return toast(e.message)}
+ let cur;try{cur=await S.get(c,joinTok,key)}catch(e){if(e?.deleted){forgetRoom(c);clearInviteUrl();return toast(e.expired?'Ce duo a expiré par inactivité.':'Ce duo a été supprimé.')}return toast(e.message)}
  if(key)setRoomKey(c,key);
  if(!cur){
   const cached=await cacheGetRoom(c);
@@ -1660,8 +1718,26 @@ async function joinByCode(rawInput,keyArg=''){
  if(r)enter(c,r);
 }
 
+async function deriveTransferAuth(pass){
+ const base=await crypto.subtle.importKey('raw',new TextEncoder().encode('duova-tr-auth:'+pass),'PBKDF2',false,['deriveBits']);
+ const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode('duova-tr-auth-v1'),iterations:100000,hash:'SHA-256'},base,256);
+ return b64Enc(new Uint8Array(bits));
+}
+
 const ACT={
- setname(){const n=val('nm');if(n.length<2)return toast('2 caractères minimum.');name=n.slice(0,20);localStorage.setItem('aov_name',name);ACCT=false;if(PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else loadHome()},
+ setname(){const n=val('nm');if(n.length<2)return toast('2 caractères minimum.');name=n.slice(0,20);ONB_NAME_DRAFT='';ONB_TAB='new';localStorage.setItem('aov_name',name);ACCT=false;if(PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else loadHome()},
+ async acceptinvite(){
+  if(INVITE_BUSY||!PENDING_JOIN)return;
+  INVITE_BUSY=true;render();
+  try{await joinByCode(PENDING_JOIN,PENDING_KEY)}
+  finally{INVITE_BUSY=false;render()}
+ },
+ cancelinvite(){
+  clearInviteUrl();
+  if(name)loadHome();else render();
+ },
+ onbtab(t){ONB_TAB=t==='import'?'import':'new';render()},
+ cycletheme(){const isDark=THEME_MODE==='dark'||(!THEME_MODE&&window.matchMedia('(prefers-color-scheme: dark)').matches);applyTheme(isDark?'light':'dark');render()},
  async create(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',b=crypto.getRandomValues(new Uint8Array(5)),c=[...b].map(x=>a[x%a.length]).join(''),g=baseGame();g.players=[{id:me,name}];setRoomKey(c,b64uEnc(crypto.getRandomValues(new Uint8Array(32))));post(g,{k:'sys',t:'Duo chiffré créé. Partage le lien secret pour inviter ton partenaire.'});try{await S.add(c,g)}catch(e){delRoomKey(c);return toast(e.message)}enter(c,g)},
  join(){return joinByCode(val('code'))},
  async open(c){
@@ -1686,7 +1762,7 @@ const ACT={
    toast('Duo introuvable.');
   }catch(e){
    ACT._opening=null;
-   if(e?.deleted){gone(c);return}
+   if(e?.deleted){gone(c,Boolean(e.expired));return}
    toast(e.message||'Duo introuvable.');
   }
  },
@@ -1995,12 +2071,12 @@ const ACT={
  togglesync(){SHOW_SYNC=!SHOW_SYNC;render()},
  setui(t){applyTheme(t);render()},
  openlook(){MENU=false;LOOK_DRAFT=room&&G?getBubbleStyle(G):BUBBLE_STYLE;LOOK_OPEN=true;render()},
- cancellook(){LOOK_OPEN=false;if(room&&VIEW==='chat'&&$('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||setupSheetHtml();else render()},
+ cancellook(){LOOK_OPEN=false;if(room&&VIEW==='chat'&&$('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||expSheetHtml()||setupSheetHtml();else render()},
  setlookbubble(b){
   const bb=normBubble(b);
   if(!BUBBLE_STYLES[bb])return;
   LOOK_DRAFT=bb;
-  if(room&&VIEW==='chat'&&$('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||lookSheetHtml()||setupSheetHtml();
+  if(room&&VIEW==='chat'&&$('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||lookSheetHtml()||expSheetHtml()||setupSheetHtml();
   else render();
  },
  async applylook(){
@@ -2009,12 +2085,45 @@ const ACT={
   localStorage.setItem('aov_bubble_style',bb);
   LOOK_OPEN=false;
   if(room&&G){
-   if($('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||setupSheetHtml();
+   if($('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||expSheetHtml()||setupSheetHtml();
    await mut(g=>{g.appearance={bubble:bb}});
    toast('Style des bulles appliqué');
   }else{
    render();
    toast('Style des bulles enregistré');
+  }
+ },
+ openexp(){
+  MENU=false;
+  const cur=ROOM_EXP[room]?.ttlDays;
+  EXP_DRAFT=Number.isInteger(cur)?cur:30;
+  EXP_OPEN=true;
+  render();
+ },
+ cancelexp(){
+  EXP_OPEN=false;
+  if(room&&VIEW==='chat'&&$('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||lookSheetHtml()||setupSheetHtml();
+  else render();
+ },
+ setexpdays(d){
+  const n=Number(d);
+  if(!Number.isInteger(n)||n<0||n>365)return;
+  EXP_DRAFT=n;
+  if(room&&VIEW==='chat'&&$('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||expSheetHtml()||lookSheetHtml()||setupSheetHtml();
+  else render();
+ },
+ async applyexp(){
+  if(!room)return;
+  try{
+   const d=await api('/api/rooms/'+encodeURIComponent(room)+'/expiration',{method:'PATCH',headers:authHeaders(),body:JSON.stringify({ttlDays:EXP_DRAFT})});
+   if(d?.expiration)saveRoomExp(room,d.expiration);
+   EXP_OPEN=false;
+   if($('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||lookSheetHtml()||setupSheetHtml();
+   else render();
+   toast(EXP_DRAFT===0?'Expiration automatique désactivée':'Expiration : '+fmtExpLabel(EXP_DRAFT)+' d’inactivité');
+  }catch(e){
+   if(e?.status===410||e?.data?.deleted){gone(room,Boolean(e.data?.expired));return}
+   toast(e.message||'Impossible de modifier l’expiration');
   }
  },
  async pinkey(k){
@@ -2027,7 +2136,7 @@ const ACT={
     if(!PIN_HASH.startsWith('pbkdf2$')){PIN_HASH=await makePinHash(entered);localStorage.setItem('aov_pin',PIN_HASH)}
     PIN_FAILS=0;PIN_UNTIL=0;localStorage.removeItem('aov_pin_fail');localStorage.removeItem('aov_pin_until');
     LOCKED=false;PIN_ENTRY='';renderLock();render();
-    if(!room&&name&&PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else resyncActive();
+    if(!room&&name&&PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else resyncActive();
    }else{
     PIN_FAILS+=1;localStorage.setItem('aov_pin_fail',String(PIN_FAILS));
     if(PANIC_WIPE&&PIN_FAILS>=10){
@@ -2089,7 +2198,7 @@ const ACT={
      timeout:60000
     }
    });
-   if(cred){PIN_FAILS=0;PIN_UNTIL=0;localStorage.removeItem('aov_pin_fail');localStorage.removeItem('aov_pin_until');LOCKED=false;PIN_ENTRY='';renderLock();render();if(!room&&name&&PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else resyncActive()}
+   if(cred){PIN_FAILS=0;PIN_UNTIL=0;localStorage.removeItem('aov_pin_fail');localStorage.removeItem('aov_pin_until');LOCKED=false;PIN_ENTRY='';renderLock();render();if(!room&&name&&PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else resyncActive()}
   }catch{PIN_ERR=true;renderLock();setTimeout(()=>{PIN_ERR=false;renderLock()},360)}
   finally{BIO_BUSY=false}
  },
@@ -2115,7 +2224,8 @@ const ACT={
    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode('duova-tr:'+pass),'PBKDF2',false,['deriveKey']);
    const aes=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},aes,new TextEncoder().encode(JSON.stringify({id:me,name,psec:PSEC,rooms:rooms(),rkeys:getRKeys()})));
-   const d=await api('/api/transfer',{method:'POST',body:JSON.stringify({blob:{v:1,salt:b64Enc(salt),iv:b64Enc(iv),ct:b64Enc(ct)}})});
+   const auth=await deriveTransferAuth(pass);
+   const d=await api('/api/transfer',{method:'POST',body:JSON.stringify({blob:{v:1,salt:b64Enc(salt),iv:b64Enc(iv),ct:b64Enc(ct)},auth})});
    TRANSFER_CODE=d.code+'-'+pass;render();
   }catch(e){toast(e.message||'Impossible de générer le code')}
  },
@@ -2125,11 +2235,13 @@ const ACT={
   if(!/^[A-Z0-9]{12}$/.test(raw))return toast('Entre le code chiffré à 12 caractères.');
   const code=raw.slice(0,6),pass=raw.slice(6);
   try{
-   const {blob}=await api('/api/transfer/'+encodeURIComponent(code));
+   const auth=await deriveTransferAuth(pass);
+   const {blob}=await api('/api/transfer/claim',{method:'POST',body:JSON.stringify({code,auth})});
    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode('duova-tr:'+pass),'PBKDF2',false,['deriveKey']);
    const aes=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64Dec(blob.salt),iterations:100000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64Dec(blob.iv)},aes,b64Dec(blob.ct));
    const d=JSON.parse(new TextDecoder().decode(pt));
+   if(!d||typeof d.id!=='string'||typeof d.name!=='string')throw new Error('Données invalides.');
    me=d.id;name=d.name;if(d.psec)PSEC=d.psec;
    localStorage.setItem('aov_player_id',me);
    localStorage.setItem('aov_name',name);
@@ -2137,7 +2249,7 @@ const ACT={
    const merged=[...new Set([...rooms(),...(d.rooms||[])])];
    localStorage.setItem('aov_rooms',JSON.stringify(merged));
    localStorage.setItem('aov_rkeys',JSON.stringify({...getRKeys(),...(d.rkeys||{})}));
-   ACCT=false;toast('Profil, clés et duos restaurés');loadHome();
+   ACCT=false;ONB_TAB='new';ONB_NAME_DRAFT='';toast('Profil, clés et duos restaurés');loadHome();
   }catch(e){toast(e.message||'Code invalide, expiré ou mauvais secret')}
  },
  async mediafile(f){
@@ -2215,7 +2327,7 @@ const ACT={
   const url=inviteUrl(c);MENU=false;DEL_ASK=null;render();
   if(navigator.share){
    SHARING=true;
-   try{await navigator.share({title:'DUOVA',text:`Rejoins ma partie sur DUOVA (code ${c})`,url});return}
+   try{await navigator.share({title:'DUOVA',text:name?`${name} t’invite sur DUOVA (code ${c})`:`Rejoins ma partie sur DUOVA (code ${c})`,url});return}
    catch(e){if(e?.name==='AbortError')return}
    finally{SHARING=false}
   }
@@ -2650,6 +2762,19 @@ document.addEventListener('click',e=>{
  if(ACT[a])ACT[a](arg)
 });
 document.addEventListener('input',e=>{
+ if(e.target.id==='nm'&&!name){
+  const raw=e.target.value;
+  ONB_NAME_DRAFT=raw;
+  const trimmed=raw.trim();
+  const av=$('nm-av');
+  if(av){
+   av.textContent=trimmed?[...trimmed][0].toUpperCase():'?';
+   av.classList.toggle('on',trimmed.length>=2);
+  }
+  const btn=$('nm-btn');
+  if(btn)btn.disabled=trimmed.length<2;
+  return;
+ }
  if(e.target.id==='msg'){
   syncActionBtn();
   if(room){
@@ -2670,11 +2795,13 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&QUICK_OPEN){ACT.cancelquick();return}
  if(e.key==='Escape'&&QUIZ_OPEN){ACT.cancelquiz();return}
  if(e.key==='Escape'&&LOOK_OPEN){ACT.cancellook();return}
+ if(e.key==='Escape'&&EXP_OPEN){ACT.cancelexp();return}
  if(e.key==='Escape'&&SETUP){SETUP=false;render();return}
  if(e.key==='Escape'&&MENU){MENU=false;render();return}
  if(e.key==='Escape'&&EPHEMERAL){EPHEMERAL=null;render();return}
  if(e.key==='Escape'&&LIGHTBOX){LIGHTBOX=null;render();return}
  if(e.key==='Enter'&&e.target.id==='nm'&&!e.isComposing){e.preventDefault();ACT.setname()}
+ if(e.key==='Enter'&&e.target.id==='tcode'&&!e.isComposing){e.preventDefault();ACT.usetransfer()}
  if(e.key==='Enter'&&e.target.id==='code'&&!e.isComposing){e.preventDefault();ACT.join()}
  if(e.key==='Enter'&&e.target.id==='mprev-cap'&&!e.isComposing){e.preventDefault();ACT.sendmedia()}
  if(e.key==='Enter'&&e.target.id==='msg'&&!e.isComposing){e.preventDefault();ACT.send()}
@@ -2799,7 +2926,9 @@ const ICO={
  quiz:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M4 19a5 5 0 0 1 10 0M14 19a4.5 4.5 0 0 1 6-3.8"/></svg>',
  cal:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
  pin:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4l5 5-3.5 3.5L17 17l-4.5-4.5L7 18l-1-1 5.5-5.5L7 7l4.5.5z"/></svg>',
- piggy:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 11c0-3.5-3-6-7-6-3.2 0-5.8 1.6-6.7 4H3v3.5h2.1c.4 1.4 1.3 2.6 2.4 3.4V19h3v-1.8c.5.1 1 .2 1.5.2.5 0 1-.1 1.5-.2V19h3v-2.8c1.5-1.1 2.5-2.9 2.5-5.2z"/><circle cx="15.5" cy="9.5" r=".8" fill="currentColor"/><path d="M10 8h4"/></svg>'
+ piggy:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 11c0-3.5-3-6-7-6-3.2 0-5.8 1.6-6.7 4H3v3.5h2.1c.4 1.4 1.3 2.6 2.4 3.4V19h3v-1.8c.5.1 1 .2 1.5.2.5 0 1-.1 1.5-.2V19h3v-2.8c1.5-1.1 2.5-2.9 2.5-5.2z"/><circle cx="15.5" cy="9.5" r=".8" fill="currentColor"/><path d="M10 8h4"/></svg>',
+ sun:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+ moon:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
 };
 const BTAIL='<svg class="btail" viewBox="0 0 22 22" aria-hidden="true"><path fill="currentColor" d="M0 22L16 4C16 12.5 17.8 18 21.3 20.5C21.8 20.8 21.6 21.7 20.9 21.8C15.2 22 7.5 22 0 22Z"/></svg>';
 const ini=n=>esc([...(n||'?')][0].toUpperCase());
@@ -2902,13 +3031,67 @@ window.addEventListener('focus',()=>scheduleViewportSync());
 document.addEventListener('focusin',e=>{if(app.contains(e.target)&&app.classList.contains('chat'))scheduleViewportSync()});
 document.addEventListener('focusout',()=>{if(app.classList.contains('chat'))requestAnimationFrame(scheduleViewportSync)});
 window.addEventListener('scroll',()=>{if(room&&VIEW==='chat'&&(window.scrollY!==0||window.scrollX!==0))window.scrollTo(0,0)},{passive:true});
+function inviteUnavailableCopy(status,hasName){
+ const btn=hasName?'Retour à mes duos':'Continuer sur DUOVA';
+ if(status==='full')return{title:'Duo déjà<br><em>complet.</em>',lead:'Cet espace réunit déjà deux personnes.',btn};
+ if(status==='expired')return{title:'Invitation<br><em>expirée.</em>',lead:'Ce duo a expiré par inactivité.',btn};
+ if(status==='deleted')return{title:'Duo<br><em>supprimé.</em>',lead:'Ce salon privé n’existe plus.',btn};
+ if(status==='key_required')return{title:'Lien<br><em>incomplet.</em>',lead:'Demande le lien secret complet à ton partenaire pour rejoindre.',btn};
+ return{title:'Lien<br><em>introuvable.</em>',lead:'Ce code ne correspond à aucun salon actif.',btn};
+}
+
+function inviteHeaderBar(){
+ const isDark=THEME_MODE==='dark'||(!THEME_MODE&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+ return `<header class="onb-top"><div class="brand">${LOGO}</div><button class="ico-btn" data-a="cycletheme" aria-label="Changer de thème" title="${isDark?'Passer en mode clair':'Passer en mode sombre'}">${isDark?ICO.sun:ICO.moon}</button></header>`;
+}
+
+function inviteAcceptView(){
+ resetChatViewport();
+ app.className='onb-page';
+ const inv=PENDING_JOIN,pv=INVITE_PREVIEW;
+ const topBar=inviteHeaderBar();
+ if(pv?.loading){
+  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero"><p class="onb-kicker">Invitation · Code ${esc(inv)}</p><h1 class="onb-title">Invitation<br><em>en cours…</em></h1><p class="onb-lead">Vérification du salon chiffré.</p></div></div>${iosModalHtml()}`);
+ }
+ if(pv&&['full','expired','deleted','not_found','key_required'].includes(pv.status)){
+  const u=inviteUnavailableCopy(pv.status,true);
+  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section></div>${iosModalHtml()}`);
+ }
+ const hostName=pv?.inviterName||'';
+ const kicker=hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}</p>`;
+ const titleHtml=hostName?`Rejoins ${esc(hostName)},<br><em>à deux.</em>`:'Invitation prête,<br><em>rejoins ton duo.</em>';
+ const leadTxt=`Tu rejoins en tant que ${esc(name)} · Salon chiffré de bout en bout.`;
+ return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><section class="onb-panel"><div class="onb-acts"><button class="btn onb-cta" data-a="acceptinvite"${INVITE_BUSY?' disabled':''}>${INVITE_BUSY?'Connexion…':'Accepter et rejoindre'}</button><button class="btn line onb-cta" data-a="cancelinvite"${INVITE_BUSY?' disabled':''}>Plus tard</button></div></section></div>${iosModalHtml()}`);
+}
+
 function render(){
  if(!ready||LOCKED)return;
  if(!name){
   resetChatViewport();
-  const inv=PENDING_JOIN;
-  return set(offlineBanner()+`<section class="onboard"><div class="hero-logo">${LOGO}</div><h1 style="font-size:28px;letter-spacing:-.035em">${inv?'Tu es invité':'Bienvenue'}</h1><p class="mut">${inv?`Entre ton prénom pour rejoindre la partie (${esc(inv)}).`:'Choisis un prénom ou pseudo pour commencer.'}</p><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo"><button class="btn" data-a="setname">${inv?'Rejoindre la partie':'Continuer'}</button></section>`);
+  app.className='onb-page';
+  const inv=PENDING_JOIN,pv=INVITE_PREVIEW;
+  const draft=ONB_NAME_DRAFT.trim();
+  const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="link ctr" data-a="installapp" style="color:var(--gold)">Installer sur l’écran d’accueil</button>`:'';
+  const topBar=inviteHeaderBar();
+  if(inv&&pv&&!pv.loading&&['full','expired','deleted','not_found','key_required'].includes(pv.status)){
+   const u=inviteUnavailableCopy(pv.status,false);
+   return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section>${installCta}</div>${iosModalHtml()}`);
+  }
+  const hostName=inv?(pv?.inviterName||''):'';
+  const kicker=inv
+   ?(hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}</p>`)
+   :'';
+  const titleHtml=inv
+   ?(hostName?`Rejoins ${esc(hostName)},<br><em>à deux.</em>`:'Invitation prête,<br><em>rejoins ton duo.</em>')
+   :'Un espace privé,<br><em>à deux.</em>';
+  const leadTxt=inv?'Salon chiffré de bout en bout · Sans compte.':'Action ou Vérité et messages chiffrés, sans compte.';
+  const tabBody=ONB_TAB==='import'
+   ?`<input id="tcode" class="inp" maxlength="16" placeholder="Code de transfert (12 car.)" style="text-transform:uppercase;letter-spacing:.06em"><button class="btn onb-cta" data-a="usetransfer">Importer</button><p class="onb-note">Code généré depuis les Préférences de l’autre appareil.</p>`
+   :`<div class="onb-field"><span id="nm-av" class="av${draft.length>=2?' on':''}">${ini(draft||'?')}</span><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(ONB_NAME_DRAFT)}" autocomplete="given-name"></div><button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Continuer'}</button>`;
+  const dismissInv=inv?`<button class="link ctr" data-a="cancelinvite">Ignorer l’invitation</button>`:'';
+  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><section class="onb-panel"><div class="seg" role="tablist"><button role="tab" aria-selected="${ONB_TAB==='new'}" class="${ONB_TAB==='new'?'on':''}" data-a="onbtab:new">Nouveau</button><button role="tab" aria-selected="${ONB_TAB==='import'}" class="${ONB_TAB==='import'?'on':''}" data-a="onbtab:import">Importer</button></div>${tabBody}</section>${dismissInv}${installCta}</div>${iosModalHtml()}`);
  }
+ if(!room&&PENDING_JOIN&&!ACCT){return inviteAcceptView()}
  if(!room){resetChatViewport();return ACCT?account():home()}
  if(VIEW==='cards'){resetChatViewport();return cardsView()}
  if(VIEW==='stats'){resetChatViewport();return statsView()}
@@ -2928,9 +3111,14 @@ function home(){
  }else{
   listHtml=`<section class="glist">${entries.map(([c,g])=>{
    const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>x.k==='m'||x.k==='card'||x.k==='recap');
-   const ask=DEL_ASK===c?`<div class="confbar"><button class="btn line sm" style="flex:1" data-a="copy:${c}">Copier lien</button><button class="btn line sm" style="flex:1" data-a="leaveroom:${c}">Retirer</button><button class="btn sm" style="flex:1;background:var(--ko);color:#fff" data-a="delroom:${c}">Supprimer</button></div>`:'';
+   const expInfo=ROOM_EXP[c];
+   const expSoon=expInfo?.ttlDays>0&&expInfo?.expiresAt&&(expInfo.expiresAt-Date.now()<=3*86400000);
+   const expNote=DEL_ASK===c&&expInfo?`<p class="mut" style="padding:0 14px 8px;font-size:12px">${esc(fmtExpShort(expInfo))}</p>`:'';
+   const ask=DEL_ASK===c?`<div class="confbar"><button class="btn line sm" style="flex:1" data-a="copy:${c}">Copier lien</button><button class="btn line sm" style="flex:1" data-a="leaveroom:${c}">Retirer</button><button class="btn sm" style="flex:1;background:var(--ko);color:#fff" data-a="delroom:${c}">Supprimer</button></div>${expNote}`:'';
    const flHtml=s.n?`<span class="fl ${s.tier.cls}">${FLAME}${s.n}${s.urgent?' ⏳':''}</span>`:'';
-   return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}"><span class="av">${ini(o?.name)}</span><span class="nm">${o?esc(o.name):'En attente'}<span class="pv">${m?esc(msgPreview(m)):'Code '+c}</span></span>${flHtml}</button><button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du duo">${ICO.more}</button></div>${ask}</div>`;
+   const pvSub=m?esc(msgPreview(m)):('Code '+c);
+   const pvText=expSoon?`${pvSub} · ${esc(fmtExpShort(expInfo))}`:pvSub;
+   return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}"><span class="av">${ini(o?.name)}</span><span class="nm">${o?esc(o.name):'En attente'}<span class="pv">${pvText}</span></span>${flHtml}</button><button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du duo">${ICO.more}</button></div>${ask}</div>`;
   }).join('')}</section>`;
  }
  const topRight=`<button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button>`;
@@ -3247,6 +3435,22 @@ function setupSheetHtml(){
  </div></div>`;
 }
 
+function expSheetHtml(){
+ if(!EXP_OPEN||!room)return '';
+ const cur=ROOM_EXP[room];
+ const opts=[1,7,30,90];
+ if(cur&&Number.isInteger(cur.ttlDays)&&cur.ttlDays>0&&!opts.includes(cur.ttlDays))opts.push(cur.ttlDays);
+ const chips=opts.map(d=>`<button class="tchip${EXP_DRAFT===d?' on':''}" data-a="setexpdays:${d}">${fmtExpLabel(d)}</button>`).join('');
+ const statusTxt=cur?fmtExpShort(cur):'Expire après 30 jours d’inactivité';
+ return `<div class="sheet-bg" data-a="cancelexp"><div class="sheet-card" data-stop="1" style="gap:12px">
+  <span class="sheet-handle" aria-hidden="true"></span>
+  <div class="sheet-head"><h2>Expiration du salon</h2><button class="ibtn" data-a="cancelexp" aria-label="Fermer">✕</button></div>
+  <p class="mut">${esc(statusTxt)}. Le délai se réinitialise à chaque activité dans le duo.</p>
+  <div class="sheet-row"><span class="sheet-lbl">Durée d’inactivité</span><div class="theme-grid">${chips}</div><button class="tchip${EXP_DRAFT===0?' on':''}" data-a="setexpdays:0">Jamais (désactiver l’expiration)</button></div>
+  <button class="btn" data-a="applyexp">Appliquer</button>
+ </div></div>`;
+}
+
 function lookSheetHtml(){
  if(!LOOK_OPEN)return '';
  const bbBtns=Object.entries(BUBBLE_STYLES).map(([k,v])=>`<button class="tchip${LOOK_DRAFT===k?' on':''}" data-a="setlookbubble:${k}">${esc(v.label)}</button>`).join('');
@@ -3306,8 +3510,8 @@ function chat(){
    pinEl.innerHTML=`<button class="pin-strip" data-a="opendates"><span class="pin-strip-l">${ICO.cal}<span class="pin-strip-title">${esc(topPin.it.title)}</span>${extra}</span><span class="pin-strip-r"><span class="pin-strip-date">${esc(topPin.info.shortDate)}</span><span class="date-badge${topPin.info.cls?' '+topPin.info.cls:''}">${esc(topPin.info.badge)}</span></span></button>`;
   }else pinEl.innerHTML='';
  }
- $('cmenu').innerHTML=MENU?`<div class="menu"><button data-a="openlook">${ICO.bubble}<span>Style des bulles</span></button><button data-a="opendates">${ICO.cal}<span>Dates & Retrouvailles</span></button><button data-a="view:goals">${ICO.piggy}<span>Tirelire projet</span></button><button data-a="view:wishlist">${ICO.list}<span>Liste d’envies</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes perso</span></button><button data-a="view:stats">${FLAME}<span>Flamme & Stats</span></button><div class="menu-sep"></div>${!o?'<button data-a="shareinvite">Partager l’invitation</button>':''}<button data-a="copy">${ICO.link}<span>Copier le lien</span></button>${!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?'<button data-a="installapp">Installer l’app</button>':''}</div>`:'';
- $('lb-slot').innerHTML=lightboxHtml()||lookSheetHtml()||quickSheetHtml()||quizSheetHtml()||setupSheetHtml();
+ $('cmenu').innerHTML=MENU?`<div class="menu"><button data-a="openlook">${ICO.bubble}<span>Style des bulles</span></button><button data-a="openexp">${ICO.clock}<span>Expiration du salon</span></button><button data-a="opendates">${ICO.cal}<span>Dates & Retrouvailles</span></button><button data-a="view:goals">${ICO.piggy}<span>Tirelire projet</span></button><button data-a="view:wishlist">${ICO.list}<span>Liste d’envies</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes perso</span></button><button data-a="view:stats">${FLAME}<span>Flamme & Stats</span></button><div class="menu-sep"></div>${!o?'<button data-a="shareinvite">Partager l’invitation</button>':''}<button data-a="copy">${ICO.link}<span>Copier le lien</span></button>${!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?'<button data-a="installapp">Installer l’app</button>':''}</div>`:'';
+ $('lb-slot').innerHTML=lightboxHtml()||expSheetHtml()||lookSheetHtml()||quickSheetHtml()||quizSheetHtml()||setupSheetHtml();
  const starSet=new Set(g.moments.map(x=>x.id));
  const yd=prev(s.t);let last='',h='';
  if(!o)h+=`<div class="inv-strip"><span>En attente · <b>${room}</b></span><div class="inv-acts"><button class="row-act" data-a="copy">Copier</button><button class="row-act" data-a="shareinvite">Partager</button></div></div>`;
@@ -3450,7 +3654,7 @@ function hideSplash(){
  const sp=$('splash');if(!sp)return;
  setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),440)},LOCKED?550:950);
 }
-(()=>{ready=true;renderLock();if(!LOCKED){if(name){if(PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else loadHome()}else render()}hideSplash()})();
+(()=>{ready=true;renderLock();if(!LOCKED){if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}hideSplash()})();
 </script>
 </body>
 </html>
