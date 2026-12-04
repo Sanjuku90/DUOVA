@@ -712,33 +712,6 @@ const GAGES=[
  'Gage : offre un point bonus moral en écrivant une mini-déclaration.',
  'Gage : décris ta prochaine envie de sortie en une phrase.'
 ];
-
-const QUIZ_BANK=[
- 'Qui met le plus de temps à se préparer ?',
- 'Qui s’endort en premier devant un film ?',
- 'Qui est le plus câlin le matin ?',
- 'Qui craque en premier après une dispute ?',
- 'Qui dépense le plus sur un coup de tête ?',
- 'Qui dit « je t’aime » le plus souvent ?',
- 'Qui oublie le plus souvent où sont ses clés ?',
- 'Qui est le plus jaloux des deux ?',
- 'Qui propose le plus de sorties à l’improviste ?',
- 'Qui conduit le mieux ?',
- 'Qui a les meilleurs goûts musicaux ?',
- 'Qui met le plus de temps à répondre aux messages ?',
- 'Qui est le plus gourmand tard le soir ?',
- 'Qui choisit toujours le restaurant ou le film ?',
- 'Qui rit le plus facilement dans un moment sérieux ?',
- 'Qui est le plus organisé en voyage ?',
- 'Qui ronfle ou bouge le plus la nuit ?',
- 'Qui prend le plus de photos de vous deux ?',
- 'Qui est le plus romantique au quotidien ?',
- 'Qui gagne le plus souvent quand vous jouez ?',
- 'Qui fait le meilleur café ou plat maison ?',
- 'Qui est le plus têtu ?',
- 'Qui stresse le moins avant un imprévu ?',
- 'Qui pense à l’autre en premier au réveil ?'
-];
 const WISH_CATS={sortie:'Sortie',film:'Film',defi:'Défi',autre:'Envie'};
 const DATE_CATS={retrouvailles:'Retrouvailles',anniv:'Anniversaire',voyage:'Voyage',autre:'Date clé'};
 const GOAL_CATS={weekend:'Week-end',voyage:'Voyage',concert:'Concert',projet:'Projet'};
@@ -807,7 +780,6 @@ let SETUP=false,SETUP_CFG={theme:'couple',timer:60,rounds:0,jokers:2};
 let REPLY=null,PICK_REACT=null,REC=null,TIMER_INT=null,REC_INT=null,PRES_INT=null,TYPE_TO=null;
 let LAST_TAP={id:null,ts:0},DEL_ASK=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='';
 let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EPHEMERAL=null,GAL_TAB='all',STATS_TAB='overview',SHOW_SYNC=false,ONB_TAB='new',ONB_NAME_DRAFT='',INVITE_PREVIEW=null,INVITE_BUSY=false;
-let QUICK_OPEN=false,QUICK_TAB='coin',QUIZ_OPEN=false,QUIZ_DRAFT='';
 let WISH_TAB='todo',WISH_CAT='sortie';
 let DATE_CAT='retrouvailles',DATE_REPEAT=false,DATE_PIN=true;
 let GOAL_TAB='active',GOAL_CAT='weekend',GOAL_FORM=false,GOAL_CUR=(GOAL_CURS[localStorage.getItem('aov_goal_cur')]?localStorage.getItem('aov_goal_cur'):'EUR');
@@ -1294,12 +1266,12 @@ function showPulseAnim(isSelf,senderName=''){
 function detach(fromPop=false){
  sendPresence('offline');
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null};
- cancelRec();cancelVid();stopAudio();room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;QUICK_OPEN=false;QUIZ_OPEN=false;UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
+ cancelRec();cancelVid();stopAudio();room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
  if(!fromPop&&history.state?.duovaRoom){try{history.replaceState(null,'','/')}catch{}}
  loadHome();
 }
 function enter(c,g){
- room=c;G=ensureShape(g);VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;QUICK_OPEN=false;QUIZ_OPEN=false;UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
+ room=c;G=ensureShape(g);VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
  const l=rooms();if(!l.includes(c))localStorage.setItem('aov_rooms',JSON.stringify([...l,c]));
  if(!G._compact)cacheSaveRoom(c,G);
  else cacheGetRoom(c).then(full=>{if(full&&!full._compact&&room===c)apply(full)});
@@ -1997,77 +1969,6 @@ const ACT={
   sendPresence('pulse');
   showPulseAnim(true);
  },
- openquick(){PLUS_MENU=false;QUICK_OPEN=true;render()},
- cancelquick(){QUICK_OPEN=false;if(room&&VIEW==='chat'&&$('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||lookSheetHtml()||quizSheetHtml()||setupSheetHtml();else render()},
- quicktab(t){QUICK_TAB=t==='choice'?'choice':'coin';if(room&&VIEW==='chat'&&$('lb-slot'))$('lb-slot').innerHTML=quickSheetHtml();else render()},
- async flipcoin(){
-  const b=new Uint8Array(1);crypto.getRandomValues(b);
-  const res=(b[0]&1)?'Pile':'Face';
-  QUICK_OPEN=false;
-  if($('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||setupSheetHtml();
-  navigator.vibrate?.(14);
-  await mut(g=>{post(g,{k:'decide',kind:'coin',by:me,t:'Pile ou face',res});credit(g,me)});
- },
- async pickchoice(){
-  const a=val('qa').slice(0,60),b=val('qb').slice(0,60),q=val('qq').slice(0,100);
-  if(!a||!b)return toast('Entre les deux options.');
-  const r=new Uint8Array(1);crypto.getRandomValues(r);
-  const res=(r[0]&1)?a:b;
-  QUICK_OPEN=false;
-  if($('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||setupSheetHtml();
-  navigator.vibrate?.(14);
-  await mut(g=>{post(g,{k:'decide',kind:'choice',by:me,t:q,a,b,res});credit(g,me)});
- },
- openquiz(){PLUS_MENU=false;QUIZ_OPEN=true;QUIZ_DRAFT=pick(QUIZ_BANK);render()},
- cancelquiz(){QUIZ_OPEN=false;if(room&&VIEW==='chat'&&$('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||lookSheetHtml()||quickSheetHtml()||setupSheetHtml();else render()},
- randquiz(){QUIZ_DRAFT=pick(QUIZ_BANK);const inp=$('quiz-inp');if(inp){inp.value=QUIZ_DRAFT}else if($('lb-slot'))$('lb-slot').innerHTML=quizSheetHtml()},
- async sendquiz(){
-  const txt=($('quiz-inp')?.value||QUIZ_DRAFT||'').trim().slice(0,140);
-  if(txt.length<5)return toast('5 caractères minimum.');
-  QUIZ_OPEN=false;
-  if($('lb-slot'))$('lb-slot').innerHTML=lightboxHtml()||setupSheetHtml();
-  await mut(g=>{post(g,{k:'quiz',by:me,t:txt,votes:{}});credit(g,me)});
- },
- quizvote(arg){
-  const idx=arg.indexOf('|');const id=arg.slice(0,idx),target=arg.slice(idx+1);
-  if(!id||!target)return;
-  let matched=false;
-  return mut(g=>{
-   const msg=g.msgs.find(x=>x.id===id&&x.k==='quiz');
-   if(!msg||g.players.length<2||!g.players.some(p=>p.id===target))return false;
-   msg.votes=msg.votes||{};
-   if(msg.votes[me])return false;
-   msg.votes[me]=target;
-   credit(g,me);
-   const p1=g.players[0],p2=g.players[1];
-   if(p1&&p2&&msg.votes[p1.id]&&msg.votes[p2.id]){
-    credit(g,p1.id);credit(g,p2.id);
-    matched=msg.votes[p1.id]===msg.votes[p2.id];
-    const m=g.game;
-    if(m&&m.turn?.cardId===msg.id){
-     g.stats.done++;
-     g.stats.byPlayer[p1.id]=(g.stats.byPlayer[p1.id]||0)+1;
-     g.stats.byPlayer[p2.id]=(g.stats.byPlayer[p2.id]||0)+1;
-     m.scores=m.scores||{};
-     m.scores[p1.id]=(m.scores[p1.id]||0)+1;
-     m.scores[p2.id]=(m.scores[p2.id]||0)+1;
-     g.history.unshift({id:msg.id,ts:Date.now(),type:'quiz',text:msg.t||'',pid:me,name:matched?'Accord parfait':'Avis partagés',ok:true,skip:false,theme:'quiz'});
-     if(g.history.length>40)g.history.length=40;
-     m.roundsPlayed=(m.roundsPlayed||0)+1;
-     m.turn=null;
-     if(m.maxRounds>0&&m.roundsPlayed>=m.maxRounds){
-      const s1=m.scores[p1.id]||0,s2=m.scores[p2.id]||0;
-      const winner=s1===s2?'Égalité parfaite':(s1>s2?p1.name:p2.name)+' remporte la partie';
-      post(g,{k:'recap',t:winner,scores:g.players.map(pl=>({name:pl.name,score:m.scores[pl.id]||0})),rounds:m.roundsPlayed});
-      g.game=null;
-      celebrate();
-     }else{
-      m.cur=(m.cur+1)%g.players.length;
-     }
-    }
-   }
-  }).then(res=>{if(res&&matched)celebrate();return res});
- },
  togglesync(){SHOW_SYNC=!SHOW_SYNC;render()},
  setui(t){applyTheme(t);render()},
  openlook(){MENU=false;LOOK_DRAFT=room&&G?getBubbleStyle(G):BUBBLE_STYLE;LOOK_OPEN=true;render()},
@@ -2446,14 +2347,6 @@ const ACT={
  },
  draw(type){return mut(g=>{
   const m=g.game;if(!m||m.turn||g.players.length<2||g.players[m.cur].id!==me)return false;
-  if(type==='quiz'){
-   let pool=QUIZ_BANK.filter(q=>!g.seen.includes(q));
-   if(!pool.length){g.seen=g.seen.filter(x=>!QUIZ_BANK.includes(x));pool=QUIZ_BANK}
-   const q=pick(pool);g.seen.push(q);
-   const cm=post(g,{k:'quiz',by:me,t:q,votes:{}});
-   m.turn={pid:me,type:'quiz',theme:'quiz',text:q,cardId:cm.id,state:'quiz',startedAt:Date.now(),duration:0};
-   return;
-  }
   const dealt=deal(g,type,m.theme||'couple');
   const cm=post(g,{k:'card',type,theme:dealt.thKey,by:me,t:dealt.text,a:dealt.a,b:dealt.b});
   m.turn={pid:me,type,theme:dealt.thKey,text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:m.timerSec||0}
@@ -2792,8 +2685,6 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{if(e.target.id==='fi'||e.target.id==='fmedia'){PICKING_MEDIA=false;clearTimeout(PICK_TO);ACT.mediafile(e.target.files[0])}});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&PENDING_MEDIA){ACT.clearmedia();return}
- if(e.key==='Escape'&&QUICK_OPEN){ACT.cancelquick();return}
- if(e.key==='Escape'&&QUIZ_OPEN){ACT.cancelquiz();return}
  if(e.key==='Escape'&&LOOK_OPEN){ACT.cancellook();return}
  if(e.key==='Escape'&&EXP_OPEN){ACT.cancelexp();return}
  if(e.key==='Escape'&&SETUP){SETUP=false;render();return}
@@ -2810,8 +2701,6 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Enter'&&e.target.id==='dtitle'&&!e.isComposing){e.preventDefault();ACT.adddate()}
  if(e.key==='Enter'&&(e.target.id==='gtitle'||e.target.id==='gtarget')&&!e.isComposing){e.preventDefault();ACT.addgoal()}
  if(e.key==='Enter'&&e.target.id?.startsWith('gamt-')&&!e.isComposing){e.preventDefault();ACT.addfundcustom(e.target.id.slice(5))}
- if(e.key==='Enter'&&e.target.id==='quiz-inp'&&!e.isComposing){e.preventDefault();ACT.sendquiz()}
- if(e.key==='Enter'&&e.target.id==='qb'&&!e.isComposing){e.preventDefault();ACT.pickchoice()}
 });
 
 const SAFE_IMG_RE=/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
@@ -2922,8 +2811,6 @@ const ICO={
  heart:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
  down:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
  list:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>',
- coin:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M9 10h6"/></svg>',
- quiz:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M4 19a5 5 0 0 1 10 0M14 19a4.5 4.5 0 0 1 6-3.8"/></svg>',
  cal:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>',
  pin:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4l5 5-3.5 3.5L17 17l-4.5-4.5L7 18l-1-1 5.5-5.5L7 7l4.5.5z"/></svg>',
  piggy:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 11c0-3.5-3-6-7-6-3.2 0-5.8 1.6-6.7 4H3v3.5h2.1c.4 1.4 1.3 2.6 2.4 3.4V19h3v-1.8c.5.1 1 .2 1.5.2.5 0 1-.1 1.5-.2V19h3v-2.8c1.5-1.1 2.5-2.9 2.5-5.2z"/><circle cx="15.5" cy="9.5" r=".8" fill="currentColor"/><path d="M10 8h4"/></svg>',
@@ -3467,30 +3354,6 @@ function lookSheetHtml(){
  </div></div>`;
 }
 
-function quickSheetHtml(){
- if(!QUICK_OPEN)return '';
- const body=QUICK_TAB==='coin'
-  ?`<p class="mut" style="text-align:center;margin:2px 0">Tranchez immédiatement à pile ou face dans le chat.</p><button class="btn" data-a="flipcoin">Lancer la pièce</button>`
-  :`<input id="qq" class="inp" maxlength="100" placeholder="Question (optionnel · ex : Ce soir ?)"><div class="grid2"><input id="qa" class="inp" maxlength="60" placeholder="Option A"><input id="qb" class="inp" maxlength="60" placeholder="Option B"></div><button class="btn" data-a="pickchoice">Trancher au hasard</button>`;
- return `<div class="sheet-bg" data-a="cancelquick"><div class="sheet-card" data-stop="1" style="gap:12px">
-  <span class="sheet-handle" aria-hidden="true"></span>
-  <div class="sheet-head"><h2>Choix rapide</h2><button class="ibtn" data-a="cancelquick" aria-label="Fermer">✕</button></div>
-  <div class="seg"><button class="${QUICK_TAB==='coin'?'on':''}" data-a="quicktab:coin">Pile ou face</button><button class="${QUICK_TAB==='choice'?'on':''}" data-a="quicktab:choice">Deux options</button></div>
-  ${body}
- </div></div>`;
-}
-
-function quizSheetHtml(){
- if(!QUIZ_OPEN)return '';
- return `<div class="sheet-bg" data-a="cancelquiz"><div class="sheet-card" data-stop="1" style="gap:12px">
-  <span class="sheet-handle" aria-hidden="true"></span>
-  <div class="sheet-head"><h2>Qui de nous deux ?</h2><button class="ibtn" data-a="cancelquiz" aria-label="Fermer">✕</button></div>
-  <p class="mut">Vous votez chacun secrètement avant que les réponses ne se révèlent ensemble.</p>
-  <input id="quiz-inp" class="inp" maxlength="140" value="${esc(QUIZ_DRAFT)}" placeholder="Ex : Qui s’endort en premier ?">
-  <div class="grid2"><button class="btn line" data-a="randquiz">Autre idée</button><button class="btn" data-a="sendquiz">Lancer le vote</button></div>
- </div></div>`;
-}
-
 function chat(){
  const g=ensureShape(G),o=g.players.find(p=>p.id!==me),s=sk(g),first=app.dataset.m!==room||app.dataset.v!=='chat'||!$('thread')||!$('panel')||!$('cmp-box')||!$('pin-bar');
  app.dataset.bubble=getBubbleStyle(g);
@@ -3511,7 +3374,7 @@ function chat(){
   }else pinEl.innerHTML='';
  }
  $('cmenu').innerHTML=MENU?`<div class="menu"><button data-a="openlook">${ICO.bubble}<span>Style des bulles</span></button><button data-a="openexp">${ICO.clock}<span>Expiration du salon</span></button><button data-a="opendates">${ICO.cal}<span>Dates & Retrouvailles</span></button><button data-a="view:goals">${ICO.piggy}<span>Tirelire projet</span></button><button data-a="view:wishlist">${ICO.list}<span>Liste d’envies</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes perso</span></button><button data-a="view:stats">${FLAME}<span>Flamme & Stats</span></button><div class="menu-sep"></div>${!o?'<button data-a="shareinvite">Partager l’invitation</button>':''}<button data-a="copy">${ICO.link}<span>Copier le lien</span></button>${!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?'<button data-a="installapp">Installer l’app</button>':''}</div>`:'';
- $('lb-slot').innerHTML=lightboxHtml()||expSheetHtml()||lookSheetHtml()||quickSheetHtml()||quizSheetHtml()||setupSheetHtml();
+ $('lb-slot').innerHTML=lightboxHtml()||expSheetHtml()||lookSheetHtml()||setupSheetHtml();
  const starSet=new Set(g.moments.map(x=>x.id));
  const yd=prev(s.t);let last='',h='';
  if(!o)h+=`<div class="inv-strip"><span>En attente · <b>${room}</b></span><div class="inv-acts"><button class="row-act" data-a="copy">Copier</button><button class="row-act" data-a="shareinvite">Partager</button></div></div>`;
@@ -3548,8 +3411,7 @@ function chat(){
    const prefHtml=m.type==='prefer'&&m.a&&m.b?`<div class="pref-opts"><div class="pref-opt"><b>Option A</b>${esc(m.a)}</div><div class="pref-opt"><b>Option B</b>${esc(m.b)}</div></div>`:'';
    h+=`<div class="cardw"><div class="cardm" data-a="selmsg:${m.id}"><p class="eyebrow">${klbl}${th?' · '+esc(th):''}${hint?' · '+hint:''} · ${esc(w?.name||'')}</p><p class="q">${m.type==='prefer'?esc(m.t):`“${esc(m.t)}”`}</p>${prefHtml}</div>${renderReacts(m,starred)}</div>`;
   }else if(m.k==='quiz'){
-   const votes=m.votes||{},myVote=votes[me];
-   const bothVoted=g.players.length>=2&&g.players.every(pl=>Boolean(votes[pl.id]));
+   const votes=m.votes||{},bothVoted=g.players.length>=2&&g.players.every(pl=>Boolean(votes[pl.id]));
    const w=g.players.find(p=>p.id===m.by);
    let qBody='';
    if(bothVoted){
@@ -3558,13 +3420,8 @@ function chat(){
     const n2=g.players.find(x=>x.id===votes[p2.id])?.name||'';
     const match=votes[p1.id]===votes[p2.id];
     qBody=`<div class="quiz-res"><div class="quiz-pick"><b>${esc(p1.name)}</b>${esc(n1)}</div><div class="quiz-pick"><b>${esc(p2.name)}</b>${esc(n2)}</div></div><span class="quiz-badge ${match?'match':'split'}">${match?'Accord parfait ♥':'Avis partagés'}</span>`;
-   }else if(myVote){
-    const pickedName=g.players.find(x=>x.id===myVote)?.name||'';
-    qBody=`<div class="quiz-wait">Vote enregistré (${esc(pickedName)}) · En attente de ${esc(o?.name||'ton partenaire')}…</div>`;
-   }else if(g.players.length>=2){
-    qBody=`<div class="quiz-opts">${g.players.map(pl=>`<button class="choice-btn" data-a="quizvote:${m.id}|${pl.id}">${esc(pl.name)}</button>`).join('')}</div>`;
    }else{
-    qBody=`<div class="quiz-wait">En attente de ton partenaire pour voter…</div>`;
+    qBody=`<div class="quiz-wait">Carte archivée</div>`;
    }
    h+=`<div class="cardw"><div class="cardm" data-a="selmsg:${m.id}"><p class="eyebrow">Qui de nous deux ? · ${esc(w?.name||'')}</p><p class="q">${esc(m.t)}</p>${qBody}</div>${renderReacts(m,starred)}</div>`;
   }else if(m.k==='decide'){
@@ -3602,9 +3459,7 @@ function chat(){
    p=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div><p class="mut ctr">Partie prête · En attente de ton partenaire</p>`;
   }else if(!t){
    p=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div>`;
-   p+=cur.id===me?`<div class="grid2"><button class="choice-btn" data-a="draw:action">Action</button><button class="choice-btn" data-a="draw:verite">Vérité</button><button class="choice-btn" data-a="draw:prefer">Tu préfères</button><button class="choice-btn" data-a="draw:quiz">Qui de nous deux ?</button></div>`:`<p class="mut ctr">${esc(cur.name)} choisit…</p>`;
-  }else if(t.state==='quiz'){
-   p=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span>${stopLink}</div><p class="mut ctr">Vote secret en cours sur la carte…</p>`;
+   p+=cur.id===me?`<div class="grid2"><button class="choice-btn" data-a="draw:action">Action</button><button class="choice-btn" data-a="draw:verite">Vérité</button><button class="choice-btn" style="grid-column:1/-1" data-a="draw:prefer">Tu préfères</button></div>`:`<p class="mut ctr">${esc(cur.name)} choisit…</p>`;
   }else if(t.state==='wait'){
    if(t.duration){p+=`<div class="tmeta"><span id="timer-val">${ICO.clock} ${t.duration}s</span><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div><div class="tbar"><div id="timer-bar" class="tfill" style="width:100%"></div></div>`}
    else{p+=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div>`}
@@ -3631,7 +3486,7 @@ function chat(){
    syncActionBtn();
   }else if(cb){
    const repHtml=REPLY?`<div class="repbar"><span>Réponse à <b>${esc(REPLY.who)}</b> : ${esc(REPLY.preview)}</span><button class="ibtn" data-a="cancelreply">✕</button></div>`:'';
-   const plusHtml=PLUS_MENU?`<div id="plus-pop" class="plus-pop"><button data-a="pickmedia">${ICO.cam} Photo ou vidéo</button><button data-a="vidstart">${ICO.video} Caméra vidéo (15s)</button><button data-a="openquiz">${ICO.quiz} Qui de nous deux ?</button><button data-a="openquick">${ICO.coin} Pile ou face / Choix</button></div>`:'';
+   const plusHtml=PLUS_MENU?`<div id="plus-pop" class="plus-pop"><button data-a="pickmedia">${ICO.cam} Photo ou vidéo</button><button data-a="vidstart">${ICO.video} Caméra vidéo (15s)</button></div>`:'';
    const prevMsg=curInp?.value||'';
    const hasMsg=prevMsg.trim().length>0;
    let cmpHtml='';
