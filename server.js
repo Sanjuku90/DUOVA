@@ -377,6 +377,8 @@ function sanitizeRoomState(raw) {
     stats: raw.stats ?? { done: 0, passed: 0, refused: 0, actions: 0, verites: 0, prefers: 0, byPlayer: {} },
     moments: Array.isArray(raw.moments) ? raw.moments : [],
     history: Array.isArray(raw.history) ? raw.history.slice(0, 50) : [],
+    wishlist: Array.isArray(raw.wishlist) ? raw.wishlist.slice(0, 80) : [],
+    appearance: raw.appearance && typeof raw.appearance === 'object' ? raw.appearance : undefined,
   };
 }
 
@@ -712,13 +714,18 @@ app.post('/api/rooms/:code/presence', rateLimit('presence', 240, 60000), (req, r
   if (!isMemberAuthorized(code, current, creds) || pid !== creds.pid) {
     return res.status(403).json({ error: 'Accès refusé.' });
   }
-  const allowed = new Set(['online', 'typing', 'recording', 'offline']);
+  const allowed = new Set(['online', 'typing', 'recording', 'offline', 'pulse']);
   const safeStatus = allowed.has(status) ? status : 'online';
   const ts = Date.now();
   let roomPres = presenceState.get(code);
   if (!roomPres) {
     roomPres = {};
     presenceState.set(code, roomPres);
+  }
+  if (safeStatus === 'pulse') {
+    roomPres[pid] = { status: roomPres[pid]?.status && roomPres[pid].status !== 'offline' ? roomPres[pid].status : 'online', ts };
+    broadcast(code, { type: 'pulse', pid, ts });
+    return res.json({ ok: true });
   }
   if (safeStatus === 'offline') {
     delete roomPres[pid];
