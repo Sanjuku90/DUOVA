@@ -37,6 +37,7 @@
 <div id="toast"></div>
 <script src="/cards.js"></script>
 <script type="module" src="/ludo/duo-bridge.js"></script>
+<script type="module" src="/liquid-glass-boot.js"></script>
 <script>
 const WISH_CATS={sortie:'Sortie',film:'Film',defi:'Défi',autre:'Envie'};
 const DATE_CATS={retrouvailles:'Retrouvailles',anniv:'Anniversaire',voyage:'Voyage',autre:'Date clé'};
@@ -205,7 +206,7 @@ if(window.isSecureContext&&window.PublicKeyCredential?.isUserVerifyingPlatformAu
 function syncMetaThemeColor(){
  const isDark=THEME_MODE==='dark'||(!THEME_MODE&&Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
  const meta=document.querySelector('meta[name="theme-color"]');
- if(meta)meta.setAttribute('content',DESIGN_MODE==='classic'?(isDark?'#0b0b0e':'#f2f2f7'):(isDark?'#080a10':'#eef0f5'));
+ if(meta)meta.setAttribute('content',DESIGN_MODE==='classic'?(isDark?'#0b0b0e':'#f5f5f7'):(isDark?'#000000':'#f1f2f5'));
 }
 function applyDesign(mode){
  DESIGN_MODE=mode==='classic'?'classic':'glass';
@@ -2933,8 +2934,20 @@ const clearCardTilt=c=>{
  c.classList.remove('tilting');
  c.style.removeProperty('--rx');c.style.removeProperty('--ry');
 };
+const LG_SEL='.top>.nav-back, .pill, .btn, .ico-btn, .pin-strip, .ritual-strip, .scroll-down, .rchip, .kbtn:not(.ghost)';
+const setLgPos=(el,e)=>{
+ const r=el.getBoundingClientRect();
+ const x=Math.max(0,Math.min(100,((e.clientX-r.left)/(r.width||1))*100));
+ const y=Math.max(0,Math.min(100,((e.clientY-r.top)/(r.height||1))*100));
+ el.style.setProperty('--gx',x.toFixed(1)+'%');
+ el.style.setProperty('--gy',y.toFixed(1)+'%');
+};
 document.addEventListener('pointermove',e=>{
  if(e.pointerType!=='mouse'||SWIPE?.active)return;
+ if(DESIGN_MODE!=='classic'){
+  const lg=e.target.closest?.(LG_SEL);
+  if(lg)setLgPos(lg,e);
+ }
  const card=e.target.closest('#thread .cardm, #thread .black-card, #thread .decide-card, #thread .recap-card');
  const prev=document.querySelector('#thread .tilting');
  if(prev&&prev!==card)clearCardTilt(prev);
@@ -2951,6 +2964,15 @@ document.addEventListener('pointerout',e=>{
  if(card&&!card.contains(e.relatedTarget))clearCardTilt(card);
 },{passive:true});
 document.addEventListener('pointerdown',e=>{
+ if(DESIGN_MODE!=='classic'){
+  const lg=e.target.closest?.(LG_SEL);
+  if(lg&&!lg.disabled){
+   setLgPos(lg,e);
+   lg.classList.add('lg-lit');
+   clearTimeout(lg._lt);
+   lg._lt=setTimeout(()=>lg.classList.remove('lg-lit'),380);
+  }
+ }
  const card=e.target.closest('#thread .cardm, #thread .black-card, #thread .decide-card, #thread .recap-card');
  if(!card||e.target.closest('button, a, input'))return;
  clearCardTilt(card);

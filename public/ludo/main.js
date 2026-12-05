@@ -17,6 +17,7 @@ import {
   setMuted,
 } from './audio.js';
 import { createLudoBoard2D, renderDie3d } from './board2d.js';
+import { initLiquidGlass } from '../liquid-glass.js';
 
 const MODES = [
   { id: 'ai2', title: 'Duel contre l’IA', desc: '1v1 face-à-face · Rouge contre Or' },
@@ -70,6 +71,24 @@ let aiTimer = 0;
 let rollTimer = 0;
 let currentMode = 'ai2';
 let currentTheme = 'obsidian';
+
+function syncThemeColor() {
+  const tc = savedDesign === 'classic'
+    ? (currentTheme === 'alabaster' ? '#f5f5f7' : '#0b0b0e')
+    : (currentTheme === 'alabaster' ? '#f1f2f5' : '#000000');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tc);
+}
+syncThemeColor();
+
+initLiquidGlass({
+  isActive: () => document.documentElement.dataset.design !== 'classic',
+  isDark: () => currentTheme !== 'alabaster',
+  rules: [
+    { selector: '.modal-card', profile: 'pop' },
+    { selector: '.hud-btn', profile: 'pill' },
+    { selector: '.top-bar, .bottom-dock, .seg-group', profile: 'bar' },
+  ],
+});
 
 const boardApi = createLudoBoard2D(els.boardStage, {
   onCenterClick: () => handleRoll(),
@@ -288,14 +307,34 @@ document.querySelectorAll('[data-theme]').forEach((btn) => {
   btn.addEventListener('click', () => {
     currentTheme = btn.dataset.theme;
     document.documentElement.setAttribute('data-studio', currentTheme);
-    const tc = savedDesign === 'classic'
-      ? (currentTheme === 'alabaster' ? '#f2f2f7' : '#0b0b0e')
-      : (currentTheme === 'alabaster' ? '#eef0f5' : '#07080b');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tc);
+    syncThemeColor();
     document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('on', b.dataset.theme === currentTheme));
     boardApi.setStudioTheme(currentTheme);
   });
 });
+
+if (savedDesign !== 'classic') {
+  const setLgPos = (el, e) => {
+    const r = el.getBoundingClientRect();
+    const x = Math.max(0, Math.min(100, ((e.clientX - r.left) / (r.width || 1)) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - r.top) / (r.height || 1)) * 100));
+    el.style.setProperty('--gx', `${x.toFixed(1)}%`);
+    el.style.setProperty('--gy', `${y.toFixed(1)}%`);
+  };
+  document.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    const el = e.target.closest?.('.hud-btn, .roll-btn');
+    if (el && !el.disabled) setLgPos(el, e);
+  }, { passive: true });
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest?.('.hud-btn, .roll-btn');
+    if (!el || el.disabled) return;
+    setLgPos(el, e);
+    el.classList.add('lg-lit');
+    clearTimeout(el._lt);
+    el._lt = window.setTimeout(() => el.classList.remove('lg-lit'), 380);
+  }, { passive: true });
+}
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && !els.modal.classList.contains('open')) {

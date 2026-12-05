@@ -1,35 +1,43 @@
 :root {
   color-scheme: dark;
-  --bg: #080a10;
-  --bg-elev: #151824;
-  --panel: rgba(22, 26, 38, 0.48);
-  --panel-hi: rgba(30, 35, 50, 0.68);
-  --panel-alt: rgba(255, 255, 255, 0.075);
-  --border: rgba(255, 255, 255, 0.16);
-  --spec-top: inset 0 1px 0 rgba(255, 255, 255, 0.25);
-  --spec-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
-  --blur: blur(32px) saturate(210%);
-  --text: #f4f5f8;
-  --muted: #959bad;
+  --bg: #000000;
+  --bg-elev: #141416;
+  --panel: rgba(116, 118, 128, 0.22);
+  --panel-hi: rgba(138, 140, 152, 0.28);
+  --panel-pop: rgba(44, 45, 52, 0.62);
+  --panel-alt: rgba(255, 255, 255, 0.085);
+  --border: rgba(255, 255, 255, 0.12);
+  --spec-top: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  --spec-rim: inset 0 -0.5px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 0.5px rgba(255, 255, 255, 0.09);
+  --lg-rim: linear-gradient(138deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.20) 26%, rgba(255, 255, 255, 0.06) 54%, rgba(255, 255, 255, 0.36) 100%);
+  --lg-lens: linear-gradient(172deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.04) 32%, rgba(255, 255, 255, 0) 64%, rgba(255, 255, 255, 0.09) 100%);
+  --lg-glow: rgba(255, 255, 255, 0.28);
+  --blur: blur(7px) saturate(185%);
+  --text: #f5f5f7;
+  --muted: #98989f;
   --accent: #d8b878;
-  --accent-ink: #0a0b0f;
-  --seg: rgba(255, 255, 255, 0.075);
+  --accent-ink: #050507;
+  --seg: rgba(255, 255, 255, 0.09);
   --seg-on: rgba(255, 255, 255, 0.19);
-  --shadow: 0 22px 52px -12px rgba(0, 0, 0, 0.72), 0 2px 12px rgba(0, 0, 0, 0.38);
+  --shadow: 0 20px 48px rgba(0, 0, 0, 0.78), 0 4px 14px rgba(0, 0, 0, 0.48);
   --spring: cubic-bezier(0.22, 1.22, 0.36, 1);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 :root[data-studio="alabaster"] {
   color-scheme: light;
-  --bg: #eef0f5;
+  --bg: #f1f2f5;
   --bg-elev: #ffffff;
-  --panel: rgba(255, 255, 255, 0.58);
-  --panel-hi: rgba(255, 255, 255, 0.82);
+  --panel: rgba(255, 255, 255, 0.38);
+  --panel-hi: rgba(255, 255, 255, 0.54);
+  --panel-pop: rgba(255, 255, 255, 0.72);
   --panel-alt: rgba(255, 255, 255, 0.72);
-  --border: rgba(15, 23, 42, 0.095);
-  --spec-top: inset 0 1px 0 rgba(255, 255, 255, 0.78);
-  --spec-rim: inset 0 0 0 0.5px rgba(255, 255, 255, 0.42);
+  --border: rgba(15, 23, 42, 0.085);
+  --spec-top: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --spec-rim: inset 0 -1px 0 rgba(255, 255, 255, 0.48), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55);
+  --lg-rim: linear-gradient(138deg, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.42) 28%, rgba(17, 19, 24, 0.10) 56%, rgba(255, 255, 255, 0.78) 100%);
+  --lg-lens: linear-gradient(174deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.12) 34%, rgba(255, 255, 255, 0) 66%, rgba(255, 255, 255, 0.32) 100%);
+  --lg-glow: rgba(255, 255, 255, 0.78);
   --text: #111318;
   --muted: #676c79;
   --accent: #a67c37;
@@ -59,26 +67,8 @@ body {
 }
 
 body::before {
-  content: "";
-  position: fixed;
-  inset: -16%;
-  pointer-events: none;
-  z-index: -1;
-  background:
-    radial-gradient(54% 44% at 22% 16%, color-mix(in srgb, var(--accent) 17%, transparent), transparent 72%),
-    radial-gradient(48% 40% at 80% 82%, rgba(116, 152, 226, 0.15), transparent 74%);
-  animation: ludoDrift 24s ease-in-out infinite alternate;
-}
-
-:root[data-studio="alabaster"] body::before {
-  background:
-    radial-gradient(50% 42% at 24% 18%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 72%),
-    radial-gradient(46% 38% at 78% 82%, rgba(114, 140, 188, 0.09), transparent 74%);
-}
-
-@keyframes ludoDrift {
-  0% { transform: translate3d(-2%, -1.5%, 0) scale(1); }
-  100% { transform: translate3d(2%, 2%, 0) scale(1.05); }
+  display: none;
+  content: none;
 }
 
 button:focus-visible,
@@ -633,18 +623,87 @@ a:focus-visible {
   }
 }
 
-:root:not([data-studio="alabaster"]):not([data-design="classic"]) .top-bar,
-:root:not([data-studio="alabaster"]):not([data-design="classic"]) .bottom-dock,
-:root:not([data-studio="alabaster"]):not([data-design="classic"]) .modal-card {
-  background-image: linear-gradient(168deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.015) 48%, rgba(0, 0, 0, 0.08) 100%);
+:root:not([data-design="classic"]) .top-bar,
+:root:not([data-design="classic"]) .bottom-dock,
+:root:not([data-design="classic"]) .hud-btn,
+:root:not([data-design="classic"]) .roll-btn,
+:root:not([data-design="classic"]) .seg-group,
+:root:not([data-design="classic"]) .modal-card {
+  position: relative;
+}
+
+:root:not([data-design="classic"]) .top-bar,
+:root:not([data-design="classic"]) .bottom-dock,
+:root:not([data-design="classic"]) .hud-btn,
+:root:not([data-design="classic"]) .seg-group {
+  background-image: var(--lg-lens);
+  border: 1px solid transparent;
+}
+
+:root:not([data-design="classic"]) .modal-backdrop {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+:root:not([data-design="classic"]) .modal-card {
+  background-color: var(--panel-pop);
+  background-image: var(--lg-lens);
+  backdrop-filter: blur(11px) saturate(190%);
+  -webkit-backdrop-filter: blur(11px) saturate(190%);
+  border: 1px solid transparent;
+}
+
+:root:not([data-design="classic"]) .top-bar::before,
+:root:not([data-design="classic"]) .bottom-dock::before,
+:root:not([data-design="classic"]) .hud-btn::before,
+:root:not([data-design="classic"]) .seg-group::before,
+:root:not([data-design="classic"]) .modal-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 3;
+  background: var(--lg-rim);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+:root:not([data-design="classic"]) .hud-btn,
+:root:not([data-design="classic"]) .roll-btn {
+  overflow: hidden;
+}
+
+:root:not([data-design="classic"]) .hud-btn::after,
+:root:not([data-design="classic"]) .roll-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  background: radial-gradient(100px 100px at var(--gx, 50%) var(--gy, 50%), var(--lg-glow), transparent 72%);
+  transition: opacity 0.28s var(--ease);
+}
+
+:root:not([data-design="classic"]) .hud-btn:hover::after,
+:root:not([data-design="classic"]) .hud-btn.lg-lit::after,
+:root:not([data-design="classic"]) .roll-btn:hover:not(:disabled)::after,
+:root:not([data-design="classic"]) .roll-btn:not(:disabled).lg-lit::after {
+  opacity: 1;
 }
 
 :root[data-design="classic"] {
   --bg: #0b0b0e;
+  --bg-elev: #16161a;
   --panel: #16161a;
-  --panel-hi: #1c1c22;
-  --panel-alt: #1c1c22;
-  --border: rgba(255, 255, 255, 0.11);
+  --panel-hi: #1b1b21;
+  --panel-alt: #222228;
+  --border: rgba(255, 255, 255, 0.10);
   --spec-top: 0 0 0 0 transparent;
   --spec-rim: 0 0 0 0 transparent;
   --blur: blur(0px);
@@ -652,27 +711,28 @@ a:focus-visible {
   --muted: #8e8e93;
   --accent: #d8b878;
   --accent-ink: #0b0b0e;
-  --seg: rgba(118, 118, 128, 0.22);
+  --seg: rgba(118, 118, 128, 0.24);
   --seg-on: #2c2c34;
-  --shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --shadow: 0 12px 30px -6px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.24);
 }
 
 :root[data-design="classic"][data-studio="alabaster"] {
-  --bg: #f2f2f7;
+  --bg: #f5f5f7;
+  --bg-elev: #ffffff;
   --panel: #ffffff;
   --panel-hi: #ffffff;
-  --panel-alt: #f9f9fb;
-  --border: rgba(60, 60, 67, 0.14);
+  --panel-alt: #f2f2f5;
+  --border: rgba(17, 19, 24, 0.08);
   --spec-top: 0 0 0 0 transparent;
   --spec-rim: 0 0 0 0 transparent;
   --blur: blur(0px);
-  --text: #1c1c1e;
-  --muted: #6c6c70;
+  --text: #14171f;
+  --muted: #6e6e73;
   --accent: #a67c37;
   --accent-ink: #ffffff;
   --seg: rgba(118, 118, 128, 0.12);
   --seg-on: #ffffff;
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --shadow: 0 6px 20px -4px rgba(17, 19, 24, 0.08), 0 1px 4px rgba(17, 19, 24, 0.03);
 }
 
 :root[data-design="classic"] body::before {
@@ -685,16 +745,17 @@ a:focus-visible {
 :root[data-design="classic"] .modal-card {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  border-radius: 16px;
+  background-image: none;
   box-shadow: var(--shadow);
 }
 
-:root[data-design="classic"] .hud-btn,
-:root[data-design="classic"] .roll-btn,
-:root[data-design="classic"] .seg-group,
-:root[data-design="classic"] .seg-btn {
-  border-radius: 11px;
+:root[data-design="classic"] .hud-btn {
+  background: var(--panel-alt);
   box-shadow: none;
+}
+
+:root[data-design="classic"] .roll-btn {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
 }
 
 @media (prefers-reduced-motion: reduce) {
