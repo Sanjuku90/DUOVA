@@ -219,6 +219,99 @@ function purgeExpiredRooms() {
   return purged;
 }
 
+function isValidTimeZone(tz) {
+  if (typeof tz !== 'string' || !tz || tz.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getRoomRitual(code) {
+  const r = roomAuth.get(code)?.ritual;
+  if (!r || typeof r !== 'object') return { enabled: false, hour: 20, minute: 0, tz: 'Europe/Paris' };
+  return {
+    enabled: Boolean(r.enabled),
+    hour: Number.isInteger(r.hour) ? r.hour : 20,
+    minute: Number.isInteger(r.minute) ? r.minute : 0,
+    tz: isValidTimeZone(r.tz) ? r.tz : 'Europe/Paris',
+  };
+}
+
+function getTzClockParts(tz, now = new Date()) {
+  try {
+    const day = now.toLocaleDateString('en-CA', { timeZone: tz });
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: tz,
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(now);
+    const get = (t) => Number(parts.find((p) => p.type === t)?.value || 0);
+    return { day, hour: get('hour') % 24, minute: get('minute') };
+  } catch {
+    return null;
+  }
+}
+
+async function runRitualPushTick() {
+  if (!vapidKeys) return;
+  const now = new Date();
+  let authChanged = false;
+  let pushChanged = false;
+  for (const [code, auth] of roomAuth.entries()) {
+    const r = auth?.ritual;
+    if (!r || !r.enabled || !rooms.has(code)) continue;
+    const tz = isValidTimeZone(r.tz) ? r.tz : 'Europe/Paris';
+    const clk = getTzClockParts(tz, now);
+    if (!clk) continue;
+    if (r.lastSentDay === clk.day) continue;
+    const nowMins = clk.hour * 60 + clk.minute;
+    const targetMins = (Number(r.hour) || 0) * 60 + (Number(r.minute) || 0);
+    if (nowMins < targetMins || nowMins > targetMins + 15) continue;
+    r.lastSentDay = clk.day;
+    authChanged = true;
+
+    const roomMap = pushSubs.get(code);
+    if (!roomMap) continue;
+    const normalPayload = JSON.stringify({
+      title: 'DUOVA · Carte du jour',
+      body: 'Votre carte du jour est prête — réponds quand tu veux.',
+      url: `/?join=${code}`,
+      tag: `duova-ritual-${code}`,
+    });
+    const discreetPayload = JSON.stringify({
+      title: 'DUOVA',
+      body: 'Nouveau message',
+      url: `/?join=${code}`,
+      tag: `duova-ritual-${code}`,
+    });
+    for (const [pid, list] of Object.entries(roomMap)) {
+      if (!Array.isArray(list)) continue;
+      const kept = [];
+      for (const item of list) {
+        const targetSub = item?.sub || item;
+        if (!targetSub?.endpoint || !isSafePushUrl(targetSub.endpoint)) continue;
+        try {
+          await webpush.sendNotification(targetSub, item?.discreet ? discreetPayload : normalPayload);
+          kept.push(item);
+        } catch (err) {
+          if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+            pushChanged = true;
+          } else {
+            kept.push(item);
+          }
+        }
+      }
+      roomMap[pid] = kept;
+    }
+  }
+  if (authChanged) persistAuth();
+  if (pushChanged) persistPush();
+}
+
 let bootMetaChanged = false;
 for (const code of rooms.keys()) {
   if (ensureRoomMeta(code).changed) bootMetaChanged = true;
@@ -229,6 +322,9 @@ setInterval(() => {
   purgeExpiredRooms();
   persistIpBans();
 }, 5 * 60 * 1000).unref();
+setInterval(() => {
+  runRitualPushTick().catch(() => {});
+}, 60 * 1000).unref();
 
 function persistProfiles() {
   const now = Date.now();
@@ -480,7 +576,16 @@ async function notifyPush(code, prevState, nextState) {
     const nextId = nextState.cipher.lastId || '';
     if (!nextId || nextId === prevId || !nextState.cipher.lastBy) return;
     senderId = nextState.cipher.lastBy;
-    normalBody = nextState.cipher.lastKind === 'card' ? 'Nouveau défi ou question reçu' : 'Nouveau message reçu';
+    const k = nextState.cipher.lastKind;
+    normalBody =
+      k === 'quiz' ? 'Nouveau quiz « Qui me connaît ? »' :
+      k === 'duel' ? 'Duel chrono lancé !' :
+      k === 'mirror' ? 'Le Miroir t’attend' :
+      k === 'blackcard' ? 'Carte Noire reçue' :
+      k === 'capsule' ? 'Nouvelle capsule temporelle' :
+      k === 'quest' ? 'Nouvelle quête IRL lancée' :
+      k === 'card' ? 'Nouveau défi ou question reçu' :
+      'Nouveau message reçu';
   } else {
     const prevIds = new Set((prevState?.msgs || []).map((m) => m.id));
     const newMsgs = (nextState?.msgs || []).filter((m) => !prevIds.has(m.id) && (m.k === 'm' || m.k === 'card'));
@@ -584,7 +689,7 @@ function sanitizeRoomState(raw) {
     const cipher = { v: 1, iv: c.iv, ct: c.ct };
     if (typeof c.lastId === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(c.lastId)) cipher.lastId = c.lastId;
     if (typeof c.lastBy === 'string' && ID_RE.test(c.lastBy)) cipher.lastBy = c.lastBy;
-    if (c.lastKind === 'm' || c.lastKind === 'card') cipher.lastKind = c.lastKind;
+    if (['m', 'card', 'quiz', 'duel', 'mirror', 'blackcard', 'capsule', 'quest'].includes(c.lastKind)) cipher.lastKind = c.lastKind;
     return {
       rev: raw.rev,
       players,
@@ -633,6 +738,21 @@ function sanitizeRoomState(raw) {
     goals: Array.isArray(raw.goals) ? raw.goals.slice(0, 15) : [],
     appearance: raw.appearance && typeof raw.appearance === 'object' ? raw.appearance : undefined,
     ludo: raw.ludo && typeof raw.ludo === 'object' && !Array.isArray(raw.ludo) ? raw.ludo : undefined,
+    relation: typeof raw.relation === 'string' ? raw.relation.slice(0, 24) : undefined,
+    duoName: typeof raw.duoName === 'string' ? raw.duoName.slice(0, 40) : undefined,
+    defaultAmbiance: typeof raw.defaultAmbiance === 'string' ? raw.defaultAmbiance.slice(0, 24) : undefined,
+    piquantConsent: raw.piquantConsent && typeof raw.piquantConsent === 'object' ? raw.piquantConsent : undefined,
+    limits: raw.limits && typeof raw.limits === 'object' ? raw.limits : undefined,
+    favorites: Array.isArray(raw.favorites) ? raw.favorites.slice(0, 80) : undefined,
+    ritual: raw.ritual && typeof raw.ritual === 'object' ? raw.ritual : undefined,
+    daily: raw.daily && typeof raw.daily === 'object' ? raw.daily : undefined,
+    entity: raw.entity && typeof raw.entity === 'object' ? raw.entity : undefined,
+    season: raw.season && typeof raw.season === 'object' ? raw.season : undefined,
+    bets: Array.isArray(raw.bets) ? raw.bets.slice(0, 40) : undefined,
+    capsules: Array.isArray(raw.capsules) ? raw.capsules.slice(0, 40) : undefined,
+    memories: Array.isArray(raw.memories) ? raw.memories.slice(0, 80) : undefined,
+    weather: raw.weather && typeof raw.weather === 'object' ? raw.weather : undefined,
+    blackCard: raw.blackCard && typeof raw.blackCard === 'object' ? raw.blackCard : undefined,
   };
 }
 
@@ -665,7 +785,8 @@ function verifySameOrigin(req, res, next) {
   if (!origin) return next();
   try {
     const originHost = new URL(origin).host.toLowerCase();
-    const rawHost = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim().toLowerCase();
+    const fwdHost = /host="?([^";,\s]+)/i.exec(String(req.get('forwarded') || ''))?.[1] || '';
+    const rawHost = String(req.get('x-forwarded-host') || fwdHost || req.get('host') || '').split(',')[0].trim().toLowerCase();
     if (rawHost && originHost === rawHost) return next();
   } catch {
     // Reject invalid Origin
@@ -884,7 +1005,7 @@ app.get('/api/rooms/:code', rateLimit('room-get', 300, 60000), (req, res) => {
   if (!isMemberAuthorized(code, state, creds) && !isJoinAuthorized(code, state, creds)) {
     return res.status(403).json({ error: 'Lien secret requis pour accéder à ce duo.' });
   }
-  return res.json({ state, presence: getFreshPresence(code), expiration: getRoomExpiration(code) });
+  return res.json({ state, presence: getFreshPresence(code), expiration: getRoomExpiration(code), ritual: getRoomRitual(code) });
 });
 
 app.post('/api/rooms', rateLimit('room-create', 20, 60000), (req, res) => {
@@ -1070,6 +1191,44 @@ app.patch('/api/rooms/:code/expiration', rateLimit('room-exp', 30, 60000), (req,
   const expiration = getRoomExpiration(code);
   broadcast(code, { type: 'expiration', expiration });
   return res.json({ ok: true, expiration });
+});
+
+app.patch('/api/rooms/:code/ritual', rateLimit('room-ritual', 30, 60000), (req, res) => {
+  const code = String(req.params.code || '').toUpperCase();
+  if (!/^[A-Z0-9]{5}$/.test(code)) {
+    return res.status(400).json({ error: 'Code invalide.' });
+  }
+  const current = rooms.get(code);
+  if (!current) {
+    if (deletedRooms.has(code)) {
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    return res.status(404).json({ error: 'Duo introuvable.' });
+  }
+  if (isRoomExpired(code)) {
+    expireRoom(code);
+    return res.status(410).json(deletedErrorPayload(code));
+  }
+  const creds = readCallerCreds(req);
+  if (!isMemberAuthorized(code, current, creds)) {
+    return res.status(403).json({ error: 'Accès refusé.' });
+  }
+  const enabled = Boolean(req.body?.enabled);
+  const hour = Number(req.body?.hour);
+  const minute = Number(req.body?.minute);
+  const tz = String(req.body?.tz || 'Europe/Paris').slice(0, 64);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59 || !isValidTimeZone(tz)) {
+    return res.status(400).json({ error: 'Horaire du rituel invalide.' });
+  }
+  const { auth } = ensureRoomMeta(code);
+  const prevDay = auth.ritual?.lastSentDay || '';
+  auth.ritual = { enabled, hour, minute, tz, lastSentDay: prevDay };
+  auth.lastActiveAt = Date.now();
+  lastTouchSave.set(code, auth.lastActiveAt);
+  persistAuth();
+  const ritual = getRoomRitual(code);
+  broadcast(code, { type: 'ritual', ritual });
+  return res.json({ ok: true, ritual });
 });
 
 app.delete('/api/rooms/:code', rateLimit('room-del', 20, 60000), (req, res) => {

@@ -76,3 +76,40 @@ test('/ludo répond 200 avec nonce CSP et modules 2D accessibles', { skip: !hasD
   const d = await fetch(`${base}/ludo/duo-bridge.js`);
   assert.equal(d.status, 200);
 });
+
+test('rituel quotidien : création de salon et mise à jour de l\'horaire', { skip: !hasDeps }, async () => {
+  const code = 'TESTR';
+  const pid = 'player-ritual-1';
+  const sec = 'player-secret-1234567890abcdef';
+  const hdrs = { 'content-type': 'application/json', 'x-duova-pid': pid, 'x-duova-secret': sec };
+  const createRes = await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: hdrs,
+    body: JSON.stringify({ code, state: { players: [{ id: pid, name: 'Alex' }], host: pid, rev: 1, msgs: [] } }),
+  });
+  assert.equal(createRes.status, 201);
+
+  const badRes = await fetch(`${base}/api/rooms/${code}/ritual`, {
+    method: 'PATCH',
+    headers: hdrs,
+    body: JSON.stringify({ enabled: true, hour: 29, minute: 0, tz: 'Europe/Paris' }),
+  });
+  assert.equal(badRes.status, 400);
+
+  const okRes = await fetch(`${base}/api/rooms/${code}/ritual`, {
+    method: 'PATCH',
+    headers: hdrs,
+    body: JSON.stringify({ enabled: true, hour: 21, minute: 30, tz: 'Europe/Paris' }),
+  });
+  assert.equal(okRes.status, 200);
+  const okBody = await okRes.json();
+  assert.equal(okBody.ritual.enabled, true);
+  assert.equal(okBody.ritual.hour, 21);
+  assert.equal(okBody.ritual.minute, 30);
+
+  const getRes = await fetch(`${base}/api/rooms/${code}`, { headers: { 'x-duova-pid': pid, 'x-duova-secret': sec } });
+  assert.equal(getRes.status, 200);
+  const roomData = await getRes.json();
+  assert.equal(roomData.ritual.enabled, true);
+  assert.equal(roomData.ritual.hour, 21);
+});
