@@ -1542,6 +1542,26 @@ const ACT={
  cancelroomset(){ROOM_SET_OPEN=false;render()},
  ludomute(){const apiObj=window.DUOVA_LUDO;if(!apiObj)return;apiObj.setMuted(!apiObj.isMuted());render()},
  ludoresetask(){LUDO_RESET_ASK=!LUDO_RESET_ASK;render()},
+ async ludocancel(){
+  if(!G?.ludo)return;
+  LUDO_RESET_ASK=false;
+  const ok=await mut(g=>{
+   if(!g.ludo)return false;
+   g.ludo=null;
+   const lastMsg=g.msgs[g.msgs.length-1];
+   if(lastMsg&&lastMsg.k==='ludo'){
+    lastMsg.k='sys';lastMsg.ts=Date.now();lastMsg.t=`${name} a annulé la partie de Ludo 2D`;
+   }else{
+    post(g,{k:'sys',t:`${name} a annulé la partie de Ludo 2D`});
+   }
+  });
+  if(ok){
+   disposeLudoBoard();
+   VIEW='chat';
+   render();
+   toast('Partie annulée');
+  }
+ },
  async ludostart(){
   const apiObj=await ensureLudoApi();
   if(!apiObj||!G||G.players.length<2)return toast(`Attends que ${otherName(G)} rejoigne le salon.`);
@@ -3352,7 +3372,7 @@ function ludoView(){
   disposeLudoBoard();
   resetChatViewport();
   app.dataset.m=room;app.dataset.v='ludo';app.className='ludo-duo';
-  app.innerHTML=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Ludo</span><div class="top-acts"><button id="ludo-mute-btn" class="ludo-icon-btn" data-a="ludomute" aria-label="Son"></button><button id="ludo-new-btn" class="ludo-txt-btn" data-a="ludoresetask">Nouvelle</button></div></header><div id="ludo-players" class="ludo-players"></div><div class="ludo-stage-wrap"><div id="ludo-stage" class="ludo-stage" aria-label="Plateau Ludo 2D"></div></div><div id="ludo-dock" class="ludo-dock"></div>`;
+  app.innerHTML=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Ludo</span><div class="top-acts"><button id="ludo-mute-btn" class="ludo-icon-btn" data-a="ludomute" aria-label="Son"></button><button id="ludo-new-btn" class="ludo-txt-btn" data-a="ludoresetask">Partie</button></div></header><div id="ludo-players" class="ludo-players"></div><div class="ludo-stage-wrap"><div id="ludo-stage" class="ludo-stage" aria-label="Plateau Ludo 2D"></div></div><div id="ludo-dock" class="ludo-dock"></div>`;
  }
  const stage=$('ludo-stage'),pBox=$('ludo-players'),dock=$('ludo-dock'),muteBtn=$('ludo-mute-btn'),newBtn=$('ludo-new-btn');
  if(muteBtn&&apiObj){
@@ -3363,7 +3383,7 @@ function ludoView(){
  }
  if(newBtn){
   newBtn.style.display=g.players.length>=2&&g.ludo?'':'none';
-  newBtn.textContent=LUDO_RESET_ASK?'Annuler':'Nouvelle';
+  newBtn.textContent=LUDO_RESET_ASK?'Fermer':'Partie';
  }
 
  if(apiObj&&stage&&(!LUDO_BOARD||LUDO_HOST!==stage)){
@@ -3462,8 +3482,10 @@ function ludoView(){
 
  if(dock){
   dock.classList.toggle('my-roll',canRoll);
+  dock.classList.toggle('ask',LUDO_RESET_ASK);
   if(LUDO_RESET_ASK){
-   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">Recommencer la partie ?</div><div class="ludo-dsub">Remet les 8 pions au départ pour vous deux</div></div><button class="btn line sm" data-a="ludoresetask">Annuler</button><button class="btn sm" data-a="ludostart">Relancer</button>`;
+   const isOver=game.phase==='over';
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">${isOver?'Partie terminée':'Partie en cours'}</div><div class="ludo-dsub">${isOver?'Rejouer ou fermer cette partie':'Relancer à zéro ou annuler la partie'}</div></div><div class="ludo-dock-acts"><button class="btn line sm ludo-cancel-btn" data-a="ludocancel">Annuler la partie</button><button class="btn sm" data-a="ludostart">${isOver?'Rejouer':'Relancer'}</button></div>`;
   }else if(game.phase==='over'){
    const champ=game.players[game.winners[0]];
    const champName=g.players.find(x=>x.id===champ?.pid)?.name||champ?.name||'Vainqueur';
