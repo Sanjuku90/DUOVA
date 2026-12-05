@@ -2,24 +2,24 @@
   color-scheme: dark;
   --bg: #000000;
   --bg-elev: #141416;
-  --panel: rgba(116, 118, 128, 0.22);
-  --panel-hi: rgba(138, 140, 152, 0.28);
-  --panel-pop: rgba(44, 45, 52, 0.62);
+  --panel: rgba(120, 120, 128, 0.22);
+  --panel-hi: rgba(120, 120, 128, 0.26);
+  --panel-pop: rgba(34, 34, 38, 0.82);
   --panel-alt: rgba(255, 255, 255, 0.085);
-  --border: rgba(255, 255, 255, 0.12);
-  --spec-top: inset 0 1px 0 rgba(255, 255, 255, 0.34);
-  --spec-rim: inset 0 -0.5px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 0.5px rgba(255, 255, 255, 0.09);
-  --lg-rim: linear-gradient(138deg, rgba(255, 255, 255, 0.66) 0%, rgba(255, 255, 255, 0.20) 26%, rgba(255, 255, 255, 0.06) 54%, rgba(255, 255, 255, 0.36) 100%);
-  --lg-lens: linear-gradient(172deg, rgba(255, 255, 255, 0.20) 0%, rgba(255, 255, 255, 0.04) 32%, rgba(255, 255, 255, 0) 64%, rgba(255, 255, 255, 0.09) 100%);
-  --lg-glow: rgba(255, 255, 255, 0.28);
-  --blur: blur(7px) saturate(185%);
+  --border: rgba(255, 255, 255, 0.10);
+  --spec-top: 0 0 0 0 transparent;
+  --spec-rim: 0 0 0 0 transparent;
+  --lg-rim: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.07) 35%, rgba(255, 255, 255, 0.04) 65%, rgba(255, 255, 255, 0.14) 100%);
+  --lg-lens: none;
+  --lg-glow: rgba(255, 255, 255, 0.12);
+  --blur: blur(18px) saturate(180%);
   --text: #f5f5f7;
   --muted: #98989f;
   --accent: #d8b878;
   --accent-ink: #050507;
   --seg: rgba(255, 255, 255, 0.09);
   --seg-on: rgba(255, 255, 255, 0.19);
-  --shadow: 0 20px 48px rgba(0, 0, 0, 0.78), 0 4px 14px rgba(0, 0, 0, 0.48);
+  --shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.38);
   --spring: cubic-bezier(0.22, 1.22, 0.36, 1);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -28,16 +28,16 @@
   color-scheme: light;
   --bg: #f1f2f5;
   --bg-elev: #ffffff;
-  --panel: rgba(255, 255, 255, 0.38);
-  --panel-hi: rgba(255, 255, 255, 0.54);
-  --panel-pop: rgba(255, 255, 255, 0.72);
+  --panel: rgba(255, 255, 255, 0.58);
+  --panel-hi: rgba(255, 255, 255, 0.74);
+  --panel-pop: rgba(255, 255, 255, 0.86);
   --panel-alt: rgba(255, 255, 255, 0.72);
   --border: rgba(15, 23, 42, 0.085);
-  --spec-top: inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  --spec-rim: inset 0 -1px 0 rgba(255, 255, 255, 0.48), inset 0 0 0 0.5px rgba(255, 255, 255, 0.55);
-  --lg-rim: linear-gradient(138deg, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.42) 28%, rgba(17, 19, 24, 0.10) 56%, rgba(255, 255, 255, 0.78) 100%);
-  --lg-lens: linear-gradient(174deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.12) 34%, rgba(255, 255, 255, 0) 66%, rgba(255, 255, 255, 0.32) 100%);
-  --lg-glow: rgba(255, 255, 255, 0.78);
+  --spec-top: 0 0 0 0 transparent;
+  --spec-rim: 0 0 0 0 transparent;
+  --lg-rim: linear-gradient(145deg, rgba(255, 255, 255, 0.85) 0%, rgba(17, 19, 24, 0.07) 42%, rgba(17, 19, 24, 0.05) 68%, rgba(255, 255, 255, 0.65) 100%);
+  --lg-lens: none;
+  --lg-glow: rgba(255, 255, 255, 0.42);
   --text: #111318;
   --muted: #676c79;
   --accent: #a67c37;
@@ -647,9 +647,9 @@ a:focus-visible {
 
 :root:not([data-design="classic"]) .modal-card {
   background-color: var(--panel-pop);
-  background-image: var(--lg-lens);
-  backdrop-filter: blur(11px) saturate(190%);
-  -webkit-backdrop-filter: blur(11px) saturate(190%);
+  background-image: none;
+  backdrop-filter: blur(20px) saturate(185%);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
   border: 1px solid transparent;
 }
 

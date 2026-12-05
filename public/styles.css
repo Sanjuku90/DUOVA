@@ -6,20 +6,20 @@
   --card-bg-2:#f7f7fa;
   --surface:rgba(255,255,255,.72);
   --surface-2:rgba(17,19,24,.045);
-  --glass:rgba(255,255,255,.38);
-  --glass-hi:rgba(255,255,255,.54);
-  --glass-pop:rgba(255,255,255,.72);
+  --glass:rgba(255,255,255,.58);
+  --glass-hi:rgba(255,255,255,.74);
+  --glass-pop:rgba(255,255,255,.86);
   --seg-bg:rgba(17,19,24,.065);
-  --seg-on:rgba(255,255,255,.92);
+  --seg-on:rgba(255,255,255,.94);
   --border:rgba(17,19,24,.08);
   --line:rgba(17,19,24,.065);
-  --spec-top:inset 0 1px 0 rgba(255,255,255,.92);
-  --spec-rim:inset 0 -1px 0 rgba(255,255,255,.48),inset 0 0 0 .5px rgba(255,255,255,.55);
-  --lg-rim:linear-gradient(138deg,rgba(255,255,255,.98) 0%,rgba(255,255,255,.42) 28%,rgba(17,19,24,.10) 56%,rgba(255,255,255,.78) 100%);
-  --lg-lens:linear-gradient(174deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,.12) 34%,rgba(255,255,255,0) 66%,rgba(255,255,255,.32) 100%);
-  --lg-glow:rgba(255,255,255,.78);
-  --blur:blur(7px) saturate(185%);
-  --blur-soft:blur(5px) saturate(170%);
+  --spec-top:0 0 0 0 transparent;
+  --spec-rim:0 0 0 0 transparent;
+  --lg-rim:linear-gradient(145deg,rgba(255,255,255,.85) 0%,rgba(17,19,24,.07) 42%,rgba(17,19,24,.05) 68%,rgba(255,255,255,.65) 100%);
+  --lg-lens:none;
+  --lg-glow:rgba(255,255,255,.42);
+  --blur:blur(18px) saturate(180%);
+  --blur-soft:blur(14px) saturate(165%);
   --text:#111318;
   --muted:#676c79;
   --gold:#a67c37;
@@ -42,20 +42,20 @@
     --card-bg-2:#19191e;
     --surface:rgba(255,255,255,.06);
     --surface-2:rgba(255,255,255,.085);
-    --glass:rgba(116,118,128,.22);
-    --glass-hi:rgba(138,140,152,.28);
-    --glass-pop:rgba(44,45,52,.62);
+    --glass:rgba(120,120,128,.22);
+    --glass-hi:rgba(120,120,128,.28);
+    --glass-pop:rgba(34,34,38,.82);
     --seg-bg:rgba(255,255,255,.09);
     --seg-on:rgba(255,255,255,.19);
-    --border:rgba(255,255,255,.12);
-    --line:rgba(255,255,255,.085);
-    --spec-top:inset 0 1px 0 rgba(255,255,255,.34);
-    --spec-rim:inset 0 -.5px 0 rgba(255,255,255,.14),inset 0 0 0 .5px rgba(255,255,255,.09);
-    --lg-rim:linear-gradient(138deg,rgba(255,255,255,.66) 0%,rgba(255,255,255,.20) 26%,rgba(255,255,255,.06) 54%,rgba(255,255,255,.36) 100%);
-    --lg-lens:linear-gradient(172deg,rgba(255,255,255,.20) 0%,rgba(255,255,255,.04) 32%,rgba(255,255,255,0) 64%,rgba(255,255,255,.09) 100%);
-    --lg-glow:rgba(255,255,255,.28);
-    --blur:blur(7px) saturate(185%);
-    --blur-soft:blur(5px) saturate(170%);
+    --border:rgba(255,255,255,.10);
+    --line:rgba(255,255,255,.08);
+    --spec-top:0 0 0 0 transparent;
+    --spec-rim:0 0 0 0 transparent;
+    --lg-rim:linear-gradient(145deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.07) 35%,rgba(255,255,255,.04) 65%,rgba(255,255,255,.14) 100%);
+    --lg-lens:none;
+    --lg-glow:rgba(255,255,255,.12);
+    --blur:blur(18px) saturate(180%);
+    --blur-soft:blur(14px) saturate(165%);
     --text:#f5f5f7;
     --muted:#98989f;
     --gold:#d8b878;
@@ -76,20 +76,20 @@
   --card-bg-2:#19191e;
   --surface:rgba(255,255,255,.06);
   --surface-2:rgba(255,255,255,.085);
-  --glass:rgba(116,118,128,.22);
-  --glass-hi:rgba(138,140,152,.28);
-  --glass-pop:rgba(44,45,52,.62);
+  --glass:rgba(120,120,128,.22);
+  --glass-hi:rgba(120,120,128,.28);
+  --glass-pop:rgba(34,34,38,.82);
   --seg-bg:rgba(255,255,255,.09);
   --seg-on:rgba(255,255,255,.19);
-  --border:rgba(255,255,255,.12);
-  --line:rgba(255,255,255,.085);
-  --spec-top:inset 0 1px 0 rgba(255,255,255,.34);
-  --spec-rim:inset 0 -.5px 0 rgba(255,255,255,.14),inset 0 0 0 .5px rgba(255,255,255,.09);
-  --lg-rim:linear-gradient(138deg,rgba(255,255,255,.66) 0%,rgba(255,255,255,.20) 26%,rgba(255,255,255,.06) 54%,rgba(255,255,255,.36) 100%);
-  --lg-lens:linear-gradient(172deg,rgba(255,255,255,.20) 0%,rgba(255,255,255,.04) 32%,rgba(255,255,255,0) 64%,rgba(255,255,255,.09) 100%);
-  --lg-glow:rgba(255,255,255,.28);
-  --blur:blur(7px) saturate(185%);
-  --blur-soft:blur(5px) saturate(170%);
+  --border:rgba(255,255,255,.10);
+  --line:rgba(255,255,255,.08);
+  --spec-top:0 0 0 0 transparent;
+  --spec-rim:0 0 0 0 transparent;
+  --lg-rim:linear-gradient(145deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.07) 35%,rgba(255,255,255,.04) 65%,rgba(255,255,255,.14) 100%);
+  --lg-lens:none;
+  --lg-glow:rgba(255,255,255,.12);
+  --blur:blur(18px) saturate(180%);
+  --blur-soft:blur(14px) saturate(165%);
   --text:#f5f5f7;
   --muted:#98989f;
   --gold:#d8b878;
@@ -3566,11 +3566,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   color:var(--text);
 }
 :root:not([data-design="classic"]) .top>.who{
-  flex:0 1 auto;
-  max-width:min(210px,48vw);
-  min-height:40px;
-  padding:4px 14px;
-  border-radius:999px;
+  flex:1;
+  min-width:0;
+  padding:0 6px;
 }
 :root:not([data-design="classic"]) .top>.top-acts{
   padding:3px 4px;
@@ -3591,14 +3589,14 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   border:0;
   box-shadow:none;
 }
-:root:not([data-design="classic"]) .top>.top-title{
-  text-shadow:0 1px 12px color-mix(in srgb,var(--bg) 80%,transparent);
+:root:not([data-design="classic"]) .top>.top-title,
+:root:not([data-design="classic"]) .top>.who{
+  text-shadow:0 1px 10px color-mix(in srgb,var(--bg) 75%,transparent);
 }
 
 :root:not([data-design="classic"]) .top>.brand,
 :root:not([data-design="classic"]) .onb-top>.brand,
 :root:not([data-design="classic"]) .top>.nav-back,
-:root:not([data-design="classic"]) .top>.who,
 :root:not([data-design="classic"]) .top>.top-acts,
 :root:not([data-design="classic"]) .capsule,
 :root:not([data-design="classic"]) .pill,
@@ -3622,14 +3620,10 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root:not([data-design="classic"]) .top>.brand,
 :root:not([data-design="classic"]) .onb-top>.brand,
 :root:not([data-design="classic"]) .top>.nav-back,
-:root:not([data-design="classic"]) .top>.who,
 :root:not([data-design="classic"]) .top>.top-acts,
 :root:not([data-design="classic"]) .capsule,
 :root:not([data-design="classic"]) .pill,
 :root:not([data-design="classic"]) .ico-btn,
-:root:not([data-design="classic"]) .pin-strip,
-:root:not([data-design="classic"]) .ritual-strip,
-:root:not([data-design="classic"]) .inv-strip,
 :root:not([data-design="classic"]) .repbar,
 :root:not([data-design="classic"]) .panel,
 :root:not([data-design="classic"]) .scroll-down,
@@ -3642,11 +3636,22 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root:not([data-design="classic"]) .kbtn:not(.ghost),
 :root:not([data-design="classic"]) .home-acts{
   background-color:var(--glass);
-  background-image:var(--lg-lens);
+  background-image:none;
   backdrop-filter:var(--blur);
   -webkit-backdrop-filter:var(--blur);
   border:1px solid transparent;
-  box-shadow:var(--spec-top),var(--spec-rim),var(--lift-sm);
+  box-shadow:var(--lift-sm);
+}
+
+:root:not([data-design="classic"]) .pin-strip,
+:root:not([data-design="classic"]) .ritual-strip,
+:root:not([data-design="classic"]) .inv-strip{
+  background-color:color-mix(in srgb,var(--glass) 78%,transparent);
+  background-image:none;
+  backdrop-filter:var(--blur-soft);
+  -webkit-backdrop-filter:var(--blur-soft);
+  border:1px solid var(--border);
+  box-shadow:var(--lift-sm);
 }
 
 :root:not([data-design="classic"]) .menu,
@@ -3654,33 +3659,29 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root:not([data-design="classic"]) .modal-card,
 :root:not([data-design="classic"]) #toast{
   background-color:var(--glass-pop);
-  background-image:var(--lg-lens);
-  backdrop-filter:blur(11px) saturate(190%);
-  -webkit-backdrop-filter:blur(11px) saturate(190%);
+  background-image:none;
+  backdrop-filter:blur(20px) saturate(185%);
+  -webkit-backdrop-filter:blur(20px) saturate(185%);
   border:1px solid transparent;
-  box-shadow:var(--spec-top),var(--spec-rim),var(--lift);
+  box-shadow:var(--lift);
 }
 
 :root:not([data-design="classic"]) .sheet-card{
   background-color:var(--glass-pop);
-  background-image:var(--lg-lens);
-  backdrop-filter:blur(11px) saturate(190%);
-  -webkit-backdrop-filter:blur(11px) saturate(190%);
-  border-color:rgba(255,255,255,.22);
-  box-shadow:var(--spec-top),var(--spec-rim),var(--lift);
+  background-image:none;
+  backdrop-filter:blur(20px) saturate(185%);
+  -webkit-backdrop-filter:blur(20px) saturate(185%);
+  border-color:var(--border);
+  box-shadow:var(--lift);
 }
 
 :root:not([data-design="classic"]) .top>.brand::before,
 :root:not([data-design="classic"]) .onb-top>.brand::before,
 :root:not([data-design="classic"]) .top>.nav-back::before,
-:root:not([data-design="classic"]) .top>.who::before,
 :root:not([data-design="classic"]) .top>.top-acts::before,
 :root:not([data-design="classic"]) .capsule::before,
 :root:not([data-design="classic"]) .pill::before,
 :root:not([data-design="classic"]) .ico-btn::before,
-:root:not([data-design="classic"]) .pin-strip::before,
-:root:not([data-design="classic"]) .ritual-strip::before,
-:root:not([data-design="classic"]) .inv-strip::before,
 :root:not([data-design="classic"]) .repbar::before,
 :root:not([data-design="classic"]) .panel::before,
 :root:not([data-design="classic"]) .scroll-down::before,
@@ -3715,7 +3716,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   background-color:color-mix(in srgb,var(--gold) 16%,var(--glass-hi));
 }
 :root:not([data-design="classic"]) .rchip.on::before{
-  background:linear-gradient(142deg,color-mix(in srgb,var(--gold) 68%,#fff),rgba(255,255,255,.16) 54%,color-mix(in srgb,var(--gold) 44%,transparent));
+  background:linear-gradient(145deg,color-mix(in srgb,var(--gold) 52%,#fff),rgba(255,255,255,.10) 54%,color-mix(in srgb,var(--gold) 36%,transparent));
 }
 
 :root:not([data-design="classic"]) .top>.nav-back,
@@ -3791,16 +3792,16 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 
 :root:not([data-design="classic"]) .seg button.on{
   background:var(--seg-on);
-  box-shadow:var(--spec-top),0 2px 8px rgba(0,0,0,.16);
+  box-shadow:0 2px 8px rgba(0,0,0,.16);
 }
 
 :root:not([data-design="classic"]) .choice-btn{
   background:var(--glass-hi);
-  background-image:var(--lg-lens);
+  background-image:none;
   backdrop-filter:var(--blur-soft);
   -webkit-backdrop-filter:var(--blur-soft);
-  border:1px solid rgba(255,255,255,.16);
-  box-shadow:var(--spec-top),var(--lift-sm);
+  border:1px solid var(--border);
+  box-shadow:var(--lift-sm);
 }
 
 :root:not([data-design="classic"]) .splash{
@@ -3810,25 +3811,25 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 @media (prefers-color-scheme:dark){
   :root:not([data-design="classic"]):not([data-theme="light"]) .b.me{
     background:linear-gradient(180deg,#ffffff,#ececef);
-    box-shadow:inset 0 1px 0 #ffffff,0 6px 18px -6px rgba(0,0,0,.52);
+    box-shadow:0 6px 18px -6px rgba(0,0,0,.52);
   }
   :root:not([data-design="classic"]):not([data-theme="light"]) .choice-btn{
-    border-color:rgba(255,255,255,.16);
+    border-color:rgba(255,255,255,.12);
   }
   :root:not([data-design="classic"]):not([data-theme="light"]) .sheet-card{
-    border-color:rgba(255,255,255,.18);
+    border-color:rgba(255,255,255,.10);
   }
 }
 
 :root:not([data-design="classic"])[data-theme="dark"] .b.me{
   background:linear-gradient(180deg,#ffffff,#ececef);
-  box-shadow:inset 0 1px 0 #ffffff,0 6px 18px -6px rgba(0,0,0,.52);
+  box-shadow:0 6px 18px -6px rgba(0,0,0,.52);
 }
 :root:not([data-design="classic"])[data-theme="dark"] .choice-btn{
-  border-color:rgba(255,255,255,.16);
+  border-color:rgba(255,255,255,.12);
 }
 :root:not([data-design="classic"])[data-theme="dark"] .sheet-card{
-  border-color:rgba(255,255,255,.18);
+  border-color:rgba(255,255,255,.10);
 }
 
 /* ==========================================================================
