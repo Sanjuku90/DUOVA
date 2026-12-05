@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#07080b">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -207,7 +207,7 @@ function applyTheme(mode){
  else{LS.removeItem('aov_theme');delete document.documentElement.dataset.theme}
  const isDark=THEME_MODE==='dark'||(!THEME_MODE&&Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
  const meta=document.querySelector('meta[name="theme-color"]');
- if(meta)meta.setAttribute('content',isDark?'#000000':'#f2f2f7');
+ if(meta)meta.setAttribute('content',isDark?'#07080b':'#eef0f5');
 }
 applyTheme(THEME_MODE);
 try{window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change',()=>{if(!THEME_MODE)applyTheme('')})}catch{}
@@ -3206,7 +3206,26 @@ function lightboxHtml(){
  const cap=LIGHTBOX.caption?`<div class="lb-cap-bar" data-stop="1">${esc(LIGHTBOX.caption)}</div>`:'<div style="height:20px"></div>';
  return `<div class="modal-bg lb" data-a="closelightbox"><div class="lb-top" data-stop="1"><button class="lb-btn" data-a="closelightbox" aria-label="Fermer">✕</button><div class="lb-who"><b>${esc(who)}</b>${when?`<small>${esc(when)}</small>`:''}</div><a class="lb-btn" href="${esc(src)}" download="duova-${Date.now()}.${ext}" aria-label="Enregistrer">↓</a></div><div class="lb-stage">${body}</div>${cap}</div>`;
 }
-function set(html){const a=document.activeElement,aid=a&&a.id,k={};app.querySelectorAll('input').forEach(i=>{k[i.id]=i.value});app.innerHTML=html;app.querySelectorAll('input').forEach(i=>{if(k[i.id])i.value=k[i.id]});if(aid){const f=$(aid);if(f)f.focus()}}
+let LAST_PAGE_KEY='',PAGE_ANIM_TO=0;
+function currentPageKey(){return `${room||''}:${room?VIEW:(ACCT?'acct':(name?(PENDING_JOIN?'inv':'home'):'onb'))}`}
+function set(html){
+ const pk=currentPageKey(),changed=pk!==LAST_PAGE_KEY;
+ LAST_PAGE_KEY=pk;
+ const a=document.activeElement,aid=a&&a.id,k={};
+ app.querySelectorAll('input').forEach(i=>{k[i.id]=i.value});
+ app.innerHTML=html;
+ if(changed&&(!room||VIEW!=='chat')){
+  app.classList.remove('page-enter');
+  void app.offsetWidth;
+  app.classList.add('page-enter');
+  clearTimeout(PAGE_ANIM_TO);
+  PAGE_ANIM_TO=setTimeout(()=>app.classList.remove('page-enter'),420);
+ }else if(!changed&&(!room||VIEW!=='chat')){
+  app.classList.remove('page-enter');
+ }
+ app.querySelectorAll('input').forEach(i=>{if(k[i.id])i.value=k[i.id]});
+ if(aid){const f=$(aid);if(f)f.focus()}
+}
 
 let FULL_VH=0,KB_TIMER=0;
 const TOUCH_KB=IS_IOS||Boolean(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches);
@@ -3296,17 +3315,17 @@ function inviteAcceptView(){
  const inv=PENDING_JOIN,pv=INVITE_PREVIEW;
  const topBar=inviteHeaderBar();
  if(pv?.loading){
-  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero"><p class="onb-kicker">Invitation · Code ${esc(inv)}</p><h1 class="onb-title">Invitation<br><em>en cours…</em></h1><p class="onb-lead">Vérification du salon chiffré.</p></div></div>${iosModalHtml()}`);
+  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">Invitation · Code ${esc(inv)}</p><h1 class="onb-title">Invitation<br><em>en cours…</em></h1><p class="onb-lead">Vérification du salon chiffré.</p></div></div></div>${iosModalHtml()}`);
  }
  if(pv&&['full','expired','deleted','not_found','key_required'].includes(pv.status)){
   const u=inviteUnavailableCopy(pv.status,true);
-  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section></div>${iosModalHtml()}`);
+  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><div class="onb-side"><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section></div></div></div>${iosModalHtml()}`);
  }
  const hostName=pv?.inviterName||'';
  const kicker=hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}</p>`;
  const titleHtml=hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Invitation prête,<br><em>rejoins le salon.</em>';
  const leadTxt=`Tu rejoins en tant que ${esc(name)} · Salon privé chiffré de bout en bout.`;
- return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><section class="onb-panel"><div class="onb-acts"><button class="btn onb-cta" data-a="acceptinvite"${INVITE_BUSY?' disabled':''}>${INVITE_BUSY?'Connexion…':'Accepter et rejoindre'}</button><button class="btn line onb-cta" data-a="cancelinvite"${INVITE_BUSY?' disabled':''}>Plus tard</button></div></section></div>${iosModalHtml()}`);
+ return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel"><div class="onb-acts"><button class="btn onb-cta" data-a="acceptinvite"${INVITE_BUSY?' disabled':''}>${INVITE_BUSY?'Connexion…':'Accepter et rejoindre'}</button><button class="btn line onb-cta" data-a="cancelinvite"${INVITE_BUSY?' disabled':''}>Plus tard</button></div></section></div></div></div>${iosModalHtml()}`);
 }
 
 function render(){
@@ -3320,7 +3339,7 @@ function render(){
   const topBar=inviteHeaderBar();
   if(inv&&pv&&!pv.loading&&['full','expired','deleted','not_found','key_required'].includes(pv.status)){
    const u=inviteUnavailableCopy(pv.status,false);
-   return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section>${installCta}</div>${iosModalHtml()}`);
+   return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><div class="onb-side"><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section>${installCta}</div></div></div>${iosModalHtml()}`);
   }
   const hostName=inv?(pv?.inviterName||''):'';
   const kicker=inv
@@ -3334,7 +3353,7 @@ function render(){
    ?`<input id="tcode" class="inp" maxlength="16" placeholder="Code de transfert (12 car.)" style="text-transform:uppercase;letter-spacing:.06em"><button class="btn onb-cta" data-a="usetransfer">Importer</button><p class="onb-note">Code généré depuis les Préférences de l’autre appareil.</p>`
    :`<div class="onb-field"><span id="nm-av" class="av${draft.length>=2?' on':''}">${ini(draft||'?')}</span><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(ONB_NAME_DRAFT)}" autocomplete="given-name"></div><button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Continuer'}</button>`;
   const dismissInv=inv?`<button class="link ctr" data-a="cancelinvite">Ignorer l’invitation</button>`:'';
-  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><section class="onb-panel"><div class="seg" role="tablist"><button role="tab" aria-selected="${ONB_TAB==='new'}" class="${ONB_TAB==='new'?'on':''}" data-a="onbtab:new">Nouveau</button><button role="tab" aria-selected="${ONB_TAB==='import'}" class="${ONB_TAB==='import'?'on':''}" data-a="onbtab:import">Importer</button></div>${tabBody}</section>${dismissInv}${installCta}</div>${iosModalHtml()}`);
+  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel"><div class="seg" role="tablist"><button role="tab" aria-selected="${ONB_TAB==='new'}" class="${ONB_TAB==='new'?'on':''}" data-a="onbtab:new">Nouveau</button><button role="tab" aria-selected="${ONB_TAB==='import'}" class="${ONB_TAB==='import'?'on':''}" data-a="onbtab:import">Importer</button></div>${tabBody}</section>${dismissInv}${installCta}</div></div></div>${iosModalHtml()}`);
  }
  if(!room&&PENDING_JOIN&&!ACCT){resetRelAccent();disposeLudoBoard();return inviteAcceptView()}
  if(!room){resetRelAccent();disposeLudoBoard();resetChatViewport();return ACCT?account():home()}
@@ -3523,6 +3542,7 @@ function ludoView(){
 
 function home(){
  resetRelAccent();
+ app.className='home-page';
  const entries=HOME===null?null:Object.entries(HOME);
  let listHtml='';
  if(entries===null){
@@ -3546,7 +3566,7 @@ function home(){
  }
  const topRight=`<button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button>`;
  const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="link ctr" data-a="installapp" style="color:var(--gold);justify-self:center">Installer l’application</button>`:'';
- set(hdr('',true,topRight)+offlineBanner()+`<section class="hero"><h1>Tes duos</h1><p>${ICO.lock}<span>Chiffré de bout en bout</span></p></section>${listHtml}<div class="home-acts"><button class="btn" data-a="create">Nouveau duo</button><div class="join-bar"><input id="code" maxlength="160" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}"><button class="jbtn" data-a="join">Rejoindre</button></div>${installCta}</div>${iosModalHtml()}${createSheetHtml()}`);
+ set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes duos</h1><p>${ICO.lock}<span>Chiffré de bout en bout</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><button class="btn" data-a="create">Nouveau duo</button><div class="join-bar"><input id="code" maxlength="160" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}"><button class="jbtn" data-a="join">Rejoindre</button></div>${installCta}</div></div>${iosModalHtml()}${createSheetHtml()}`);
 }
 
 function cardsView(){
@@ -4168,7 +4188,7 @@ function lookSheetHtml(){
  </div></div>`;
 }
 
-let CARD_ROOM='',SEEN_CARDS=new Set(),NEW_CARDS=new Map();
+let CARD_ROOM='',SEEN_CARDS=new Set(),NEW_CARDS=new Map(),SEEN_MSGS=new Set(),NEW_MSGS=new Map();
 function chat(){
  const g=ensureShape(G),o=g.players.find(p=>p.id!==me),s=sk(g),rel=relCfg(g),first=app.dataset.m!==room||app.dataset.v!=='chat'||!$('thread')||!$('panel')||!$('cmp-box')||!$('pin-bar');
  app.dataset.bubble=getBubbleStyle(g);
@@ -4180,14 +4200,24 @@ function chat(){
   $('thread')?.addEventListener('scroll',updateScrollBtn,{passive:true});
  }
  if(CARD_ROOM!==room){
-  CARD_ROOM=room;SEEN_CARDS=new Set();NEW_CARDS=new Map();
-  g.msgs.forEach(x=>{if(['card','blackcard','decide','recap','ludo'].includes(x.k))SEEN_CARDS.add(x.id)});
+  CARD_ROOM=room;SEEN_CARDS=new Set();NEW_CARDS=new Map();SEEN_MSGS=new Set();NEW_MSGS=new Map();
+  g.msgs.forEach(x=>{
+   if(['card','blackcard','decide','recap','ludo'].includes(x.k))SEEN_CARDS.add(x.id);
+   else if(x.id)SEEN_MSGS.add(x.id);
+  });
  }
  const nowTs=Date.now(),activeCardId=g.game?.turn?.cardId||'';
  const isNewCard=id=>{
   const exp=NEW_CARDS.get(id);
   if(exp){if(exp>nowTs)return true;NEW_CARDS.delete(id);return false}
   if(!SEEN_CARDS.has(id)){SEEN_CARDS.add(id);NEW_CARDS.set(id,nowTs+850);return true}
+  return false;
+ };
+ const isNewMsg=id=>{
+  if(!id)return false;
+  const exp=NEW_MSGS.get(id);
+  if(exp){if(exp>nowTs)return true;NEW_MSGS.delete(id);return false}
+  if(!SEEN_MSGS.has(id)){SEEN_MSGS.add(id);NEW_MSGS.set(id,nowTs+650);return true}
   return false;
  };
  syncChatViewport();
@@ -4240,7 +4270,8 @@ function chat(){
     const capHtml=hasVisual&&hasCap?`<div class="mcap">${esc(m.t)}</div>`:(!hasVisual?esc(m.t):'');
     bodyHtml=`${m.img?imgTag(m.img,m.id,tBadge):''}${m.video?vidTag(m.video,m.id,m.dur||0,tBadge):''}${m.audio?audioTag(m.id,m.dur):''}${capHtml}`;
    }
-   h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}"><div class="b ${m.by===me?'me':'th'}" data-a="selmsg:${m.id}">${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${BTAIL}</div>${renderReacts(m,starred)}</div>`;
+   const newCls=isNewMsg(m.id)?' is-new':'';
+   h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}${newCls}"><div class="b ${m.by===me?'me':'th'}" data-a="selmsg:${m.id}">${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${BTAIL}</div>${renderReacts(m,starred)}</div>`;
   }else if(m.k==='card'){
    const w=g.players.find(p=>p.id===m.by),th=AMBIANCES[m.theme]?.label;
    const klbl=m.duel?'Duel chrono':m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question';
@@ -4362,7 +4393,8 @@ function chat(){
    const shareBtn=m.game==='ludo'?'':`<button class="btn line sm" style="margin-top:6px" data-a="sharerecap:${m.id}">Partager l’image récap</button>`;
    h+=`<div class="recap-card${isNewCard(m.id)?' is-new':''}"><p class="eyebrow">${recapLbl}</p><p class="q">${esc(m.t)}</p><div class="recap-scores">${sc}</div>${trHtml}${shareBtn}</div>`;
   }else{
-   h+=`<div class="sysm${m.k==='res'?(m.ok?' ok':' ko'):''}">${esc(m.t)}</div>`;
+   const newSys=isNewMsg(m.id)?' is-new':'';
+   h+=`<div class="sysm${m.k==='res'?(m.ok?' ok':' ko'):''}${newSys}">${esc(m.t)}</div>`;
   }
  });
  const th=$('thread'),nb=first||th.scrollHeight-th.scrollTop-th.clientHeight<90;
