@@ -6628,12 +6628,12 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   cursor:pointer;
 }
 
-/* Bottom 5-tab icon bar (iOS Photos / Insta editor style) */
+/* Bottom 4-tab icon bar (iOS Photos / Insta editor style) */
 .pst-tabs{
   display:grid;
-  grid-template-columns:repeat(5,1fr);
+  grid-template-columns:repeat(4,1fr);
   border-top:1px solid var(--line);
-  padding:4px 4px 6px;
+  padding:4px 6px 6px;
 }
 .pst-tab{
   position:relative;
@@ -6646,7 +6646,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   align-items:center;
   justify-content:center;
   gap:3px;
-  font-size:10px;
+  font-size:10.5px;
   font-weight:500;
   color:var(--muted);
   cursor:pointer;
@@ -6665,7 +6665,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   top:-4px;
   left:50%;
   transform:translateX(-50%);
-  width:22px;
+  width:24px;
   height:2px;
   border-radius:99px;
   background:var(--text);
@@ -6707,48 +6707,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   100%{transform:rotate(360deg) scale(.98)}
 }
 
-/* 2. Prisme (spin) — seamless Instagram / Discord rotating gradient ring */
-.pav-a-spin .pav-fx{
-  inset:-3px;
-  z-index:0;
-  background:conic-gradient(from 0deg,var(--pav-hi),#60a5fa 24%,#ec4899 50%,#fbbf24 74%,var(--pav-c) 90%,var(--pav-hi));
-  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2.4px),#000 calc(100% - 1.5px));
-  mask:radial-gradient(farthest-side,transparent calc(100% - 2.4px),#000 calc(100% - 1.5px));
-  animation:pavSpin 3.6s linear infinite;
-}
-.pav-xs.pav-a-spin .pav-fx,.pav-sm.pav-a-spin .pav-fx{inset:-2.5px}
-.pav-acct.pav-a-spin .pav-fx{
-  inset:-4.5px;
-  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3.4px),#000 calc(100% - 2.3px));
-  mask:radial-gradient(farthest-side,transparent calc(100% - 3.4px),#000 calc(100% - 2.3px));
-}
-.pav-studio.pav-a-spin .pav-fx{
-  inset:-7px;
-  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 3.6px));
-  mask:radial-gradient(farthest-side,transparent calc(100% - 5px),#000 calc(100% - 3.6px));
-}
-@keyframes pavSpin{
-  to{transform:rotate(360deg)}
-}
-
-/* 3. Ondes (float) — crisp concentric SVG sonar rings (avatar stays steady) */
-.pav-svg-wave{z-index:-1}
-.pav-svg-wave .wv{
-  stroke:var(--pav-hi);
-  transform-origin:60px 60px;
-  opacity:0;
-  animation:pavWave 3s cubic-bezier(.16,.7,.3,1) infinite;
-}
-.pav-svg-wave .w2{
-  stroke:var(--pav-c);
-  animation-delay:1.5s;
-}
-@keyframes pavWave{
-  0%{transform:scale(.96);opacity:.62}
-  100%{transform:scale(1.22);opacity:0}
-}
-
-/* 4. Reflet (shine) — subtle luxury glass diagonal sheen */
+/* 2. Reflet (shine) — subtle luxury glass diagonal sheen */
 .pav-shine{
   position:absolute;
   inset:-35%;
@@ -6765,7 +6724,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   94%,100%{transform:translateX(115%);opacity:0}
 }
 
-/* 5. Étoiles (spark) — razor-sharp 4-point SVG diamond sparkles */
+/* 3. Étoiles (spark) — razor-sharp 4-point SVG diamond sparkles */
 .pav-svg-spark{
   inset:-11%;
   width:122%;
@@ -6788,35 +6747,16 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   45%,55%{opacity:.95;transform:scale(1) rotate(0deg)}
 }
 
-/* 6. Néon (beat) — dual counter-rotating precision SVG glow arcs */
-.pav-svg-neon{
-  inset:-6%;
-  width:112%;
-  height:112%;
-  z-index:2;
+.pst-even,
+.pst-anim-rail{
+  justify-content:space-evenly;
+  -webkit-mask-image:none;
+  mask-image:none;
+  overflow:visible;
 }
-.pav-svg-neon .na{
-  transform-origin:60px 60px;
-}
-.pav-svg-neon .n1{
-  stroke:var(--pav-hi);
-  filter:drop-shadow(0 0 3.5px var(--pav-c));
-  animation:pavSpin 3.2s linear infinite;
-}
-.pav-svg-neon .n2{
-  stroke:var(--pav-c);
-  opacity:.82;
-  filter:drop-shadow(0 0 3px var(--pav-hi));
-  animation:pavSpinRev 4.6s linear infinite;
-}
-@keyframes pavSpinRev{
-  to{transform:rotate(-360deg)}
-}
-
-.pst-anim-rail{gap:8px}
-.pst-anim-rail .pst-item{padding:4px 4px 2px;min-width:62px}
+.pst-anim-rail .pst-item{padding:4px 4px 2px;min-width:66px}
 .pst-anim-rail .pst-thumb{padding:6px;overflow:visible}
-.pst-anim-rail .pst-thumb .pav-md{--pav-sz:38px;font-size:14px}
+.pst-anim-rail .pst-thumb .pav-md{--pav-sz:40px;font-size:14.5px}
 
 /* Tappable chat header profile trigger */
 .who-av-btn,

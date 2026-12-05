@@ -722,10 +722,10 @@ function sanitizeRoomState(raw) {
   }
   let profilesMap;
   if (raw.profiles && typeof raw.profiles === 'object' && !Array.isArray(raw.profiles)) {
-    const allowedStyles = new Set(['classic', 'solid', 'ring', 'status', 'vip', 'unique']);
+    const allowedStyles = new Set(['classic', 'ring', 'status', 'vip']);
     const allowedColors = new Set(['violet', 'gold', 'ruby', 'ocean', 'emerald', 'sunset', 'slate']);
     const allowedBadges = new Set(['star', 'heart', 'flame', 'bolt', 'moon', 'diamond']);
-    const allowedAnims = new Set(['none', 'pulse', 'spin', 'float', 'shine', 'spark', 'beat']);
+    const allowedAnims = new Set(['none', 'pulse', 'shine', 'spark']);
     const clean = {};
     for (const [pid, pr] of Object.entries(raw.profiles).slice(0, 4)) {
       if (!ID_RE.test(pid) || !pr || typeof pr !== 'object' || Array.isArray(pr)) continue;

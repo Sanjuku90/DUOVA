@@ -120,11 +120,9 @@ LS.removeItem('aov_chat_theme');
 let LOOK_OPEN=false,LOOK_DRAFT=BUBBLE_STYLE;
 const PROF_STYLES=[
  {id:'classic',num:1,label:'Classique',short:'Classique',sub:'Sans contour'},
- {id:'solid',num:2,label:'Fond coloré',short:'Coloré',sub:'Fond teinté'},
- {id:'ring',num:3,label:'Anneau premium',short:'Anneau',sub:'Contour dégradé'},
- {id:'status',num:4,label:'Statut intégré',short:'Statut',sub:'Point en ligne'},
- {id:'vip',num:5,label:'Cercle VIP',short:'VIP',sub:'Couronne'},
- {id:'unique',num:6,label:'Style unique',short:'Badge',sub:'Icône dédiée'}
+ {id:'ring',num:2,label:'Anneau premium',short:'Anneau',sub:'Contour dégradé'},
+ {id:'status',num:3,label:'Statut intégré',short:'Statut',sub:'Point en ligne'},
+ {id:'vip',num:4,label:'Cercle VIP',short:'VIP',sub:'Couronne'}
 ];
 const PROF_COLORS={
  violet:{label:'Violet',hex:'#7c3aed',hi:'#a855f7',ring:'linear-gradient(135deg,#60a5fa,#a855f7 48%,#ec4899 82%,#fbbf24)'},
@@ -146,11 +144,8 @@ const PROF_BADGES={
 const PROF_ANIMS=[
  {id:'none',label:'Fixe',sub:'Sans animation'},
  {id:'pulse',label:'Aurore',sub:'Halo fluide dégradé'},
- {id:'spin',label:'Prisme',sub:'Anneau continu en rotation'},
- {id:'float',label:'Ondes',sub:'Cercles sonar discrets'},
  {id:'shine',label:'Reflet',sub:'Éclat verre satiné'},
- {id:'spark',label:'Étoiles',sub:'Étincelles vectorielles'},
- {id:'beat',label:'Néon',sub:'Arcs lumineux croisés'}
+ {id:'spark',label:'Étoiles',sub:'Étincelles vectorielles'}
 ];
 const PROF_ANIM_IDS=new Set(PROF_ANIMS.map(a=>a.id));
 const CROWN_SVG='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3zm0-2L1.8 6.8 7.5 11 12 4.5 16.5 11l5.7-4.2L21 16z"/></svg>';
@@ -188,19 +183,33 @@ function isProfileDifferent(a,b){
  if(!a||!b)return true;
  return a.img!==b.img||a.style!==b.style||a.color!==b.color||a.badge!==b.badge||(a.anim||'none')!==(b.anim||'none')||(a.bio||'')!==(b.bio||'');
 }
+function shouldPushMyProfile(g){
+ if(!g||!me)return false;
+ const inRoom=g.profiles?.[me]?normProfile(g.profiles[me]):null;
+ if(!inRoom)return hasCustomProfile(MY_PROFILE);
+ return (MY_PROFILE.updatedAt||0)>=(inRoom.updatedAt||0)&&isProfileDifferent(inRoom,MY_PROFILE);
+}
+async function syncMyProfileToRooms(excludeRoom=null,opts={}){
+ if(!navigator.onLine||!me)return;
+ const syncName=Boolean(opts.syncName);
+ const targets=rooms().filter(c=>c&&c!==excludeRoom&&getRoomKey(c));
+ await Promise.all(targets.map(c=>mut(st=>{
+  let changed=false;
+  const inRoom=st.profiles?.[me]?normProfile(st.profiles[me]):null;
+  if(isProfileDifferent(inRoom,MY_PROFILE)){
+   st.profiles=st.profiles||{};
+   st.profiles[me]=MY_PROFILE;
+   changed=true;
+  }
+  if(syncName&&name){
+   const p=st.players?.find(x=>x.id===me);
+   if(p&&p.name!==name){p.name=name;changed=true}
+  }
+  return changed?undefined:false;
+ },c,'','',true).catch(()=>{})));
+}
 let PROF_INFO_OPEN=false,PROF_VIEW_ID='';
-const PROF_FILTERS=[
- {id:'none',label:'Original',css:''},
- {id:'warm',label:'Chaud',css:'brightness(1.04) contrast(1.04) saturate(1.2) sepia(0.14)'},
- {id:'cool',label:'Froid',css:'brightness(1.03) contrast(1.06) saturate(0.92) hue-rotate(-8deg)'},
- {id:'vivid',label:'Éclat',css:'brightness(1.04) contrast(1.15) saturate(1.34)'},
- {id:'film',label:'Argentique',css:'brightness(1.04) contrast(0.93) saturate(0.84) sepia(0.24)'},
- {id:'soft',label:'Doux',css:'brightness(1.08) contrast(0.91) saturate(0.95)'},
- {id:'mono',label:'N&B',css:'grayscale(1) contrast(1.18) brightness(1.03)'}
-];
-const PROF_FILTER_MAP=Object.fromEntries(PROF_FILTERS.map(f=>[f.id,f]));
-const PROF_SYMBOLS=['✦','🌙','🔥','⚡','🎧','🌿','💎','🫶','🦋','🌊'];
-function defaultProfCrop(){return {z:1,x:0,y:0,rot:0,flip:false,flt:'none',bri:0,con:0,dirty:false,isPng:false}}
+function defaultProfCrop(){return {z:1,x:0,y:0,rot:0,flip:false,bri:0,con:0,dirty:false,isPng:false}}
 let PROF_OPEN=false,PROF_TAB='style',PROF_ADJ='zoom',PROF_STAGE_BG='',PROF_CTX_PREV=false,PROF_DRAFT=null,PROF_RAW=null,PROF_CROP=defaultProfCrop(),PROF_DRAG=null,PROF_PINCH=null,PROF_PTRS=new Map(),PROF_LAST_TAP=0;
 function clampProfCrop(c=PROF_CROP){
  const z=Math.max(1,Math.min(2.8,Number(c.z)||1));
@@ -210,15 +219,12 @@ function clampProfCrop(c=PROF_CROP){
  c.y=Math.max(-lim,Math.min(lim,Number(c.y)||0));
  c.rot=((Math.round(Number(c.rot)||0)%360)+360)%360;
  c.flip=Boolean(c.flip);
- c.flt=PROF_FILTER_MAP[c.flt]?c.flt:'none';
  c.bri=Math.max(-30,Math.min(30,Math.round(Number(c.bri)||0)));
  c.con=Math.max(-30,Math.min(30,Math.round(Number(c.con)||0)));
  return c;
 }
 function buildProfFilterCss(c=PROF_CROP){
  const parts=[];
- const base=PROF_FILTER_MAP[c.flt]?.css;
- if(base)parts.push(base);
  if(c.bri)parts.push(`brightness(${(1+c.bri/100).toFixed(2)})`);
  if(c.con)parts.push(`contrast(${(1+c.con/100).toFixed(2)})`);
  return parts.join(' ');
@@ -230,7 +236,7 @@ function buildProfTransformCss(c=PROF_CROP){
  return `translate(${c.x.toFixed(2)}%, ${c.y.toFixed(2)}%) scale(${sx}, ${sy})${rot}`;
 }
 function isProfCropModified(c=PROF_CROP){
- return c.z>1.005||Math.abs(c.x)>0.2||Math.abs(c.y)>0.2||c.rot!==0||c.flip||c.flt!=='none'||c.bri!==0||c.con!==0;
+ return c.z>1.005||Math.abs(c.x)>0.2||Math.abs(c.y)>0.2||c.rot!==0||c.flip||c.bri!==0||c.con!==0;
 }
 function isProfDirty(){
  if(!PROF_DRAFT)return false;
@@ -310,10 +316,9 @@ function bakeAvatarCrop(imgObj,crop,isPng=false){
  if(flt&&!supportsFilter){
   try{
    const id=ctx.getImageData(0,0,out,out),d=id.data;
-   const bMul=1+(crop.bri||0)/100,cMul=1+(crop.con||0)/100,isMono=crop.flt==='mono';
+   const bMul=1+(crop.bri||0)/100,cMul=1+(crop.con||0)/100;
    for(let i=0;i<d.length;i+=4){
-    let r=d[i]*bMul,g=d[i+1]*bMul,b=d[i+2]*bMul;
-    if(isMono){const l=0.299*r+0.587*g+0.114*b;r=g=b=l}
+    const r=d[i]*bMul,g=d[i+1]*bMul,b=d[i+2]*bMul;
     d[i]=Math.max(0,Math.min(255,(r-128)*cMul+128));
     d[i+1]=Math.max(0,Math.min(255,(g-128)*cMul+128));
     d[i+2]=Math.max(0,Math.min(255,(b-128)*cMul+128));
@@ -919,7 +924,7 @@ const S={
  },
  async del(c){try{await api('/api/rooms/'+encodeURIComponent(c),{method:'DELETE',headers:authHeaders()})}catch(e){if(e.status!==404&&e.status!==410)throw e}forgetRoom(c)}
 };
-async function mut(fn,c=room,joinTok='',keyOverride=''){
+async function mut(fn,c=room,joinTok='',keyOverride='',silent=false){
  if(!c)return null;
  try{for(let i=0;i<5;i++){
   let cur=await S.get(c,joinTok,keyOverride);
@@ -927,15 +932,15 @@ async function mut(fn,c=room,joinTok='',keyOverride=''){
    const local=(c===room&&G)?G:await cacheGetRoom(c);
    if(local&&(keyOverride||getRoomKey(c)))cur=await S.restore(c,local).catch(e=>{if(e.deleted)throw e;return null});
   }
-  if(!cur){toast('Salon introuvable.');return null}
+  if(!cur){if(!silent)toast('Salon introuvable.');return null}
   const prevSk=cur.streak?.n||0;
   const g=ensureShape(structuredClone(cur)),rev=g.rev||0,r=fn(g);
-  if(r===false)return null;if(typeof r==='string'){toast(r);return null}
+  if(r===false)return null;if(typeof r==='string'){if(!silent)toast(r);return null}
   g.rev=rev+1;
-  if(await S.put(c,g,rev,joinTok)){if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;render()}return g}
- }toast('Réseau chargé, réessaie.')}catch(e){
+  if(await S.put(c,g,rev,joinTok)){if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;render()}else if(HOME&&HOME[c]){HOME[c]=g}return g}
+ }if(!silent)toast('Réseau chargé, réessaie.')}catch(e){
   if(e?.deleted){gone(c,Boolean(e.expired));return null}
-  toast(e.message||'Synchronisation impossible')
+  if(!silent)toast(e.message||'Synchronisation impossible')
  }
  return null}
 
@@ -1019,8 +1024,8 @@ function enter(c,g){
  syncPushSubscriptions(true);
  if(history.state?.duovaRoom!==c){try{history.pushState({duovaRoom:c},'','/')}catch{}}
  subscribe();render();
- if(hasCustomProfile(MY_PROFILE)&&isProfileDifferent(G.profiles?.[me],MY_PROFILE)){
-  mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c).catch(()=>{});
+ if(shouldPushMyProfile(G)){
+  mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c,'','',true).catch(()=>{});
  }
 }
 window.addEventListener('popstate',()=>{if(room&&!history.state?.duovaRoom)detach(true)});
@@ -1376,6 +1381,9 @@ async function loadHome(){
     if(isNewerSnap(s,HOME[c])||(s.rev||0)>=(HOME[c]?.rev||0)){
      HOME[c]=s;
      cacheSaveRoom(c,s);
+    }
+    if(getRoomKey(c)&&shouldPushMyProfile(s)){
+     mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c,'','',true).catch(()=>{});
     }
    }else if(s===null&&HOME[c]&&getRoomKey(c)){
     const rs=await S.restore(c,HOME[c]).catch(e=>{if(e.deleted)throw e;return null});
@@ -1932,6 +1940,7 @@ const ACT={
   PROF_INFO_OPEN=false;
   render();
   toast('Profil mis à jour');
+  syncMyProfileToRooms(null,{syncName:true});
  },
  openprofile(){
   MENU=false;ROOM_SET_OPEN=false;LOOK_OPEN=false;PROF_VIEW_ID='';
@@ -1953,7 +1962,7 @@ const ACT={
   else render();
  },
  setproftab(t){
-  if(!['style','anim','color','filter','crop'].includes(t))return;
+  if(!['style','anim','color','crop'].includes(t))return;
   PROF_TAB=t;
   if(room&&VIEW==='chat')renderChatSheets();
   else render();
@@ -2001,31 +2010,6 @@ const ACT={
  setprofcolor(col){
   if(!PROF_DRAFT||!PROF_COLORS[col])return;
   PROF_DRAFT.color=col;
-  if(room&&VIEW==='chat')renderChatSheets();
-  else render();
-  applyProfStageTransform();
- },
- setprofbadge(bd){
-  if(!PROF_DRAFT||!PROF_BADGES[bd])return;
-  PROF_DRAFT.badge=bd;
-  if(room&&VIEW==='chat')renderChatSheets();
-  else render();
-  applyProfStageTransform();
- },
- setproffilter(fid){
-  if(!PROF_FILTER_MAP[fid])return;
-  PROF_CROP.flt=fid;
-  PROF_CROP.dirty=Boolean(PROF_RAW||isProfCropModified());
-  if(room&&VIEW==='chat')renderChatSheets();
-  else render();
-  applyProfStageTransform();
- },
- setprofsym(sym){
-  if(!PROF_DRAFT||!sym)return;
-  const dataUrl=renderSymbolAvatar(sym,PROF_DRAFT.color);
-  PROF_RAW=dataUrl;
-  PROF_DRAFT.img=dataUrl;
-  PROF_CROP={...defaultProfCrop(),dirty:true,isPng:true};
   if(room&&VIEW==='chat')renderChatSheets();
   else render();
   applyProfStageTransform();
@@ -2126,10 +2110,12 @@ const ACT={
   if(room&&G){
    renderChatSheets();
    await mut(g=>{g.profiles=g.profiles||{};g.profiles[me]=MY_PROFILE});
+   syncMyProfileToRooms(room);
    toast('Profil mis à jour');
   }else{
    render();
    toast('Profil enregistré');
+   syncMyProfileToRooms();
   }
  },
  openexp(){
@@ -3427,7 +3413,7 @@ document.addEventListener('change',async e=>{
      PROF_RAW=null;
      PROF_DRAFT.img=gifUrl;
      PROF_CROP=defaultProfCrop();
-     if(!PROF_OPEN){saveLocalProfile(PROF_DRAFT);PROF_DRAFT=null;render();toast('GIF animé ajouté')}
+     if(!PROF_OPEN){saveLocalProfile(PROF_DRAFT);PROF_DRAFT=null;render();toast('GIF animé ajouté');syncMyProfileToRooms()}
      else if(room&&VIEW==='chat'){renderChatSheets();applyProfStageTransform();toast('GIF animé importé')}
      else{render();applyProfStageTransform();toast('GIF animé importé')}
      return;
@@ -3448,7 +3434,7 @@ document.addEventListener('change',async e=>{
    PROF_RAW=rawUrl;
    PROF_DRAFT.img=thumbUrl;
    PROF_CROP={...defaultProfCrop(),dirty:true,isPng};
-   if(!PROF_OPEN){saveLocalProfile(PROF_DRAFT);PROF_DRAFT=null;PROF_RAW=null;render();toast('Photo de profil ajoutée')}
+   if(!PROF_OPEN){saveLocalProfile(PROF_DRAFT);PROF_DRAFT=null;PROF_RAW=null;render();toast('Photo de profil ajoutée');syncMyProfileToRooms()}
    else if(room&&VIEW==='chat'){renderChatSheets();applyProfStageTransform()}
    else{render();applyProfStageTransform()}
   }catch(err){toast('Photo impossible : '+(err?.message||'erreur'))}
@@ -3675,8 +3661,6 @@ function relIcon(k){
 const BTAIL='<svg class="btail" viewBox="0 0 22 22" aria-hidden="true"><path fill="currentColor" d="M0 22L16 4C16 12.5 17.8 18 21.3 20.5C21.8 20.8 21.6 21.7 20.9 21.8C15.2 22 7.5 22 0 22Z"/></svg>';
 const ini=n=>esc([...(n||'?')][0].toUpperCase());
 const PAV_SVG_SPARK='<svg class="pav-svg pav-svg-spark" viewBox="0 0 120 120" aria-hidden="true"><path class="sp s1" d="M20 10L22 17L29 19L22 21L20 28L18 21L11 19L18 17Z"/><path class="sp s2" d="M101 16L102.6 21.4L108 23L102.6 24.6L101 30L99.4 24.6L94 23L99.4 21.4Z"/><path class="sp s3" d="M102 88L104 94.5L110.5 96.5L104 98.5L102 105L100 98.5L93.5 96.5L100 94.5Z"/><path class="sp s4" d="M16 86L17.4 90.6L22 92L17.4 93.4L16 98L14.6 93.4L10 92L14.6 90.6Z"/></svg>';
-const PAV_SVG_NEON='<svg class="pav-svg pav-svg-neon" viewBox="0 0 120 120" aria-hidden="true"><circle class="na n1" cx="60" cy="60" r="56" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="92 260"/><circle class="na n2" cx="60" cy="60" r="56" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="62 290"/></svg>';
-const PAV_SVG_WAVE='<svg class="pav-svg pav-svg-wave" viewBox="0 0 120 120" aria-hidden="true"><circle class="wv w1" cx="60" cy="60" r="50" fill="none" stroke-width="1.6"/><circle class="wv w2" cx="60" cy="60" r="50" fill="none" stroke-width="1.6"/></svg>';
 function renderAvatar(prof,label,opts={}){
  const p=prof?normProfile(prof):null;
  const size=opts.size||'md';
@@ -3684,7 +3668,6 @@ function renderAvatar(prof,label,opts={}){
  const an=p?.anim&&p.anim!=='none'?p.anim:'';
  const colKey=p?.color||'violet';
  const col=PROF_COLORS[colKey]||PROF_COLORS.violet;
- const bd=PROF_BADGES[p?.badge||'star']||PROF_BADGES.star;
  const imgSrc=p?.img?safeMediaSrc(p.img,'img'):'';
  const idAttr=opts.id?` id="${esc(opts.id)}"`:'';
  const clsExtra=opts.cls?' '+opts.cls:'';
@@ -3692,11 +3675,7 @@ function renderAvatar(prof,label,opts={}){
  const showOnline=opts.online===true;
  const forceDot=opts.forceDot===true;
  const shineEl=an==='shine'?'<span class="pav-shine" aria-hidden="true"></span>':'';
- let fxEl='';
- if(an==='pulse'||an==='spin')fxEl='<span class="pav-fx" aria-hidden="true"></span>';
- else if(an==='float')fxEl=PAV_SVG_WAVE;
- else if(an==='spark')fxEl=PAV_SVG_SPARK;
- else if(an==='beat')fxEl=PAV_SVG_NEON;
+ const fxEl=an==='pulse'?'<span class="pav-fx" aria-hidden="true"></span>':an==='spark'?PAV_SVG_SPARK:'';
  const inner=(imgSrc?`<img class="pav-img" src="${esc(imgSrc)}" alt="${esc(label||'Profil')}">`:`<span class="pav-ini">${ini(label)}</span>`)+shineEl;
  let deco='';
  if(st==='status'&&(showOnline||forceDot)){
@@ -3705,8 +3684,6 @@ function renderAvatar(prof,label,opts={}){
   deco='<span class="pav-dot off" aria-hidden="true"></span>';
  }else if(st==='vip'){
   deco=`<span class="pav-crown" aria-hidden="true">${CROWN_SVG}</span>`;
- }else if(st==='unique'){
-  deco=`<span class="pav-badge" aria-hidden="true">${bd.svg}</span>`;
  }
  return `<span${idAttr} class="pav pav-${size} pav-s-${st}${animCls}${imgSrc?' has-img':''}${clsExtra}" style="--pav-c:${col.hex};--pav-hi:${col.hi};--pav-ring:${col.ring}">${fxEl}<span class="pav-arc" aria-hidden="true"></span><span class="pav-core">${inner}</span>${deco}</span>`;
 }
@@ -4917,9 +4894,7 @@ function profileSheetHtml(){
  }).join('')}</div>
  <div class="pst-meta-line"><span>${esc(animObj.label)}</span><i aria-hidden="true">·</i><em>${isGif?'GIF animé actif · ':''}${esc(animObj.sub)}</em></div>`;
 
- const badgeStrip=d.style==='unique'
-  ?`<div class="pst-subrow" aria-label="Badge"><span class="pst-sublbl">Badge</span><div class="pst-badges">${Object.entries(PROF_BADGES).map(([k,v])=>`<button type="button" class="pst-bd${d.badge===k?' on':''}" data-a="setprofbadge:${k}" aria-label="${esc(v.label)}" title="${esc(v.label)}">${v.svg}</button>`).join('')}</div></div>`
-  :`<div class="pst-meta-line"><span>${esc(styleObj.label)}</span><i aria-hidden="true">·</i><em>${esc(styleObj.sub)}</em></div>`;
+ const styleMeta=`<div class="pst-meta-line"><span>${esc(styleObj.label)}</span><i aria-hidden="true">·</i><em>${esc(styleObj.sub)}</em></div>`;
 
  const colorHint=hasImg&&d.style==='classic'&&(!d.anim||d.anim==='none')
   ?`<button type="button" class="pst-hint-cta" data-a="setprofstyle:ring">Appliquer sur un anneau ›</button>`
@@ -4928,21 +4903,6 @@ function profileSheetHtml(){
   <div class="pst-swatches">${Object.entries(PROF_COLORS).map(([k,v])=>`<button type="button" class="pst-sw${d.color===k?' on':''}" data-a="setprofcolor:${k}" style="--sw:${v.hex};--sw-hi:${v.hi};--sw-ring:${v.ring}" aria-label="${esc(v.label)}" title="${esc(v.label)}">${d.color===k?ICO.check:''}</button>`).join('')}</div>
   ${colorHint}
  </div>`;
-
- const filterHtml=hasImg
-  ?`<div class="pst-rail pst-flt-rail">${PROF_FILTERS.map(f=>{
-    const on=PROF_CROP.flt===f.id;
-    const src=esc(d.img||PROF_RAW);
-    return `<button type="button" class="pst-flt${on?' on':''}" data-a="setproffilter:${f.id}" aria-pressed="${on}">
-     <span class="pst-flt-box"><img src="${src}" alt="" style="filter:${f.css||'none'}"></span>
-     <span class="pst-lbl">${esc(f.label)}</span>
-    </button>`;
-   }).join('')}</div>
-   <div class="pst-meta-line"><span>Filtre</span><i aria-hidden="true">·</i><em>${isGif?'Un filtre fige le GIF · ':''}${esc(PROF_FILTER_MAP[PROF_CROP.flt]?.label||'Original')}</em></div>`
-  :`<div class="pst-sym-wrap">
-   <span class="pst-sublbl">Avatar express</span>
-   <div class="pst-rail pst-sym-rail">${PROF_SYMBOLS.map(sym=>`<button type="button" class="pst-sym" data-a="setprofsym:${sym}" style="--sw:${colObj.hex};--sw-hi:${colObj.hi}" aria-label="Avatar ${sym}">${sym}</button>`).join('')}</div>
-  </div>`;
 
  const adjCfg=PROF_ADJ==='bri'?{min:-30,max:30,step:1,val:PROF_CROP.bri,lo:'−',hi:'+'}
   :PROF_ADJ==='con'?{min:-30,max:30,step:1,val:PROF_CROP.con,lo:'◐',hi:'●'}
@@ -4980,7 +4940,7 @@ function profileSheetHtml(){
    </div>
   </div>`;
 
- const panelBody=PROF_TAB==='anim'?animHtml:PROF_TAB==='color'?colorHtml:PROF_TAB==='filter'?filterHtml:PROF_TAB==='crop'?cropHtml:`<div class="pst-rail">${railHtml}</div>${badgeStrip}`;
+ const panelBody=PROF_TAB==='anim'?animHtml:PROF_TAB==='color'?colorHtml:PROF_TAB==='crop'?cropHtml:`<div class="pst-rail pst-even">${railHtml}</div>${styleMeta}`;
  const heroStyle=`--pav-c:${colObj.hex};--pav-hi:${colObj.hi};--pav-ring:${colObj.ring}`;
  const heroHtml=renderAvatar(heroProf,previewLbl,{size:'studio',id:'pstudio-hero',forceDot:true}).replace('<img class="pav-img"',`<img class="pav-img"${imgStyleAttr}`);
  const bgLbl=PROF_STAGE_BG==='dark'?'Sombre':PROF_STAGE_BG==='light'?'Clair':'Fond';
@@ -5031,7 +4991,6 @@ function profileSheetHtml(){
      <button type="button" role="tab" aria-selected="${PROF_TAB==='style'}" class="pst-tab${PROF_TAB==='style'?' on':''}" data-a="setproftab:style">${iRing}<span>Cercle</span></button>
      <button type="button" role="tab" aria-selected="${PROF_TAB==='anim'}" class="pst-tab${PROF_TAB==='anim'?' on':''}" data-a="setproftab:anim">${iAnim}<span>Animer</span></button>
      <button type="button" role="tab" aria-selected="${PROF_TAB==='color'}" class="pst-tab${PROF_TAB==='color'?' on':''}" data-a="setproftab:color">${iPal}<span>Couleur</span></button>
-     <button type="button" role="tab" aria-selected="${PROF_TAB==='filter'}" class="pst-tab${PROF_TAB==='filter'?' on':''}" data-a="setproftab:filter">${iFlt}<span>${hasImg?'Filtres':'Express'}</span></button>
      <button type="button" role="tab" aria-selected="${PROF_TAB==='crop'}" class="pst-tab${PROF_TAB==='crop'?' on':''}" data-a="setproftab:crop">${iCrop}<span>Retouche</span></button>
     </nav>
    </div>

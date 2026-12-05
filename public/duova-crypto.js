@@ -92,6 +92,7 @@ async function encryptRoomState(g, rkey) {
     memories: g.memories,
     weather: g.weather,
     blackCard: g.blackCard,
+    profiles: g.profiles,
   };
   const ct = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv },
