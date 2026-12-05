@@ -1522,7 +1522,7 @@ const ACT={
  back(){ACCT=false;SHOW_SYNC=false;render()},
  view(v){
   const raw=v||'chat';
-  if(['space','wishlist','dates','goals','bets','capsules'].includes(raw)){
+  if(['space','wishlist','dates','goals'].includes(raw)){
    VIEW='space';
    if(raw!=='space')SPACE_TAB=raw;
   }else{
@@ -1530,7 +1530,7 @@ const ACT={
   }
   MENU=false;SETUP=false;ROOM_SET_OPEN=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LUDO_RESET_ASK=false;render();
  },
- spacetab(t){if(['wishlist','dates','goals','bets','capsules'].includes(t)){SPACE_TAB=t;render()}},
+ spacetab(t){if(['wishlist','dates','goals'].includes(t)){SPACE_TAB=t;render()}},
  openroomset(){MENU=false;SETUP=false;PLUS_MENU=false;ROOM_SET_OPEN=true;render()},
  cancelroomset(){ROOM_SET_OPEN=false;render()},
  ludomute(){const apiObj=window.DUOVA_LUDO;if(!apiObj)return;apiObj.setMuted(!apiObj.isMuted());render()},
@@ -3986,15 +3986,13 @@ function capsulesBodyHtml(g){
 
 function spaceView(){
  const g=ensureShape(G),rel=relCfg(g);
- if(!['wishlist','dates','goals','bets','capsules'].includes(SPACE_TAB))SPACE_TAB='wishlist';
+ if(!['wishlist','dates','goals'].includes(SPACE_TAB))SPACE_TAB='wishlist';
  const tabs=[
   ['wishlist',`Envies (${g.wishlist.length})`],
   ['dates',`Dates (${g.dates.length})`],
-  ['goals',`${rel.piggyLabel==='Cagnotte sorties'?'Cagnotte':'Tirelire'} (${g.goals.length})`],
-  ['bets',`Paris (${g.bets.length})`],
-  ['capsules',`Capsules (${g.capsules.length})`]
+  ['goals',`${rel.piggyLabel==='Cagnotte sorties'?'Cagnotte':'Tirelire'} (${g.goals.length})`]
  ].map(([k,lbl])=>`<button role="tab" aria-selected="${SPACE_TAB===k}" class="nav-tab${SPACE_TAB===k?' on':''}" data-a="spacetab:${k}">${esc(lbl)}</button>`).join('');
- const body=SPACE_TAB==='dates'?datesBodyHtml(g):SPACE_TAB==='goals'?goalsBodyHtml(g):SPACE_TAB==='bets'?betsBodyHtml(g):SPACE_TAB==='capsules'?capsulesBodyHtml(g):wishlistBodyHtml(g);
+ const body=SPACE_TAB==='dates'?datesBodyHtml(g):SPACE_TAB==='goals'?goalsBodyHtml(g):wishlistBodyHtml(g);
  const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Espace à deux</span><span style="width:54px;flex:none"></span></header>`;
  set(navTop+offlineBanner()+`<div class="nav-tabs" role="tablist">${tabs}</div>${body}`);
 }
@@ -4007,10 +4005,6 @@ function setupSheetHtml(){
  const tabSeg=`<div class="seg" role="tablist"><button role="tab" aria-selected="${SETUP_TAB==='aov'}" class="${SETUP_TAB==='aov'?'on':''}" data-a="setuptab:aov">Action ou Vérité</button><button role="tab" aria-selected="${SETUP_TAB==='exp'}" class="${SETUP_TAB==='exp'?'on':''}" data-a="setuptab:exp">Expériences</button></div>`;
  const body=SETUP_TAB==='exp'
   ?`<div class="exp-list">
-   <button class="exp-row" data-a="openritual"><span class="exp-ico">☀️</span><span class="exp-txt"><b>Carte du jour</b><small>Question secrète &amp; révélation simultanée</small></span><span class="chev">›</span></button>
-   <button class="exp-row" data-a="startknowme"><span class="exp-ico">💫</span><span class="exp-txt"><b>Qui me connaît le mieux ?</b><small>4 questions en secret, score de complicité</small></span><span class="chev">›</span></button>
-   <button class="exp-row" data-a="startmirror"><span class="exp-ico">🪞</span><span class="exp-txt"><b>Le Miroir</b><small>Perception croisée et angles morts</small></span><span class="chev">›</span></button>
-   <button class="exp-row" data-a="startquest"><span class="exp-ico">📍</span><span class="exp-txt"><b>Quête dans la vraie vie</b><small>Défi photo ou indice à vivre dehors</small></span><span class="chev">›</span></button>
    <button class="exp-row" data-a="startblackcard"><span class="exp-ico">🖤</span><span class="exp-txt"><b>La Carte Noire</b><small>1 fois par mois · 3 min d’écoute</small></span><span class="chev">›</span></button>
    <button class="exp-row" data-a="view:ludo"><span class="exp-ico">🎲</span><span class="exp-txt"><b>Ludo 2D en duo</b><small>Plateau synchronisé avec votre partenaire</small></span><span class="chev">›</span></button>
   </div>`
