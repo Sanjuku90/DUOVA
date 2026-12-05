@@ -223,10 +223,10 @@ a:focus-visible {
 }
 
 .die-face {
-  width: 46px;
-  height: 46px;
+  width: 48px;
+  height: 48px;
   padding: 0;
-  border-radius: 12px;
+  border-radius: 13px;
   border: 1px solid var(--border);
   background: linear-gradient(180deg, color-mix(in srgb, #fff 5%, var(--panel-alt)), var(--panel-alt));
   color: var(--text);
@@ -234,6 +234,7 @@ a:focus-visible {
   place-items: center;
   flex: none;
   cursor: pointer;
+  overflow: visible;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 10px rgba(0, 0, 0, 0.18);
   transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.15s ease, box-shadow 0.15s ease;
 }
@@ -243,17 +244,112 @@ a:focus-visible {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 
+.die-face.is-six {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent), 0 6px 16px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
 .die-face:hover:not(:disabled) {
   transform: translateY(-1px);
 }
 
-.die-face.rolling {
-  transform: rotate(20deg) scale(1.08);
-}
-
 .die-face:disabled {
   cursor: default;
-  opacity: 0.78;
+  opacity: 0.86;
+}
+
+.die-scene {
+  width: 28px;
+  height: 28px;
+  perspective: 220px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.die-face.ready .die-scene {
+  animation: dieReadyFloat 2.4s ease-in-out infinite;
+}
+
+.die-face.rolling .die-scene {
+  animation: dieHop 0.56s cubic-bezier(0.22, 0.72, 0.34, 1) both;
+}
+
+.die-cube {
+  width: 28px;
+  height: 28px;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.38s cubic-bezier(0.18, 1.28, 0.32, 1);
+  transform: rotateX(-24deg) rotateY(34deg);
+}
+
+.die-cube.spinning {
+  animation: dieTumble 0.44s linear infinite;
+}
+
+.die-cube[data-face="0"] { transform: rotateX(-24deg) rotateY(34deg); }
+.die-cube[data-face="1"] { transform: rotateX(-8deg) rotateY(10deg); }
+.die-cube[data-face="2"] { transform: rotateX(-98deg) rotateY(10deg); }
+.die-cube[data-face="3"] { transform: rotateX(-8deg) rotateY(-80deg); }
+.die-cube[data-face="4"] { transform: rotateX(-8deg) rotateY(100deg); }
+.die-cube[data-face="5"] { transform: rotateX(82deg) rotateY(10deg); }
+.die-cube[data-face="6"] { transform: rotateX(-8deg) rotateY(190deg); }
+
+.die-side {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  padding: 4px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  place-items: center;
+  backface-visibility: hidden;
+  background: linear-gradient(145deg, color-mix(in srgb, #fff 12%, var(--panel-alt)), color-mix(in srgb, var(--accent) 6%, var(--panel)));
+  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.16);
+}
+
+.die-side.f1 { transform: rotateY(0deg) translateZ(14px); }
+.die-side.f2 { transform: rotateX(90deg) translateZ(14px); }
+.die-side.f3 { transform: rotateY(90deg) translateZ(14px); }
+.die-side.f4 { transform: rotateY(-90deg) translateZ(14px); }
+.die-side.f5 { transform: rotateX(-90deg) translateZ(14px); }
+.die-side.f6 { transform: rotateY(180deg) translateZ(14px); }
+
+.dpip {
+  width: 4.4px;
+  height: 4.4px;
+  border-radius: 50%;
+  background: var(--text);
+  box-shadow: 0 0.5px 0 rgba(0, 0, 0, 0.25);
+}
+
+.dpip.p1 {
+  width: 6.4px;
+  height: 6.4px;
+  background: var(--accent);
+}
+
+.die-cube.is-six .dpip.p6 {
+  background: var(--accent);
+}
+
+@keyframes dieReadyFloat {
+  0%, 100% { transform: translateY(0) rotateZ(-3deg); }
+  50% { transform: translateY(-2.5px) rotateZ(4deg); }
+}
+
+@keyframes dieHop {
+  0% { transform: translateY(0) scale(1); }
+  42% { transform: translateY(-8px) scale(1.14); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes dieTumble {
+  0% { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg); }
+  100% { transform: rotateX(360deg) rotateY(540deg) rotateZ(180deg); }
 }
 
 .roll-btn {
@@ -470,8 +566,11 @@ a:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .die-face,
+  .die-scene,
+  .die-cube,
   .hud-btn,
   .roll-btn {
+    animation: none;
     transition: none;
   }
 }

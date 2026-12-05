@@ -16,7 +16,7 @@ import {
   playWin,
   setMuted,
 } from './audio.js';
-import { createLudoBoard2D, renderDieSvg } from './board2d.js';
+import { createLudoBoard2D, renderDie3d } from './board2d.js';
 
 const MODES = [
   { id: 'ai2', title: 'Duel contre l’IA', desc: '1v1 face-à-face · Rouge contre Or' },
@@ -91,8 +91,19 @@ function renderHud(syncOpts = {}) {
   const legal = game.phase === 'move' ? getLegalMoves(game) : [];
 
   const shownDie = rollingVisual ? rollingFace : game.dice;
-  els.dieFace.innerHTML = renderDieSvg(shownDie, { highlight: shownDie === 6 });
+  const dieFaceNum = rollingSpin ? 0 : shownDie >= 1 && shownDie <= 6 ? shownDie : 0;
+  let cube = els.dieFace.querySelector('.die-cube');
+  if (!cube) {
+    els.dieFace.innerHTML = renderDie3d(shownDie, { highlight: !rollingSpin && shownDie === 6, spinning: rollingSpin });
+    cube = els.dieFace.querySelector('.die-cube');
+  } else {
+    cube.classList.toggle('spinning', rollingSpin);
+    cube.classList.toggle('is-six', !rollingSpin && shownDie === 6);
+    cube.dataset.face = String(dieFaceNum);
+  }
   els.dieFace.classList.toggle('rolling', rollingVisual);
+  els.dieFace.classList.toggle('ready', canRollNow && !rollingVisual);
+  els.dieFace.classList.toggle('is-six', !rollingVisual && shownDie === 6);
   els.dieFace.disabled = !canRollNow;
   els.rollBtn.disabled = !canRollNow;
 
@@ -143,6 +154,7 @@ function handleRoll() {
   executeRoll();
 }
 
+let rollingSpin = false;
 function executeRoll() {
   busy = true;
   const res = rollDice(game);
@@ -152,17 +164,15 @@ function executeRoll() {
   }
   playDiceRoll();
   rollingVisual = true;
-  rollingFace = ((res.value + 2) % 6) + 1;
+  rollingSpin = true;
+  rollingFace = res.value;
   renderHud();
 
-  let ticks = 0;
-  clearInterval(rollTimer);
-  rollTimer = window.setInterval(() => {
-    ticks += 1;
-    rollingFace = ((res.value + ticks) % 6) + 1;
-    els.dieFace.innerHTML = renderDieSvg(rollingFace);
-    if (ticks >= 4) {
-      clearInterval(rollTimer);
+  clearTimeout(rollTimer);
+  rollTimer = window.setTimeout(() => {
+    rollingSpin = false;
+    renderHud();
+    rollTimer = window.setTimeout(() => {
       rollingVisual = false;
       busy = false;
       renderHud();
@@ -171,8 +181,8 @@ function executeRoll() {
       } else if (game.phase === 'move' && game.players[game.turnSeat]?.isAI) {
         scheduleAI();
       }
-    }
-  }, 95);
+    }, 320);
+  }, 400);
 }
 
 function handlePawnPick(colorIdx, pawnIdx) {

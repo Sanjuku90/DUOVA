@@ -1563,25 +1563,22 @@ const ACT={
    LUDO_LOCAL_SEQ=rollSeq;
   });
   if(ok&&rolledVal){
+   clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);
    LUDO_BUSY=true;
    LUDO_ROLLING=true;
-   LUDO_ROLL_FACE=((rolledVal+2)%6)+1;
+   LUDO_SPINNING=true;
+   LUDO_ROLL_FACE=rolledVal;
    apiObj.playDiceRoll();
    render();
-   let ticks=0;
-   clearInterval(LUDO_ROLL_TIMER);
-   LUDO_ROLL_TIMER=setInterval(()=>{
-    ticks+=1;
-    LUDO_ROLL_FACE=((rolledVal+ticks)%6)+1;
-    const dEl=$('ludo-die-btn');
-    if(dEl)dEl.innerHTML=apiObj.renderDieSvg(LUDO_ROLL_FACE);
-    if(ticks>=4){
-     clearInterval(LUDO_ROLL_TIMER);
+   LUDO_ROLL_TIMER=setTimeout(()=>{
+    LUDO_SPINNING=false;
+    render();
+    LUDO_ROLL_END_TIMER=setTimeout(()=>{
      LUDO_ROLLING=false;
      LUDO_BUSY=false;
      render();
-    }
-   },90);
+    },320);
+   },400);
   }
  },
  async ludomove(pawnIdx){
@@ -3312,13 +3309,13 @@ function render(){
  chat()
 }
 
-let LUDO_BOARD=null,LUDO_HOST=null,LUDO_LAST_SEQ=-1,LUDO_LOCAL_SEQ=-1,LUDO_BUSY=false,LUDO_ROLLING=false,LUDO_ROLL_FACE=null,LUDO_ROLL_TIMER=0,LUDO_PENDING_ANIM=null,LUDO_RESET_ASK=false;
+let LUDO_BOARD=null,LUDO_HOST=null,LUDO_LAST_SEQ=-1,LUDO_LOCAL_SEQ=-1,LUDO_BUSY=false,LUDO_ROLLING=false,LUDO_SPINNING=false,LUDO_ROLL_FACE=null,LUDO_ROLL_TIMER=0,LUDO_ROLL_END_TIMER=0,LUDO_PENDING_ANIM=null,LUDO_RESET_ASK=false;
 function ensureLudoApi(){
  if(window.DUOVA_LUDO)return Promise.resolve(window.DUOVA_LUDO);
  return import('/ludo/duo-bridge.js').then(m=>m.DUOVA_LUDO||window.DUOVA_LUDO);
 }
 function disposeLudoBoard(){
- clearInterval(LUDO_ROLL_TIMER);LUDO_ROLL_TIMER=0;LUDO_BUSY=false;LUDO_ROLLING=false;LUDO_PENDING_ANIM=null;LUDO_RESET_ASK=false;
+ clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);LUDO_ROLL_TIMER=0;LUDO_ROLL_END_TIMER=0;LUDO_BUSY=false;LUDO_ROLLING=false;LUDO_SPINNING=false;LUDO_ROLL_FACE=null;LUDO_PENDING_ANIM=null;LUDO_RESET_ASK=false;
  if(LUDO_BOARD){try{LUDO_BOARD.dispose()}catch{}LUDO_BOARD=null}
  LUDO_HOST=null;LUDO_LAST_SEQ=-1;LUDO_LOCAL_SEQ=-1;
 }
@@ -3419,7 +3416,19 @@ function ludoView(){
     if(animMove.gameOver){apiObj.playWin();celebrate()}
    },460);
   }else if(game.lastRoll&&game.lastRoll.seq===curSeq){
+   clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);
+   LUDO_ROLLING=true;
+   LUDO_SPINNING=true;
+   LUDO_ROLL_FACE=game.lastRoll.value;
    apiObj.playDiceRoll();
+   LUDO_ROLL_TIMER=setTimeout(()=>{
+    LUDO_SPINNING=false;
+    render();
+    LUDO_ROLL_END_TIMER=setTimeout(()=>{
+     LUDO_ROLLING=false;
+     render();
+    },300);
+   },360);
   }
  }
  LUDO_LAST_SEQ=curSeq;
@@ -3442,12 +3451,31 @@ function ludoView(){
    dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">${esc(champName)} remporte la partie</div><div class="ludo-dsub">Terminé en ${game.turnCount} tours</div></div><button class="btn" data-a="ludostart">Rejouer</button>`;
   }else{
    const dieVal=LUDO_ROLLING?LUDO_ROLL_FACE:(game.dice||game.lastRoll?.value||null);
-   const dieSvg=apiObj.renderDieSvg(dieVal,{highlight:dieVal===6});
    const curName=g.players.find(x=>x.id===curPlayer?.pid)?.name||curPlayer?.name||'Partenaire';
    const titleTxt=isMyTurn?(game.phase==='roll'?'À toi · Lancer le dé':'À toi · Choisis un pion'):`Tour de ${curName}`;
    const subTxt=game.lastEvent||'Touchez le dé pour jouer';
-   const actHtml=canRoll?`<button class="btn" data-a="ludoroll">Lancer</button>`:'';
-   dock.innerHTML=`<button id="ludo-die-btn" class="ludo-die${LUDO_ROLLING?' rolling':''}" data-a="ludoroll" aria-label="Lancer le dé"${canRoll?'':' disabled'}>${dieSvg}</button><div class="ludo-dinfo"><div class="ludo-dtitle">${esc(titleTxt)}</div><div class="ludo-dsub">${esc(subTxt)}</div></div>${actHtml}`;
+   const isReady=canRoll&&!LUDO_ROLLING;
+   const isSix=!LUDO_SPINNING&&dieVal===6;
+   let dieBtn=$('ludo-die-btn');
+   if(!dieBtn){
+    dock.innerHTML=`<button id="ludo-die-btn" class="ludo-die" data-a="ludoroll" aria-label="Lancer le dé">${apiObj.renderDie3d(dieVal,{highlight:isSix,spinning:LUDO_SPINNING})}</button><div class="ludo-dinfo"><div class="ludo-dtitle"></div><div class="ludo-dsub"></div></div><button id="ludo-roll-cta" class="btn" data-a="ludoroll">Lancer</button>`;
+    dieBtn=$('ludo-die-btn');
+   }
+   if(dieBtn){
+    dieBtn.disabled=!canRoll;
+    dieBtn.classList.toggle('rolling',LUDO_ROLLING);
+    dieBtn.classList.toggle('ready',isReady);
+    dieBtn.classList.toggle('is-six',isSix);
+    const cube=dieBtn.querySelector('.die-cube');
+    if(cube){
+     cube.classList.toggle('spinning',LUDO_SPINNING);
+     cube.classList.toggle('is-six',isSix);
+     cube.dataset.face=String(dieVal||0);
+    }
+   }
+   const tEl=dock.querySelector('.ludo-dtitle');if(tEl)tEl.textContent=titleTxt;
+   const sEl=dock.querySelector('.ludo-dsub');if(sEl)sEl.textContent=subTxt;
+   const cta=$('ludo-roll-cta');if(cta)cta.style.display=canRoll?'':'none';
   }
  }
 }

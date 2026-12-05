@@ -534,12 +534,37 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.96)}
 .ludo-stage{width:min(100%,calc(100dvh - 252px),520px);aspect-ratio:1;border-radius:24px;box-shadow:0 22px 48px rgba(0,0,0,.34),0 2px 10px rgba(0,0,0,.12);flex:none}
 .ludo-dock{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:10px 12px;display:flex;align-items:center;gap:12px;box-shadow:var(--lift);transition:border-color .18s ease}
 .ludo-dock.my-roll{border-color:color-mix(in srgb,var(--gold) 55%,transparent)}
-.ludo-die{width:46px;height:46px;padding:0;border-radius:12px;border:1px solid var(--border);background:linear-gradient(180deg,color-mix(in srgb,#fff 5%,var(--surface)),var(--surface));color:var(--text);display:grid;place-items:center;flex:none;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 3px 10px rgba(0,0,0,.16);transition:transform .16s cubic-bezier(.16,1,.3,1),border-color .15s,box-shadow .15s}
+.ludo-die{width:46px;height:46px;padding:0;border-radius:12px;border:1px solid var(--border);background:linear-gradient(180deg,color-mix(in srgb,#fff 5%,var(--surface)),var(--surface));color:var(--text);display:grid;place-items:center;flex:none;cursor:pointer;overflow:visible;box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 3px 10px rgba(0,0,0,.16);transition:transform .16s cubic-bezier(.16,1,.3,1),border-color .15s,box-shadow .15s}
 .ludo-die:not(:disabled){border-color:color-mix(in srgb,var(--gold) 72%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 3px color-mix(in srgb,var(--gold) 16%,transparent)}
+.ludo-die.is-six{border-color:var(--gold);box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 26%,transparent),0 6px 16px color-mix(in srgb,var(--gold) 24%,transparent)}
 .ludo-die:hover:not(:disabled){transform:translateY(-1px)}
 .ludo-die:active:not(:disabled){transform:scale(.94)}
-.ludo-die.rolling{transform:rotate(20deg) scale(1.08)}
-.ludo-die:disabled{cursor:default;opacity:.82}
+.ludo-die:disabled{cursor:default;opacity:.86}
+.die-scene{width:28px;height:28px;perspective:220px;display:grid;place-items:center;pointer-events:none}
+.ludo-die.ready .die-scene{animation:dieReadyFloat 2.4s ease-in-out infinite}
+.ludo-die.rolling .die-scene{animation:dieHop .56s cubic-bezier(.22,.72,.34,1) both}
+.die-cube{width:28px;height:28px;position:relative;transform-style:preserve-3d;transition:transform .38s cubic-bezier(.18,1.28,.32,1);transform:rotateX(-24deg) rotateY(34deg)}
+.die-cube.spinning{animation:dieTumble .44s linear infinite}
+.die-cube[data-face="0"]{transform:rotateX(-24deg) rotateY(34deg)}
+.die-cube[data-face="1"]{transform:rotateX(-8deg) rotateY(10deg)}
+.die-cube[data-face="2"]{transform:rotateX(-98deg) rotateY(10deg)}
+.die-cube[data-face="3"]{transform:rotateX(-8deg) rotateY(-80deg)}
+.die-cube[data-face="4"]{transform:rotateX(-8deg) rotateY(100deg)}
+.die-cube[data-face="5"]{transform:rotateX(82deg) rotateY(10deg)}
+.die-cube[data-face="6"]{transform:rotateX(-8deg) rotateY(190deg)}
+.die-side{position:absolute;inset:0;border-radius:6px;padding:4px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);place-items:center;backface-visibility:hidden;background:linear-gradient(145deg,color-mix(in srgb,#fff 14%,var(--surface)),color-mix(in srgb,var(--gold) 7%,var(--bg)));border:1px solid color-mix(in srgb,var(--text) 18%,transparent);box-shadow:inset 0 1px 2px rgba(255,255,255,.16)}
+.die-side.f1{transform:rotateY(0deg) translateZ(14px)}
+.die-side.f2{transform:rotateX(90deg) translateZ(14px)}
+.die-side.f3{transform:rotateY(90deg) translateZ(14px)}
+.die-side.f4{transform:rotateY(-90deg) translateZ(14px)}
+.die-side.f5{transform:rotateX(-90deg) translateZ(14px)}
+.die-side.f6{transform:rotateY(180deg) translateZ(14px)}
+.dpip{width:4.4px;height:4.4px;border-radius:50%;background:var(--text);box-shadow:0 .5px 0 rgba(0,0,0,.25)}
+.dpip.p1{width:6.4px;height:6.4px;background:var(--gold)}
+.die-cube.is-six .dpip.p6{background:var(--gold)}
+@keyframes dieReadyFloat{0%,100%{transform:translateY(0) rotateZ(-3deg)}50%{transform:translateY(-2.5px) rotateZ(4deg)}}
+@keyframes dieHop{0%{transform:translateY(0) scale(1)}42%{transform:translateY(-8px) scale(1.14)}100%{transform:translateY(0) scale(1)}}
+@keyframes dieTumble{0%{transform:rotateX(0deg) rotateY(0deg) rotateZ(0deg)}100%{transform:rotateX(360deg) rotateY(540deg) rotateZ(180deg)}}
 .ludo-dinfo{flex:1;min-width:0;display:grid;gap:2px}
 .ludo-dtitle{font-size:13.5px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ludo-dsub{font-size:12px;color:var(--muted);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -550,7 +575,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.96)}
  .ludo-pcard{padding:8px 10px}
  .ludo-pips{display:none}
 }
-@media (prefers-reduced-motion:reduce){.cardm,.cardm::before,.cardm::after,.black-card,.black-card::after,.recap-card,.recap-card::after,.decide-card,.decide-card::after,.choice-btn,.choice-btn::after,.pref-opt,.gage-note,.skp.urg,.splash-inner,.ludo-die,.ludo-pcard,.entity-orb,.fl-outer,.fl-core,.fl-halo,.fl-spark{animation:none;transition:none}.splash{transition:opacity .2s}.confetti-layer,.pulse-layer{display:none}}
+@media (prefers-reduced-motion:reduce){.cardm,.cardm::before,.cardm::after,.black-card,.black-card::after,.recap-card,.recap-card::after,.decide-card,.decide-card::after,.choice-btn,.choice-btn::after,.pref-opt,.gage-note,.skp.urg,.splash-inner,.ludo-die,.die-scene,.die-cube,.ludo-pcard,.entity-orb,.fl-outer,.fl-core,.fl-halo,.fl-spark{animation:none;transition:none}.splash{transition:opacity .2s}.confetti-layer,.pulse-layer{display:none}}
 .rel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .rel-chip{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:9px 10px;text-align:left;cursor:pointer;display:grid;gap:2px;transition:border-color .15s,background-color .15s}
 .rel-chip.compact{padding:10px 11px;border-radius:12px}

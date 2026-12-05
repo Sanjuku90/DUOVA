@@ -6,7 +6,7 @@ import {
   getLegalMoves,
   rollDice,
 } from './engine.js';
-import { createLudoBoard2D, renderDieSvg } from './board2d.js';
+import { createLudoBoard2D, renderDie3d, renderDieSvg } from './board2d.js';
 import {
   isMuted,
   playCapture,
@@ -25,6 +25,7 @@ export const DUOVA_LUDO = {
   applyMove,
   getLegalMoves,
   createLudoBoard2D,
+  renderDie3d,
   renderDieSvg,
   playDiceRoll,
   playHop,

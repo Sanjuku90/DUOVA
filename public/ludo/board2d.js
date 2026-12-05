@@ -118,6 +118,32 @@ export function renderDieSvg(value, { highlight = false } = {}) {
   </svg>`;
 }
 
+const CUBE_PIPS = {
+  1: [4],
+  2: [2, 6],
+  3: [2, 4, 6],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+};
+
+export function renderDie3d(value = null, { highlight = false, spinning = false } = {}) {
+  const face = value >= 1 && value <= 6 ? value : 0;
+  const sides = [1, 2, 3, 4, 5, 6]
+    .map((n) => {
+      const set = new Set(CUBE_PIPS[n]);
+      let cells = '';
+      for (let i = 0; i < 9; i++) {
+        cells += set.has(i)
+          ? `<span class="dpip${n === 1 ? ' p1' : n === 6 ? ' p6' : ''}"></span>`
+          : '<span></span>';
+      }
+      return `<span class="die-side f${n}">${cells}</span>`;
+    })
+    .join('');
+  return `<span class="die-scene" aria-hidden="true"><span class="die-cube${spinning ? ' spinning' : ''}${highlight ? ' is-six' : ''}" data-face="${spinning ? 0 : face}">${sides}</span></span>`;
+}
+
 function hexToRgba(hex, alpha) {
   const clean = hex.replace('#', '');
   const r = parseInt(clean.slice(0, 2), 16);
@@ -293,18 +319,22 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
 
   function ensureLoop() {
     if (disposed || rafId) return;
+    const rollPulse = !reducedMotion && canInteract && state?.phase === 'roll';
     const needsLoop =
       Boolean(activeAnim) ||
       ripples.length > 0 ||
+      rollPulse ||
       (!reducedMotion && canInteract && legalMoves.length > 0);
     if (!needsLoop) return;
     const tick = () => {
       if (disposed) return;
       rafId = 0;
       draw();
+      const keepRollPulse = !reducedMotion && canInteract && state?.phase === 'roll';
       const keepGoing =
         Boolean(activeAnim) ||
         ripples.length > 0 ||
+        keepRollPulse ||
         (!reducedMotion && canInteract && legalMoves.length > 0);
       if (keepGoing) {
         rafId = requestAnimationFrame(tick);
@@ -499,6 +529,14 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
 
     // Central compass medallion
     const medR = cell * 0.46;
+    if (canInteract && state?.phase === 'roll') {
+      const rp = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(now * 0.0055);
+      ctx.beginPath();
+      ctx.arc(midX, midY, medR + cell * (0.14 + rp * 0.16), 0, Math.PI * 2);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = hexToRgba(t.medallion, 0.25 + rp * 0.45);
+      ctx.stroke();
+    }
     ctx.beginPath();
     ctx.arc(midX, midY + 1.5, medR, 0, Math.PI * 2);
     ctx.fillStyle = t.shadow;
