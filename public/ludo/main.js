@@ -52,6 +52,15 @@ const savedName = (() => {
   }
 })();
 
+const savedDesign = (() => {
+  try {
+    return localStorage.getItem('aov_design') === 'classic' ? 'classic' : 'glass';
+  } catch {
+    return 'glass';
+  }
+})();
+document.documentElement.dataset.design = savedDesign;
+
 let game = createGame({ mode: 'ai2', playerNames: [savedName || 'Vous'] });
 let busy = false;
 let rollingVisual = false;
@@ -279,7 +288,10 @@ document.querySelectorAll('[data-theme]').forEach((btn) => {
   btn.addEventListener('click', () => {
     currentTheme = btn.dataset.theme;
     document.documentElement.setAttribute('data-studio', currentTheme);
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', currentTheme === 'alabaster' ? '#ece8df' : '#0b0d12');
+    const tc = savedDesign === 'classic'
+      ? (currentTheme === 'alabaster' ? '#f2f2f7' : '#0b0b0e')
+      : (currentTheme === 'alabaster' ? '#eef0f5' : '#07080b');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tc);
     document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('on', b.dataset.theme === currentTheme));
     boardApi.setStudioTheme(currentTheme);
   });

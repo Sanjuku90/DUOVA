@@ -30,53 +30,57 @@
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     color-scheme:dark;
-    --bg:#07080b;
-    --bg-elev:#15171e;
-    --surface:rgba(24,26,33,.66);
-    --surface-2:rgba(36,39,49,.82);
-    --glass:rgba(22,24,31,.56);
-    --glass-hi:rgba(34,37,46,.80);
-    --seg-bg:rgba(255,255,255,.075);
-    --seg-on:rgba(255,255,255,.16);
-    --border:rgba(255,255,255,.11);
-    --line:rgba(255,255,255,.08);
-    --spec-top:inset 0 1px 0 rgba(255,255,255,.15);
-    --spec-rim:inset 0 0 0 .5px rgba(255,255,255,.08);
+    --bg:#080a10;
+    --bg-elev:#151824;
+    --surface:rgba(255,255,255,.055);
+    --surface-2:rgba(255,255,255,.095);
+    --glass:rgba(22,26,38,.46);
+    --glass-hi:rgba(30,35,50,.68);
+    --seg-bg:rgba(255,255,255,.07);
+    --seg-on:rgba(255,255,255,.18);
+    --border:rgba(255,255,255,.16);
+    --line:rgba(255,255,255,.095);
+    --spec-top:inset 0 1px 0 rgba(255,255,255,.25);
+    --spec-rim:inset 0 0 0 .5px rgba(255,255,255,.12);
+    --blur:blur(32px) saturate(210%);
+    --blur-soft:blur(20px) saturate(185%);
     --text:#f4f5f8;
-    --muted:#8d92a0;
+    --muted:#959bad;
     --gold:#d8b878;
     --btn:#f4f5f8;
     --onbtn:#0a0b0f;
     --ok:#63be8d;
     --ko:#e6746b;
-    --lift:0 20px 48px -14px rgba(0,0,0,.64),0 2px 10px rgba(0,0,0,.32);
-    --lift-sm:0 8px 22px -6px rgba(0,0,0,.44),0 1px 4px rgba(0,0,0,.22);
+    --lift:0 22px 52px -12px rgba(0,0,0,.72),0 2px 12px rgba(0,0,0,.38);
+    --lift-sm:0 10px 26px -6px rgba(0,0,0,.52),0 1px 4px rgba(0,0,0,.28);
   }
 }
 
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --bg:#07080b;
-  --bg-elev:#15171e;
-  --surface:rgba(24,26,33,.66);
-  --surface-2:rgba(36,39,49,.82);
-  --glass:rgba(22,24,31,.56);
-  --glass-hi:rgba(34,37,46,.80);
-  --seg-bg:rgba(255,255,255,.075);
-  --seg-on:rgba(255,255,255,.16);
-  --border:rgba(255,255,255,.11);
-  --line:rgba(255,255,255,.08);
-  --spec-top:inset 0 1px 0 rgba(255,255,255,.15);
-  --spec-rim:inset 0 0 0 .5px rgba(255,255,255,.08);
+  --bg:#080a10;
+  --bg-elev:#151824;
+  --surface:rgba(255,255,255,.055);
+  --surface-2:rgba(255,255,255,.095);
+  --glass:rgba(22,26,38,.46);
+  --glass-hi:rgba(30,35,50,.68);
+  --seg-bg:rgba(255,255,255,.07);
+  --seg-on:rgba(255,255,255,.18);
+  --border:rgba(255,255,255,.16);
+  --line:rgba(255,255,255,.095);
+  --spec-top:inset 0 1px 0 rgba(255,255,255,.25);
+  --spec-rim:inset 0 0 0 .5px rgba(255,255,255,.12);
+  --blur:blur(32px) saturate(210%);
+  --blur-soft:blur(20px) saturate(185%);
   --text:#f4f5f8;
-  --muted:#8d92a0;
+  --muted:#959bad;
   --gold:#d8b878;
   --btn:#f4f5f8;
   --onbtn:#0a0b0f;
   --ok:#63be8d;
   --ko:#e6746b;
-  --lift:0 20px 48px -14px rgba(0,0,0,.64),0 2px 10px rgba(0,0,0,.32);
-  --lift-sm:0 8px 22px -6px rgba(0,0,0,.44),0 1px 4px rgba(0,0,0,.22);
+  --lift:0 22px 52px -12px rgba(0,0,0,.72),0 2px 12px rgba(0,0,0,.38);
+  --lift-sm:0 10px 26px -6px rgba(0,0,0,.52),0 1px 4px rgba(0,0,0,.28);
 }
 
 html{
@@ -3127,7 +3131,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   grid-template-rows:repeat(3,1fr);
   place-items:center;
   backface-visibility:hidden;
-  background:linear-gradient(145deg,color-mix(in srgb,#fff 14%,var(--surface-2)),color-mix(in srgb,var(--gold) 7%,var(--bg-elev)));
+  background:linear-gradient(145deg,color-mix(in srgb,#fff 14%,var(--bg-elev)),color-mix(in srgb,var(--gold) 8%,var(--bg-elev)));
   border:1px solid color-mix(in srgb,var(--text) 18%,transparent);
   box-shadow:inset 0 1px 2px rgba(255,255,255,.16);
 }
@@ -3534,6 +3538,461 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 
 .space-add-bar{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .rel-chip b svg,.wbtn svg,.urg-bar svg,.ritual-strip svg{flex:none;color:var(--gold)}
+
+/* ==========================================================================
+   Liquid Glass Dark Mode Refraction & Crystalline Depth Enhancements
+   ========================================================================== */
+@media (prefers-color-scheme:dark){
+  :root:not([data-design="classic"]):not([data-theme="light"]) body::before{
+    background:
+      radial-gradient(56% 46% at 20% 14%,color-mix(in srgb,var(--gold) 17%,transparent),transparent 72%),
+      radial-gradient(48% 40% at 84% 20%,rgba(116,152,226,.15),transparent 74%);
+  }
+  :root:not([data-design="classic"]):not([data-theme="light"]) body::after{
+    background:
+      radial-gradient(50% 42% at 74% 84%,color-mix(in srgb,var(--gold) 12%,transparent),transparent 72%),
+      radial-gradient(44% 38% at 16% 78%,rgba(92,126,198,.11),transparent 74%);
+  }
+  :root:not([data-design="classic"]):not([data-theme="light"]) .top,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .onb-top,
+  :root:not([data-design="classic"]):not([data-theme="light"]) main.chat>.top,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .glist,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .duo-empty,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .home-acts,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .panel,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .capsule,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .pill,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .ico-btn,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .menu,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .plus-pop,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .rpick,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .repbar,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .sheet-card,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .modal-card,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .streak-card,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .stat-strip,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .entity-card,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .goal-card,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .goal-sum,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .date-form,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .goal-form,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .cap-card,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .bet-card,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .ludo-pcard:not(.on),
+  :root:not([data-design="classic"]):not([data-theme="light"]) .ludo-dock,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .pin-strip:not(.ludo-strip),
+  :root:not([data-design="classic"]):not([data-theme="light"]) .ritual-strip,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .inv-strip,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .scroll-down,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .b.th,
+  :root:not([data-design="classic"]):not([data-theme="light"]) #toast{
+    background-image:linear-gradient(168deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.015) 44%,rgba(0,0,0,.09) 100%);
+  }
+  :root:not([data-design="classic"]):not([data-theme="light"]) .onb-panel,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .cardm,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .decide-card,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .recap-card,
+  :root:not([data-design="classic"]):not([data-theme="light"]) .lien-hero{
+    background-image:
+      radial-gradient(300px 130px at 50% 0%,color-mix(in srgb,var(--gold) 15%,rgba(255,255,255,.07)),transparent 74%),
+      linear-gradient(168deg,rgba(255,255,255,.075) 0%,rgba(255,255,255,.01) 50%,rgba(0,0,0,.06) 100%);
+  }
+  :root:not([data-design="classic"]):not([data-theme="light"]) .choice-btn{
+    background:linear-gradient(180deg,rgba(255,255,255,.11),color-mix(in srgb,var(--gold) 10%,rgba(255,255,255,.04)));
+  }
+  :root:not([data-design="classic"]):not([data-theme="light"]) .seg button.on{
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 2px 8px rgba(0,0,0,.28);
+  }
+  :root:not([data-design="classic"]):not([data-theme="light"]) .b.me{
+    background:linear-gradient(180deg,#f6f7fb,#e7e9f2);
+    box-shadow:inset 0 1px 0 #ffffff,0 6px 18px -6px rgba(0,0,0,.46);
+  }
+}
+
+:root:not([data-design="classic"])[data-theme="dark"] body::before{
+  background:
+    radial-gradient(56% 46% at 20% 14%,color-mix(in srgb,var(--gold) 17%,transparent),transparent 72%),
+    radial-gradient(48% 40% at 84% 20%,rgba(116,152,226,.15),transparent 74%);
+}
+:root:not([data-design="classic"])[data-theme="dark"] body::after{
+  background:
+    radial-gradient(50% 42% at 74% 84%,color-mix(in srgb,var(--gold) 12%,transparent),transparent 72%),
+    radial-gradient(44% 38% at 16% 78%,rgba(92,126,198,.11),transparent 74%);
+}
+:root:not([data-design="classic"])[data-theme="dark"] .top,
+:root:not([data-design="classic"])[data-theme="dark"] .onb-top,
+:root:not([data-design="classic"])[data-theme="dark"] main.chat>.top,
+:root:not([data-design="classic"])[data-theme="dark"] .glist,
+:root:not([data-design="classic"])[data-theme="dark"] .duo-empty,
+:root:not([data-design="classic"])[data-theme="dark"] .home-acts,
+:root:not([data-design="classic"])[data-theme="dark"] .panel,
+:root:not([data-design="classic"])[data-theme="dark"] .capsule,
+:root:not([data-design="classic"])[data-theme="dark"] .pill,
+:root:not([data-design="classic"])[data-theme="dark"] .ico-btn,
+:root:not([data-design="classic"])[data-theme="dark"] .menu,
+:root:not([data-design="classic"])[data-theme="dark"] .plus-pop,
+:root:not([data-design="classic"])[data-theme="dark"] .rpick,
+:root:not([data-design="classic"])[data-theme="dark"] .repbar,
+:root:not([data-design="classic"])[data-theme="dark"] .sheet-card,
+:root:not([data-design="classic"])[data-theme="dark"] .modal-card,
+:root:not([data-design="classic"])[data-theme="dark"] .streak-card,
+:root:not([data-design="classic"])[data-theme="dark"] .stat-strip,
+:root:not([data-design="classic"])[data-theme="dark"] .entity-card,
+:root:not([data-design="classic"])[data-theme="dark"] .goal-card,
+:root:not([data-design="classic"])[data-theme="dark"] .goal-sum,
+:root:not([data-design="classic"])[data-theme="dark"] .date-form,
+:root:not([data-design="classic"])[data-theme="dark"] .goal-form,
+:root:not([data-design="classic"])[data-theme="dark"] .cap-card,
+:root:not([data-design="classic"])[data-theme="dark"] .bet-card,
+:root:not([data-design="classic"])[data-theme="dark"] .ludo-pcard:not(.on),
+:root:not([data-design="classic"])[data-theme="dark"] .ludo-dock,
+:root:not([data-design="classic"])[data-theme="dark"] .pin-strip:not(.ludo-strip),
+:root:not([data-design="classic"])[data-theme="dark"] .ritual-strip,
+:root:not([data-design="classic"])[data-theme="dark"] .inv-strip,
+:root:not([data-design="classic"])[data-theme="dark"] .scroll-down,
+:root:not([data-design="classic"])[data-theme="dark"] .b.th,
+:root:not([data-design="classic"])[data-theme="dark"] #toast{
+  background-image:linear-gradient(168deg,rgba(255,255,255,.085) 0%,rgba(255,255,255,.015) 44%,rgba(0,0,0,.09) 100%);
+}
+:root:not([data-design="classic"])[data-theme="dark"] .onb-panel,
+:root:not([data-design="classic"])[data-theme="dark"] .cardm,
+:root:not([data-design="classic"])[data-theme="dark"] .decide-card,
+:root:not([data-design="classic"])[data-theme="dark"] .recap-card,
+:root:not([data-design="classic"])[data-theme="dark"] .lien-hero{
+  background-image:
+    radial-gradient(300px 130px at 50% 0%,color-mix(in srgb,var(--gold) 15%,rgba(255,255,255,.07)),transparent 74%),
+    linear-gradient(168deg,rgba(255,255,255,.075) 0%,rgba(255,255,255,.01) 50%,rgba(0,0,0,.06) 100%);
+}
+:root:not([data-design="classic"])[data-theme="dark"] .choice-btn{
+  background:linear-gradient(180deg,rgba(255,255,255,.11),color-mix(in srgb,var(--gold) 10%,rgba(255,255,255,.04)));
+}
+:root:not([data-design="classic"])[data-theme="dark"] .seg button.on{
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 2px 8px rgba(0,0,0,.28);
+}
+:root:not([data-design="classic"])[data-theme="dark"] .b.me{
+  background:linear-gradient(180deg,#f6f7fb,#e7e9f2);
+  box-shadow:inset 0 1px 0 #ffffff,0 6px 18px -6px rgba(0,0,0,.46);
+}
+
+/* ==========================================================================
+   Design Classique (Ancien style iOS épuré, activable depuis Préférences)
+   ========================================================================== */
+:root[data-design="classic"]{
+  --bg:#f2f2f7;
+  --bg-elev:#ffffff;
+  --surface:#ffffff;
+  --surface-2:#f9f9fb;
+  --glass:#ffffff;
+  --glass-hi:#ffffff;
+  --seg-bg:rgba(118,118,128,.12);
+  --seg-on:#ffffff;
+  --border:rgba(60,60,67,.14);
+  --line:rgba(60,60,67,.12);
+  --spec-top:0 0 0 0 transparent;
+  --spec-rim:0 0 0 0 transparent;
+  --blur:blur(0px);
+  --blur-soft:blur(0px);
+  --text:#1c1c1e;
+  --muted:#6c6c70;
+  --gold:#a67c37;
+  --btn:#1c1c1e;
+  --onbtn:#ffffff;
+  --ok:#34c759;
+  --ko:#ff3b30;
+  --lift:0 8px 24px rgba(0,0,0,.08);
+  --lift-sm:0 1px 3px rgba(0,0,0,.04);
+}
+
+@media (prefers-color-scheme:dark){
+  :root[data-design="classic"]:not([data-theme="light"]){
+    --bg:#0b0b0e;
+    --bg-elev:#16161a;
+    --surface:#16161a;
+    --surface-2:#1c1c22;
+    --glass:#16161a;
+    --glass-hi:#1c1c22;
+    --seg-bg:rgba(118,118,128,.24);
+    --seg-on:#2c2c34;
+    --border:rgba(255,255,255,.11);
+    --line:rgba(255,255,255,.09);
+    --spec-top:0 0 0 0 transparent;
+    --spec-rim:0 0 0 0 transparent;
+    --blur:blur(0px);
+    --blur-soft:blur(0px);
+    --text:#f5f5f7;
+    --muted:#8e8e93;
+    --gold:#d8b878;
+    --btn:#f5f5f7;
+    --onbtn:#0b0b0e;
+    --ok:#30d158;
+    --ko:#ff453a;
+    --lift:0 12px 28px rgba(0,0,0,.44);
+    --lift-sm:0 1px 4px rgba(0,0,0,.24);
+  }
+}
+
+:root[data-design="classic"][data-theme="dark"]{
+  --bg:#0b0b0e;
+  --bg-elev:#16161a;
+  --surface:#16161a;
+  --surface-2:#1c1c22;
+  --glass:#16161a;
+  --glass-hi:#1c1c22;
+  --seg-bg:rgba(118,118,128,.24);
+  --seg-on:#2c2c34;
+  --border:rgba(255,255,255,.11);
+  --line:rgba(255,255,255,.09);
+  --spec-top:0 0 0 0 transparent;
+  --spec-rim:0 0 0 0 transparent;
+  --blur:blur(0px);
+  --blur-soft:blur(0px);
+  --text:#f5f5f7;
+  --muted:#8e8e93;
+  --gold:#d8b878;
+  --btn:#f5f5f7;
+  --onbtn:#0b0b0e;
+  --ok:#30d158;
+  --ko:#ff453a;
+  --lift:0 12px 28px rgba(0,0,0,.44);
+  --lift-sm:0 1px 4px rgba(0,0,0,.24);
+}
+
+:root[data-design="classic"] body::before,
+:root[data-design="classic"] body::after{
+  display:none;
+  animation:none;
+}
+
+:root[data-design="classic"] .top,
+:root[data-design="classic"] .onb-top,
+:root[data-design="classic"] main.chat>.top,
+:root[data-design="classic"] main.ludo-duo>.top{
+  border-radius:0;
+  background:transparent;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:0;
+  box-shadow:none;
+  padding:2px 0;
+  min-height:42px;
+}
+
+:root[data-design="classic"] main.chat>.top{
+  border-bottom:1px solid var(--line);
+  padding:2px 2px 8px;
+  min-height:46px;
+}
+
+:root[data-design="classic"] .ico-btn,
+:root[data-design="classic"] main.ludo-duo .ludo-icon-btn,
+:root[data-design="classic"] main.ludo-duo .ludo-txt-btn{
+  background:var(--surface);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .onb-panel,
+:root[data-design="classic"] .home-acts,
+:root[data-design="classic"] .glist,
+:root[data-design="classic"] .duo-empty,
+:root[data-design="classic"] .panel,
+:root[data-design="classic"] .cardm,
+:root[data-design="classic"] .decide-card,
+:root[data-design="classic"] .recap-card,
+:root[data-design="classic"] .ludo-chat-card,
+:root[data-design="classic"] .streak-card,
+:root[data-design="classic"] .stat-strip,
+:root[data-design="classic"] .date-form,
+:root[data-design="classic"] .goal-form,
+:root[data-design="classic"] .goal-sum,
+:root[data-design="classic"] .goal-card,
+:root[data-design="classic"] .entity-card,
+:root[data-design="classic"] .cap-card,
+:root[data-design="classic"] .bet-card,
+:root[data-design="classic"] .mem-card,
+:root[data-design="classic"] .lien-hero,
+:root[data-design="classic"] .gage-note,
+:root[data-design="classic"] .sheet-card,
+:root[data-design="classic"] .modal-card,
+:root[data-design="classic"] .menu,
+:root[data-design="classic"] .plus-pop,
+:root[data-design="classic"] .rpick,
+:root[data-design="classic"] .repbar,
+:root[data-design="classic"] .capsule,
+:root[data-design="classic"] .pill,
+:root[data-design="classic"] .pin-strip,
+:root[data-design="classic"] .ritual-strip,
+:root[data-design="classic"] .inv-strip,
+:root[data-design="classic"] .scroll-down,
+:root[data-design="classic"] .swipe-badge,
+:root[data-design="classic"] .ludo-pcard,
+:root[data-design="classic"] .ludo-dock,
+:root[data-design="classic"] .choice-btn,
+:root[data-design="classic"] .rchip,
+:root[data-design="classic"] .recbar,
+:root[data-design="classic"] .kbtn,
+:root[data-design="classic"] #toast{
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  background-image:none;
+}
+
+:root[data-design="classic"] .glist,
+:root[data-design="classic"] .duo-empty,
+:root[data-design="classic"] .onb-panel,
+:root[data-design="classic"] .home-acts,
+:root[data-design="classic"] .panel,
+:root[data-design="classic"] .cardm,
+:root[data-design="classic"] .decide-card,
+:root[data-design="classic"] .recap-card,
+:root[data-design="classic"] .streak-card,
+:root[data-design="classic"] .stat-strip,
+:root[data-design="classic"] .date-form,
+:root[data-design="classic"] .goal-form,
+:root[data-design="classic"] .goal-sum,
+:root[data-design="classic"] .goal-card,
+:root[data-design="classic"] .entity-card,
+:root[data-design="classic"] .cap-card,
+:root[data-design="classic"] .bet-card,
+:root[data-design="classic"] .mem-card,
+:root[data-design="classic"] .lien-hero,
+:root[data-design="classic"] .ludo-chat-card,
+:root[data-design="classic"] .ludo-pcard,
+:root[data-design="classic"] .ludo-dock{
+  border-radius:16px;
+  box-shadow:var(--lift-sm);
+}
+
+:root[data-design="classic"] .home-acts{
+  padding:0;
+  background:transparent;
+  border:0;
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .sheet-card{
+  border-radius:22px 22px 0 0;
+}
+
+@media (min-width:560px){
+  :root[data-design="classic"] .sheet-card{
+    border-radius:20px;
+  }
+}
+
+:root[data-design="classic"] .modal-card{
+  border-radius:20px;
+}
+
+:root[data-design="classic"] .btn{
+  border-radius:14px;
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .btn.line{
+  background:var(--surface);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .join-bar,
+:root[data-design="classic"] .capsule,
+:root[data-design="classic"] .pill,
+:root[data-design="classic"] .pin-strip,
+:root[data-design="classic"] .ritual-strip{
+  border-radius:14px;
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .join-bar .jbtn,
+:root[data-design="classic"] .send{
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .cardm.live,
+:root[data-design="classic"] .cardm.live.is-new,
+:root[data-design="classic"] .black-card.live,
+:root[data-design="classic"] .black-card.live.is-new,
+:root[data-design="classic"] .cardm::after,
+:root[data-design="classic"] .black-card::after,
+:root[data-design="classic"] .decide-card::after,
+:root[data-design="classic"] .recap-card::after,
+:root[data-design="classic"] .choice-btn::after{
+  animation:none;
+}
+
+:root[data-design="classic"] .cardm::after,
+:root[data-design="classic"] .decide-card::after,
+:root[data-design="classic"] .recap-card::after,
+:root[data-design="classic"] .choice-btn::after{
+  display:none;
+}
+
+:root[data-design="classic"] .cardm.tilting,
+:root[data-design="classic"] .black-card.tilting,
+:root[data-design="classic"] .decide-card.tilting,
+:root[data-design="classic"] .recap-card.tilting{
+  transform:none;
+  box-shadow:var(--lift-sm);
+}
+
+:root[data-design="classic"] .b.me{
+  background:var(--btn);
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .b.th{
+  background:var(--surface);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  box-shadow:var(--lift-sm);
+}
+
+:root[data-design="classic"] .seg{
+  border-radius:11px;
+  border:0;
+}
+
+:root[data-design="classic"] .seg button{
+  border-radius:8.5px;
+}
+
+:root[data-design="classic"] .seg button.on{
+  box-shadow:0 1px 3px rgba(0,0,0,.12);
+}
+
+:root[data-design="classic"] #thread{
+  -webkit-mask-image:none;
+  mask-image:none;
+}
+
+:root[data-design="classic"] .splash{
+  background:var(--bg);
+}
+
+:root[data-design="classic"] main.ludo-duo{
+  background:var(--bg);
+}
+
+:root[data-design="classic"] .lock-overlay{
+  background:var(--bg);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+}
+
+:root[data-design="classic"] .sheet-bg,
+:root[data-design="classic"] .modal-bg{
+  backdrop-filter:blur(4px);
+  -webkit-backdrop-filter:blur(4px);
+}
+
+:root[data-design="classic"] .priv-blur{
+  background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(18px);
+  -webkit-backdrop-filter:blur(18px);
+}
 
 @media (prefers-reduced-motion:reduce){
   body::before,

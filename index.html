@@ -139,6 +139,7 @@ let GOAL_TAB='active',GOAL_CAT='weekend',GOAL_FORM=false,GOAL_CUR=(GOAL_CURS[LS.
 let UNREAD_BELOW=0,LAST_MSG_COUNT=0,PULSE_UNTIL=0,LAST_PULSE_SENT=0;
 let PRIVACY_BLUR=LS.getItem('aov_priv_blur')!=='0';
 let THEME_MODE=LS.getItem('aov_theme')||'';
+let DESIGN_MODE=LS.getItem('aov_design')==='classic'?'classic':'glass';
 const BUBBLE_STYLES={
  classic:{label:'Épuré'},
  virgule:{label:'Virgule'},
@@ -201,14 +202,24 @@ const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'');
 if(window.isSecureContext&&window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable){
  PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(ok=>{BIO_OK=!!ok;if(ready){renderLock();if(ACCT&&!room)render()}}).catch(()=>{});
 }
+function syncMetaThemeColor(){
+ const isDark=THEME_MODE==='dark'||(!THEME_MODE&&Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
+ const meta=document.querySelector('meta[name="theme-color"]');
+ if(meta)meta.setAttribute('content',DESIGN_MODE==='classic'?(isDark?'#0b0b0e':'#f2f2f7'):(isDark?'#080a10':'#eef0f5'));
+}
+function applyDesign(mode){
+ DESIGN_MODE=mode==='classic'?'classic':'glass';
+ LS.setItem('aov_design',DESIGN_MODE);
+ document.documentElement.dataset.design=DESIGN_MODE;
+ syncMetaThemeColor();
+}
 function applyTheme(mode){
  THEME_MODE=mode==='light'||mode==='dark'?mode:'';
  if(THEME_MODE){LS.setItem('aov_theme',THEME_MODE);document.documentElement.dataset.theme=THEME_MODE}
  else{LS.removeItem('aov_theme');delete document.documentElement.dataset.theme}
- const isDark=THEME_MODE==='dark'||(!THEME_MODE&&Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
- const meta=document.querySelector('meta[name="theme-color"]');
- if(meta)meta.setAttribute('content',isDark?'#07080b':'#eef0f5');
+ syncMetaThemeColor();
 }
+applyDesign(DESIGN_MODE);
 applyTheme(THEME_MODE);
 try{window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change',()=>{if(!THEME_MODE)applyTheme('')})}catch{}
 function renderLock(){
@@ -1877,6 +1888,7 @@ const ACT={
  },
  togglesync(){SHOW_SYNC=!SHOW_SYNC;render()},
  setui(t){applyTheme(t);render()},
+ setdesign(d){applyDesign(d);render()},
  openlook(){MENU=false;ROOM_SET_OPEN=false;LOOK_DRAFT=room&&G?getBubbleStyle(G):BUBBLE_STYLE;LOOK_OPEN=true;render()},
  cancellook(){LOOK_OPEN=false;if(room&&VIEW==='chat')renderChatSheets();else render()},
  setlookbubble(b){
@@ -3107,6 +3119,7 @@ function account(){
  <div class="gsec"><span class="glabel">Général</span><section class="glist">
   <div class="row" style="gap:8px"><span class="row-lbl">Prénom</span><input id="nm" class="row-inp" maxlength="20" placeholder="Ton prénom" value="${esc(name)}"><button class="row-act" data-a="setname">OK</button></div>
   <div class="row" style="justify-content:space-between;gap:10px"><span class="row-lbl">Apparence</span><div class="seg seg3 compact"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div></div>
+  <div class="row" style="justify-content:space-between;gap:10px"><span class="row-lbl">Design</span><div class="seg compact"><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Liquid Glass</button></div></div>
   <button class="row" data-a="openlook"><span class="nm">Style des bulles<span class="pv">${esc(curBubLbl)}</span></span><span class="chev">›</span></button>
   ${canInstall?`<div class="row"><span class="nm">Application</span><button class="row-act" data-a="installapp">Installer</button></div>`:''}
  </section></div>
