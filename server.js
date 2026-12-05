@@ -738,6 +738,7 @@ function sanitizeRoomState(raw) {
         style: allowedStyles.has(pr.style) ? pr.style : 'classic',
         color: allowedColors.has(pr.color) ? pr.color : 'violet',
         badge: allowedBadges.has(pr.badge) ? pr.badge : 'star',
+        bio: typeof pr.bio === 'string' ? pr.bio.trim().slice(0, 60) : '',
         updatedAt: Number.isFinite(pr.updatedAt) ? Math.max(0, Math.floor(pr.updatedAt)) : 0,
       };
     }

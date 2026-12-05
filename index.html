@@ -38,6 +38,7 @@
 </div>
 <div id="toast"></div>
 <input type="file" id="fprof" accept="image/*" hidden>
+<input type="file" id="fprof-cam" accept="image/*" capture="user" hidden>
 <script src="/cards.js"></script>
 <script src="/duova-crypto.js"></script>
 <script src="/duova-export.js"></script>
@@ -152,6 +153,7 @@ function normProfile(raw){
   style:PROF_STYLE_IDS.has(r.style)?r.style:'classic',
   color:PROF_COLORS[r.color]?r.color:'violet',
   badge:PROF_BADGES[r.badge]?r.badge:'star',
+  bio:typeof r.bio==='string'?r.bio.trim().slice(0,60):'',
   updatedAt:Number.isFinite(r.updatedAt)?r.updatedAt:0
  };
 }
@@ -160,7 +162,7 @@ function saveLocalProfile(p){
  MY_PROFILE=normProfile({...p,updatedAt:Date.now()});
  try{LS.setItem('aov_profile',JSON.stringify(MY_PROFILE))}catch{toast('Image trop lourde pour le stockage local.')}
 }
-function hasCustomProfile(p){return Boolean(p&&(p.img||p.style!=='classic'))}
+function hasCustomProfile(p){return Boolean(p&&(p.img||p.style!=='classic'||p.bio))}
 function playerProfile(g,pid){
  if(!pid)return null;
  const inRoom=g?.profiles?.[pid]?normProfile(g.profiles[pid]):null;
@@ -173,26 +175,77 @@ function playerProfile(g,pid){
 function isProfileDifferent(a,b){
  if(!a&&!b)return false;
  if(!a||!b)return true;
- return a.img!==b.img||a.style!==b.style||a.color!==b.color||a.badge!==b.badge;
+ return a.img!==b.img||a.style!==b.style||a.color!==b.color||a.badge!==b.badge||(a.bio||'')!==(b.bio||'');
 }
-let PROF_OPEN=false,PROF_TAB='style',PROF_DRAFT=null,PROF_RAW=null,PROF_CROP={z:1,x:0,y:0,dirty:false,isPng:false},PROF_DRAG=null;
+let PROF_INFO_OPEN=false;
+const PROF_FILTERS=[
+ {id:'none',label:'Original',css:''},
+ {id:'warm',label:'Chaud',css:'brightness(1.04) contrast(1.04) saturate(1.2) sepia(0.14)'},
+ {id:'cool',label:'Froid',css:'brightness(1.03) contrast(1.06) saturate(0.92) hue-rotate(-8deg)'},
+ {id:'vivid',label:'Éclat',css:'brightness(1.04) contrast(1.15) saturate(1.34)'},
+ {id:'film',label:'Argentique',css:'brightness(1.04) contrast(0.93) saturate(0.84) sepia(0.24)'},
+ {id:'soft',label:'Doux',css:'brightness(1.08) contrast(0.91) saturate(0.95)'},
+ {id:'mono',label:'N&B',css:'grayscale(1) contrast(1.18) brightness(1.03)'}
+];
+const PROF_FILTER_MAP=Object.fromEntries(PROF_FILTERS.map(f=>[f.id,f]));
+const PROF_SYMBOLS=['✦','🌙','🔥','⚡','🎧','🌿','💎','🫶','🦋','🌊'];
+function defaultProfCrop(){return {z:1,x:0,y:0,rot:0,flip:false,flt:'none',bri:0,con:0,dirty:false,isPng:false}}
+let PROF_OPEN=false,PROF_TAB='style',PROF_ADJ='zoom',PROF_STAGE_BG='',PROF_CTX_PREV=false,PROF_DRAFT=null,PROF_RAW=null,PROF_CROP=defaultProfCrop(),PROF_DRAG=null,PROF_PINCH=null,PROF_PTRS=new Map(),PROF_LAST_TAP=0;
 function clampProfCrop(c=PROF_CROP){
- const z=Math.max(1,Math.min(2.6,Number(c.z)||1));
+ const z=Math.max(1,Math.min(2.8,Number(c.z)||1));
  const lim=Math.max(0,(z-1)*50);
  c.z=z;
  c.x=Math.max(-lim,Math.min(lim,Number(c.x)||0));
  c.y=Math.max(-lim,Math.min(lim,Number(c.y)||0));
+ c.rot=((Math.round(Number(c.rot)||0)%360)+360)%360;
+ c.flip=Boolean(c.flip);
+ c.flt=PROF_FILTER_MAP[c.flt]?c.flt:'none';
+ c.bri=Math.max(-30,Math.min(30,Math.round(Number(c.bri)||0)));
+ c.con=Math.max(-30,Math.min(30,Math.round(Number(c.con)||0)));
  return c;
 }
+function buildProfFilterCss(c=PROF_CROP){
+ const parts=[];
+ const base=PROF_FILTER_MAP[c.flt]?.css;
+ if(base)parts.push(base);
+ if(c.bri)parts.push(`brightness(${(1+c.bri/100).toFixed(2)})`);
+ if(c.con)parts.push(`contrast(${(1+c.con/100).toFixed(2)})`);
+ return parts.join(' ');
+}
+function buildProfTransformCss(c=PROF_CROP){
+ const sx=(c.flip?-c.z:c.z).toFixed(3);
+ const sy=c.z.toFixed(3);
+ const rot=c.rot?` rotate(${c.rot}deg)`:'';
+ return `translate(${c.x.toFixed(2)}%, ${c.y.toFixed(2)}%) scale(${sx}, ${sy})${rot}`;
+}
+function isProfCropModified(c=PROF_CROP){
+ return c.z>1.005||Math.abs(c.x)>0.2||Math.abs(c.y)>0.2||c.rot!==0||c.flip||c.flt!=='none'||c.bri!==0||c.con!==0;
+}
+function isProfDirty(){
+ if(!PROF_DRAFT)return false;
+ return Boolean(PROF_RAW||PROF_CROP.dirty||isProfileDifferent(PROF_DRAFT,MY_PROFILE));
+}
+function fmtProfAdjVal(adj=PROF_ADJ,c=PROF_CROP){
+ if(adj==='bri')return c.bri>0?`+${c.bri}`:`${c.bri}`;
+ if(adj==='con')return c.con>0?`+${c.con}`:`${c.con}`;
+ return `${c.z.toFixed(1).replace('.',',')}×`;
+}
 function applyProfStageTransform(){
- const el=$('pstudio-hero');
- if(!el)return;
- const img=el.querySelector('.pav-img');
- if(!img)return;
  clampProfCrop();
- img.style.transform=`translate(${PROF_CROP.x.toFixed(2)}%, ${PROF_CROP.y.toFixed(2)}%) scale(${PROF_CROP.z.toFixed(3)})`;
+ const tf=buildProfTransformCss(PROF_CROP);
+ const fl=buildProfFilterCss(PROF_CROP);
+ const el=$('pstudio-hero');
+ if(el){
+  const img=el.querySelector('.pav-img');
+  if(img){img.style.transform=tf;img.style.filter=fl||'none'}
+ }
+ document.querySelectorAll('.pst-live-img .pav-img').forEach(im=>{im.style.transform=tf;im.style.filter=fl||'none'});
  const lbl=$('pstudio-zval');
- if(lbl)lbl.textContent=`${PROF_CROP.z.toFixed(1).replace('.',',')}×`;
+ if(lbl)lbl.textContent=fmtProfAdjVal();
+ const done=$('pstudio-done');
+ if(done)done.classList.toggle('dirty',isProfDirty());
+ const rb=document.querySelector('.pst-reset-btn');
+ if(rb)rb.disabled=!isProfCropModified();
 }
 function loadProfSource(src){
  return new Promise((ok,ko)=>{
@@ -202,6 +255,28 @@ function loadProfSource(src){
   i.src=src;
  });
 }
+function renderSymbolAvatar(sym,colKey){
+ const col=PROF_COLORS[colKey]||PROF_COLORS.violet;
+ const c=document.createElement('canvas');
+ c.width=320;c.height=320;
+ const ctx=c.getContext('2d');
+ const g=ctx.createLinearGradient(0,0,320,320);
+ g.addColorStop(0,col.hi);
+ g.addColorStop(1,col.hex);
+ ctx.fillStyle=g;
+ ctx.fillRect(0,0,320,320);
+ const glow=ctx.createRadialGradient(104,92,12,160,160,210);
+ glow.addColorStop(0,'rgba(255,255,255,.28)');
+ glow.addColorStop(1,'rgba(0,0,0,.18)');
+ ctx.fillStyle=glow;
+ ctx.fillRect(0,0,320,320);
+ ctx.textAlign='center';
+ ctx.textBaseline='middle';
+ ctx.fillStyle='#ffffff';
+ ctx.font='600 132px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",-apple-system,sans-serif';
+ ctx.fillText(sym,160,168);
+ return c.toDataURL('image/webp',.9);
+}
 function bakeAvatarCrop(imgObj,crop,isPng=false){
  const c=document.createElement('canvas');
  const out=320;
@@ -209,15 +284,35 @@ function bakeAvatarCrop(imgObj,crop,isPng=false){
  const ctx=c.getContext('2d');
  ctx.imageSmoothingEnabled=true;
  ctx.imageSmoothingQuality='high';
+ const flt=buildProfFilterCss(crop);
+ const supportsFilter=typeof ctx.filter==='string';
+ if(flt&&supportsFilter){try{ctx.filter=flt}catch{}}
  const iw=imgObj.naturalWidth||imgObj.width,ih=imgObj.naturalHeight||imgObj.height;
  const coverScale=Math.max(out/iw,out/ih);
- const dw=iw*coverScale*crop.z,dh=ih*coverScale*crop.z;
- const dx=(out-dw)/2+(crop.x/100)*out;
- const dy=(out-dh)/2+(crop.y/100)*out;
- ctx.drawImage(imgObj,dx,dy,dw,dh);
- let url=isPng?c.toDataURL('image/webp',.86):c.toDataURL('image/jpeg',.84);
- if(!/^data:image\/(webp|jpeg|png);base64,/i.test(url)||url.length>150000){
-  url=c.toDataURL('image/jpeg',.74);
+ const dw=iw*coverScale,dh=ih*coverScale;
+ ctx.save();
+ ctx.translate(out/2+(crop.x/100)*out,out/2+(crop.y/100)*out);
+ ctx.scale(crop.flip?-crop.z:crop.z,crop.z);
+ if(crop.rot)ctx.rotate((crop.rot*Math.PI)/180);
+ ctx.drawImage(imgObj,-dw/2,-dh/2,dw,dh);
+ ctx.restore();
+ if(flt&&!supportsFilter){
+  try{
+   const id=ctx.getImageData(0,0,out,out),d=id.data;
+   const bMul=1+(crop.bri||0)/100,cMul=1+(crop.con||0)/100,isMono=crop.flt==='mono';
+   for(let i=0;i<d.length;i+=4){
+    let r=d[i]*bMul,g=d[i+1]*bMul,b=d[i+2]*bMul;
+    if(isMono){const l=0.299*r+0.587*g+0.114*b;r=g=b=l}
+    d[i]=Math.max(0,Math.min(255,(r-128)*cMul+128));
+    d[i+1]=Math.max(0,Math.min(255,(g-128)*cMul+128));
+    d[i+2]=Math.max(0,Math.min(255,(b-128)*cMul+128));
+   }
+   ctx.putImageData(id,0,0);
+  }catch{}
+ }
+ let url=isPng?c.toDataURL('image/webp',.88):c.toDataURL('image/jpeg',.86);
+ if(!/^data:image\/(webp|jpeg|png);base64,/i.test(url)||url.length>160000){
+  url=c.toDataURL('image/jpeg',.76);
  }
  return url;
 }
@@ -334,18 +429,51 @@ function getSw(){
  try{return 'serviceWorker' in navigator?navigator.serviceWorker:null}catch{return null}
 }
 const IS_PREVIEW=IN_FRAME||/^ais-(dev|pre)-/.test(location.hostname||'');
+function eqBytes(a,b){
+ if(!a||!b||a.length!==b.length)return false;
+ for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;
+ return true;
+}
+async function ensureSwReg(timeoutMs=6000){
+ const sw=getSw();
+ if(!sw)return null;
+ let reg=await sw.getRegistration?.().catch(()=>null);
+ if(!reg)reg=await sw.register?.('/sw.js',{updateViaCache:'none'}).catch(()=>null);
+ if(!reg)return null;
+ if(reg.active)return reg;
+ return await Promise.race([
+  sw.ready.catch(()=>reg),
+  new Promise(res=>setTimeout(()=>res(reg),timeoutMs))
+ ]);
+}
 async function syncPushSubscriptions(silent=true){
  const sw=getSw();
+ if(IN_FRAME){
+  if(!silent)toast('Ouvre DUOVA dans un onglet pour activer le push.');
+  return false;
+ }
  if(!sw||!('PushManager' in window)||!('Notification' in window)||Notification.permission!=='granted')return false;
  try{
-  const reg=await sw.ready;
+  const reg=await ensureSwReg();
+  if(!reg||!reg.pushManager)return false;
+  const {publicKey}=await api('/api/push/key');
+  const expectedKey=urlB64ToUint8(publicKey);
   let sub=await reg.pushManager.getSubscription();
-  if(!sub){
-   const {publicKey}=await api('/api/push/key');
-   sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64ToUint8(publicKey)});
+  if(sub&&sub.options?.applicationServerKey){
+   const curKey=new Uint8Array(sub.options.applicationServerKey);
+   if(!eqBytes(curKey,expectedKey)){
+    await sub.unsubscribe().catch(()=>{});
+    sub=null;
+   }
   }
+  if(!sub){
+   sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:expectedKey});
+  }
+  const subJson=typeof sub.toJSON==='function'?sub.toJSON():sub;
   const targets=[...new Set([...(room?[room]:[]),...rooms()])];
-  await Promise.all(targets.map(c=>fetch('/api/rooms/'+encodeURIComponent(c)+'/push',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({pid:me,subscription:sub,discreet:DISCREET_PUSH})}).catch(()=>{})));
+  if(targets.length){
+   await Promise.all(targets.map(c=>fetch('/api/rooms/'+encodeURIComponent(c)+'/push',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({pid:me,subscription:subJson,discreet:DISCREET_PUSH})}).catch(()=>{})));
+  }
   return true;
  }catch(e){if(!silent)toast('Push indisponible sur ce navigateur');return false}
 }
@@ -358,15 +486,19 @@ window.addEventListener('offline',()=>{if(ready)render()});
  const sw=getSw();
  if(!sw)return;
  if(IS_PREVIEW){
-  try{sw.getRegistrations?.().then(rs=>rs.forEach(r=>r.unregister().catch(()=>{}))).catch(()=>{})}catch{}
   try{window.caches?.keys?.().then(ks=>ks.filter(k=>k.startsWith('duova-shell-')).forEach(k=>window.caches.delete(k).catch(()=>{}))).catch(()=>{})}catch{}
-  return;
  }
+ if(IN_FRAME)return;
  try{
   let swReloading=false;
   const hadCtrl=!!sw.controller;
-  sw.addEventListener?.('controllerchange',()=>{if(!IN_FRAME&&hadCtrl&&!swReloading){swReloading=true;location.reload()}});
-  sw.register?.('/sw.js',{updateViaCache:'none'}).then(r=>r?.update()).catch(()=>{});
+  sw.addEventListener?.('controllerchange',()=>{if(!IS_PREVIEW&&hadCtrl&&!swReloading){swReloading=true;location.reload()}});
+  sw.register?.('/sw.js',{updateViaCache:'none'}).then(r=>{
+   r?.update?.().catch(()=>{});
+   if('Notification' in window&&Notification.permission==='granted'){
+    syncPushSubscriptions(true).catch(()=>{});
+   }
+  }).catch(()=>{});
  }catch{}
 })();
 
@@ -1400,8 +1532,8 @@ const ACT={
  leaveroom(c){forgetRoom(c);DEL_ASK=null;loadHome();toast('Duo retiré de ta liste')},
  async delroom(c){try{await S.del(c);DEL_ASK=null;loadHome();toast('Duo supprimé')}catch(e){toast(e.message)}},
  leave(){detach()},
- acct(){ACCT=true;SHOW_SYNC=false;TRANSFER_CODE='';render()},
- back(){ACCT=false;SHOW_SYNC=false;render()},
+ acct(){ACCT=true;PROF_INFO_OPEN=false;SHOW_SYNC=false;TRANSFER_CODE='';render()},
+ back(){ACCT=false;PROF_INFO_OPEN=false;SHOW_SYNC=false;render()},
  view(v){
   const raw=v||'chat';
   if(['space','wishlist','dates','goals'].includes(raw)){
@@ -1776,24 +1908,49 @@ const ACT={
    toast('Style des bulles enregistré');
   }
  },
+ openprofinfo(){PROF_INFO_OPEN=true;render();setTimeout(()=>$('nm-edit')?.focus(),40)},
+ cancelprofinfo(){PROF_INFO_OPEN=false;render()},
+ setbiopreset(txt){const el=$('bio-edit');if(el){el.value=txt;el.focus()}},
+ saveprofinfo(){
+  const n=($('nm-edit')?.value||'').trim();
+  if(n.length<2)return toast('2 caractères minimum.');
+  const b=($('bio-edit')?.value||'').trim().slice(0,60);
+  name=n.slice(0,20);
+  LS.setItem('aov_name',name);
+  saveLocalProfile({...MY_PROFILE,bio:b});
+  PROF_INFO_OPEN=false;
+  render();
+  toast('Profil mis à jour');
+ },
  openprofile(){
   MENU=false;ROOM_SET_OPEN=false;LOOK_OPEN=false;
   PROF_DRAFT={...MY_PROFILE};
   PROF_TAB='style';
+  PROF_ADJ='zoom';
+  PROF_STAGE_BG='';
+  PROF_CTX_PREV=false;
   PROF_RAW=null;
-  PROF_CROP={z:1,x:0,y:0,dirty:false,isPng:false};
+  PROF_CROP=defaultProfCrop();
+  PROF_DRAG=null;PROF_PINCH=null;PROF_PTRS.clear();
   PROF_OPEN=true;
   if(room&&VIEW==='chat')renderChatSheets();
   else render();
  },
  cancelprofile(){
-  PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;PROF_DRAG=null;
+  PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;PROF_DRAG=null;PROF_PINCH=null;PROF_PTRS.clear();
   if(room&&VIEW==='chat')renderChatSheets();
   else render();
  },
  setproftab(t){
-  if(!['style','color','crop'].includes(t))return;
+  if(!['style','color','filter','crop'].includes(t))return;
   PROF_TAB=t;
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ setprofadj(a){
+  if(!['zoom','bri','con'].includes(a))return;
+  PROF_ADJ=a;
   if(room&&VIEW==='chat')renderChatSheets();
   else render();
   applyProfStageTransform();
@@ -1819,10 +1976,81 @@ const ACT={
   else render();
   applyProfStageTransform();
  },
+ setproffilter(fid){
+  if(!PROF_FILTER_MAP[fid])return;
+  PROF_CROP.flt=fid;
+  PROF_CROP.dirty=Boolean(PROF_RAW||isProfCropModified());
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ setprofsym(sym){
+  if(!PROF_DRAFT||!sym)return;
+  const dataUrl=renderSymbolAvatar(sym,PROF_DRAFT.color);
+  PROF_RAW=dataUrl;
+  PROF_DRAFT.img=dataUrl;
+  PROF_CROP={...defaultProfCrop(),dirty:true,isPng:true};
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ rotprof(deg){
+  if(!(PROF_RAW||PROF_DRAFT?.img))return;
+  PROF_CROP.rot=((PROF_CROP.rot+(Number(deg)||90))%360+360)%360;
+  PROF_CROP.dirty=Boolean(PROF_RAW||isProfCropModified());
+  applyProfStageTransform();
+ },
+ flipprof(){
+  if(!(PROF_RAW||PROF_DRAFT?.img))return;
+  PROF_CROP.flip=!PROF_CROP.flip;
+  PROF_CROP.dirty=Boolean(PROF_RAW||isProfCropModified());
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ cycleprofbg(){
+  const order=['','dark','light'];
+  PROF_STAGE_BG=order[(order.indexOf(PROF_STAGE_BG)+1)%order.length];
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ toggleprofprev(){
+  PROF_CTX_PREV=!PROF_CTX_PREV;
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ randprof(){
+  if(!PROF_DRAFT)return;
+  const sts=PROF_STYLES.map(s=>s.id).filter(s=>s!=='classic');
+  const cols=Object.keys(PROF_COLORS);
+  const bds=Object.keys(PROF_BADGES);
+  PROF_DRAFT.style=sts[Math.floor(Math.random()*sts.length)];
+  PROF_DRAFT.color=cols[Math.floor(Math.random()*cols.length)];
+  PROF_DRAFT.badge=bds[Math.floor(Math.random()*bds.length)];
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ async dlprof(){
+  const src=PROF_RAW||PROF_DRAFT?.img;
+  if(!src)return toast('Ajoute d’abord une photo à exporter.');
+  try{
+   const imgObj=await loadProfSource(src);
+   const url=bakeAvatarCrop(imgObj,clampProfCrop(),true);
+   const a=document.createElement('a');
+   a.href=url;
+   a.download=`duova-profil-${(name||'avatar').toLowerCase().replace(/[^a-z0-9]+/g,'-')}.webp`;
+   document.body.appendChild(a);a.click();a.remove();
+   toast('Avatar exporté');
+  }catch{toast('Export impossible sur cet appareil')}
+ },
  resetprofcrop(){
-  PROF_CROP.z=1;PROF_CROP.x=0;PROF_CROP.y=0;
-  PROF_CROP.dirty=Boolean(PROF_RAW);
-  const sl=$('prof-zoom');if(sl)sl.value='1';
+  const keepPng=PROF_CROP.isPng;
+  PROF_CROP={...defaultProfCrop(),dirty:Boolean(PROF_RAW),isPng:keepPng};
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
   applyProfStageTransform();
  },
  pickprofphoto(){
@@ -1831,11 +2059,17 @@ const ACT={
   PICK_TO=setTimeout(()=>{PICKING_MEDIA=false},60000);
   inp.value='';inp.click();
  },
+ pickprofcam(){
+  const inp=$('fprof-cam');if(!inp)return;
+  PICKING_MEDIA=true;clearTimeout(PICK_TO);
+  PICK_TO=setTimeout(()=>{PICKING_MEDIA=false},60000);
+  inp.value='';inp.click();
+ },
  clearprofphoto(){
   if(!PROF_DRAFT)return;
   PROF_DRAFT.img='';
   PROF_RAW=null;
-  PROF_CROP={z:1,x:0,y:0,dirty:false,isPng:false};
+  PROF_CROP=defaultProfCrop();
   if(PROF_TAB==='crop')PROF_TAB='style';
   if(room&&VIEW==='chat')renderChatSheets();
   else render();
@@ -1843,14 +2077,14 @@ const ACT={
  async saveprofile(){
   if(!PROF_DRAFT)return;
   const next={...PROF_DRAFT};
-  if(next.img&&(PROF_RAW||PROF_CROP.dirty)){
+  if(next.img&&(PROF_RAW||PROF_CROP.dirty||isProfCropModified())){
    try{
     const imgObj=await loadProfSource(PROF_RAW||next.img);
     next.img=bakeAvatarCrop(imgObj,clampProfCrop(),PROF_CROP.isPng);
    }catch{}
   }
   saveLocalProfile(next);
-  PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;PROF_DRAG=null;
+  PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;PROF_DRAG=null;PROF_PINCH=null;PROF_PTRS.clear();
   if(room&&G){
    renderChatSheets();
    await mut(g=>{g.profiles=g.profiles||{};g.profiles[me]=MY_PROFILE});
@@ -1970,12 +2204,31 @@ const ACT={
   finally{BIO_BUSY=false}
  },
  async notif(){
-  if(!('Notification' in window))return toast('Notifications non prises en charge ici.');
-  const r=await Notification.requestPermission();
+  if(!('Notification' in window)){
+   if(IS_IOS&&!PWA_INSTALLED){IOS_GUIDE=true;render();return toast('Ajoute DUOVA sur l’écran d’accueil pour activer les notifications.')}
+   return toast(IN_FRAME?'Ouvre DUOVA dans un onglet pour activer les notifications.':'Notifications non prises en charge ici.');
+  }
+  if(Notification.permission==='granted'){
+   const ok=await syncPushSubscriptions(false);
+   try{
+    const reg=await ensureSwReg(2500);
+    if(reg?.showNotification){
+     await reg.showNotification('DUOVA',{body:'Les notifications fonctionnent bien.',icon:'/pwa-192x192.png',tag:'duova-test'});
+    }else{
+     new Notification('DUOVA',{body:'Les notifications fonctionnent bien.',tag:'duova-test'});
+    }
+   }catch{}
+   toast(ok?'Notifications push synchronisées':'Notification de test envoyée');
+   return render();
+  }
+  let r='denied';
+  try{r=await Notification.requestPermission()}catch{r=Notification.permission}
   if(r==='granted'){
    const ok=await syncPushSubscriptions(false);
    toast(ok?'Notifications push activées (même app fermée)':'Notifications activées');
-  }else toast('Notifications refusées');
+  }else if(r==='denied'){
+   toast(IN_FRAME?'Ouvre DUOVA dans un onglet pour autoriser les notifications.':'Notifications bloquées dans les réglages du navigateur.');
+  }
   render();
  },
  async installapp(){
@@ -3037,9 +3290,12 @@ document.addEventListener('input',e=>{
    }
   }
  }
- if(e.target.id==='prof-zoom'&&PROF_OPEN){
-  PROF_CROP.z=Number(e.target.value)||1;
-  PROF_CROP.dirty=true;
+ if(e.target.id==='prof-adj'&&PROF_OPEN){
+  const v=Number(e.target.value);
+  if(PROF_ADJ==='bri')PROF_CROP.bri=Math.round(v)||0;
+  else if(PROF_ADJ==='con')PROF_CROP.con=Math.round(v)||0;
+  else PROF_CROP.z=v||1;
+  PROF_CROP.dirty=Boolean(PROF_RAW||isProfCropModified());
   applyProfStageTransform();
   return;
  }
@@ -3049,11 +3305,43 @@ document.addEventListener('pointerdown',e=>{
  const stage=e.target.closest('#pstudio-hero');
  if(!stage)return;
  const rect=stage.getBoundingClientRect();
+ PROF_PTRS.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ try{stage.setPointerCapture(e.pointerId)}catch{}
+ if(PROF_PTRS.size===2){
+  const pts=[...PROF_PTRS.values()];
+  const dist=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y)||1;
+  PROF_PINCH={dist,oz:PROF_CROP.z};
+  PROF_DRAG=null;
+  stage.closest('.pst-hero-wrap')?.classList.add('show-grid');
+  return;
+ }
+ const now=Date.now();
+ if(PROF_PTRS.size===1&&now-PROF_LAST_TAP<280){
+  PROF_LAST_TAP=0;
+  PROF_CROP.z=PROF_CROP.z>1.15?1:1.6;
+  if(PROF_CROP.z===1){PROF_CROP.x=0;PROF_CROP.y=0}
+  PROF_CROP.dirty=Boolean(PROF_RAW||isProfCropModified());
+  const sl=$('prof-adj');if(sl&&PROF_ADJ==='zoom')sl.value=PROF_CROP.z.toFixed(2);
+  applyProfStageTransform();
+  return;
+ }
+ PROF_LAST_TAP=now;
  PROF_DRAG={id:e.pointerId,sx:e.clientX,sy:e.clientY,ox:PROF_CROP.x,oy:PROF_CROP.y,sz:Math.max(80,rect.width)};
  stage.classList.add('dragging');
- try{stage.setPointerCapture(e.pointerId)}catch{}
+ if(PROF_CROP.z>1.01)stage.closest('.pst-hero-wrap')?.classList.add('show-grid');
 });
 document.addEventListener('pointermove',e=>{
+ if(!PROF_OPEN||!PROF_PTRS.has(e.pointerId))return;
+ PROF_PTRS.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(PROF_PINCH&&PROF_PTRS.size>=2){
+  const pts=[...PROF_PTRS.values()];
+  const dist=Math.hypot(pts[1].x-pts[0].x,pts[1].y-pts[0].y)||1;
+  PROF_CROP.z=PROF_PINCH.oz*(dist/PROF_PINCH.dist);
+  PROF_CROP.dirty=Boolean(PROF_RAW||isProfCropModified());
+  const sl=$('prof-adj');if(sl&&PROF_ADJ==='zoom')sl.value=clampProfCrop().z.toFixed(2);
+  applyProfStageTransform();
+  return;
+ }
  if(!PROF_DRAG||e.pointerId!==PROF_DRAG.id)return;
  if(PROF_CROP.z<=1.001)return;
  PROF_CROP.x=PROF_DRAG.ox+((e.clientX-PROF_DRAG.sx)/PROF_DRAG.sz)*100;
@@ -3062,9 +3350,15 @@ document.addEventListener('pointermove',e=>{
  applyProfStageTransform();
 });
 const endProfDrag=e=>{
- if(!PROF_DRAG||e.pointerId!==PROF_DRAG.id)return;
- $('pstudio-hero')?.classList.remove('dragging');
- PROF_DRAG=null;
+ PROF_PTRS.delete(e.pointerId);
+ if(PROF_PTRS.size<2)PROF_PINCH=null;
+ if(PROF_DRAG&&e.pointerId===PROF_DRAG.id){
+  $('pstudio-hero')?.classList.remove('dragging');
+  PROF_DRAG=null;
+ }
+ if(PROF_PTRS.size===0){
+  document.querySelector('.pst-hero-wrap')?.classList.remove('show-grid');
+ }
 };
 document.addEventListener('pointerup',endProfDrag);
 document.addEventListener('pointercancel',endProfDrag);
@@ -3081,7 +3375,7 @@ document.addEventListener('change',async e=>{
    if(isQ)ACT.submitquestphoto(dataUrl);else ACT.submitbetproof(dataUrl);
   }catch(err){toast('Photo impossible : '+(err?.message||'erreur'))}
  }
- if(e.target.id==='fprof'){
+ if(e.target.id==='fprof'||e.target.id==='fprof-cam'){
   PICKING_MEDIA=false;clearTimeout(PICK_TO);
   const f=e.target.files[0];
   e.target.value='';
@@ -3101,7 +3395,7 @@ document.addEventListener('change',async e=>{
    if(!PROF_DRAFT)PROF_DRAFT={...MY_PROFILE};
    PROF_RAW=rawUrl;
    PROF_DRAFT.img=thumbUrl;
-   PROF_CROP={z:1,x:0,y:0,dirty:true,isPng};
+   PROF_CROP={...defaultProfCrop(),dirty:true,isPng};
    if(!PROF_OPEN){saveLocalProfile(PROF_DRAFT);PROF_DRAFT=null;PROF_RAW=null;render();toast('Photo de profil ajoutée')}
    else if(room&&VIEW==='chat'){renderChatSheets();applyProfStageTransform()}
    else{render();applyProfStageTransform()}
@@ -3118,12 +3412,14 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&FILM_OPEN){ACT.cancelfilm();return}
  if(e.key==='Escape'&&LOOK_OPEN){ACT.cancellook();return}
  if(e.key==='Escape'&&PROF_OPEN){ACT.cancelprofile();return}
+ if(e.key==='Escape'&&PROF_INFO_OPEN){ACT.cancelprofinfo();return}
  if(e.key==='Escape'&&EXP_OPEN){ACT.cancelexp();return}
  if(e.key==='Escape'&&SETUP){SETUP=false;render();return}
  if(e.key==='Escape'&&MENU){MENU=false;render();return}
  if(e.key==='Escape'&&EPHEMERAL){EPHEMERAL=null;render();return}
  if(e.key==='Escape'&&LIGHTBOX){LIGHTBOX=null;render();return}
  if(e.key==='Enter'&&e.target.id==='nm'&&!e.isComposing){e.preventDefault();ACT.setname()}
+ if(e.key==='Enter'&&(e.target.id==='nm-edit'||e.target.id==='bio-edit')&&!e.isComposing){e.preventDefault();ACT.saveprofinfo()}
  if(e.key==='Enter'&&e.target.id==='cduoname'&&!e.isComposing){e.preventDefault();ACT.confirmcreate()}
  if(e.key==='Enter'&&e.target.id==='tcode'&&!e.isComposing){e.preventDefault();ACT.usetransfer()}
  if(e.key==='Enter'&&e.target.id==='code'&&!e.isComposing){e.preventDefault();ACT.join()}
@@ -3189,48 +3485,90 @@ window.addEventListener('pagehide',()=>{HIDDEN_AT=Date.now();lockOnLeave();setPr
 window.addEventListener('pageshow',()=>{if(!document.hidden){if(PIN_HASH&&HIDDEN_AT&&!LOCKED&&!BIO_BUSY&&!PICKING_MEDIA&&!SHARING){LOCKED=true;PIN_ENTRY='';PIN_ERR=false;renderLock()}HIDDEN_AT=0;setPrivacyBlur(false);resyncActive()}});
 $('privacy-blur')?.addEventListener('click',()=>{if(!document.hidden)setPrivacyBlur(false)});
 
+function profInfoSheetHtml(){
+ if(!PROF_INFO_OPEN)return '';
+ const presets=['Disponible','En déplacement','Occupé·e','Ne pas déranger'];
+ const chips=presets.map(t=>`<button type="button" class="acct-chip" data-a="setbiopreset:${esc(t)}">${esc(t)}</button>`).join('');
+ return `<div class="sheet-bg" data-sheet="profinfo" data-a="cancelprofinfo"><div class="sheet-card acct-info-sheet" data-stop="1">
+  <span class="sheet-handle" aria-hidden="true"></span>
+  <div class="sheet-head"><h2>Infos du profil</h2><button class="ibtn" data-a="cancelprofinfo" aria-label="Fermer">✕</button></div>
+  <label class="acct-field">
+   <span class="sheet-lbl">Prénom ou pseudo</span>
+   <input id="nm-edit" class="inp" maxlength="20" placeholder="Ton prénom" value="${esc(name)}" autocomplete="given-name">
+  </label>
+  <label class="acct-field">
+   <span class="sheet-lbl">Statut <em class="acct-opt">· optionnel</em></span>
+   <input id="bio-edit" class="inp" maxlength="60" placeholder="Ex : Disponible pour un Ludo" value="${esc(MY_PROFILE.bio||'')}">
+  </label>
+  <div class="acct-chips">${chips}</div>
+  <button type="button" class="btn" data-a="saveprofinfo">Enregistrer</button>
+ </div></div>`;
+}
+
 function account(){
  const np='Notification' in window?Notification.permission:'x';
  const canInstall=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS);
- const navTop=`<header class="top"><button class="nav-back" data-a="back">‹ Retour</button><span class="top-title">Préférences</span><span style="width:68px;flex:none"></span></header>`;
- const syncBody=SHOW_SYNC?`<div class="row-wrap"><div style="padding:12px 14px;display:grid;gap:10px">
-  ${TRANSFER_CODE?`<div style="text-align:center;padding:2px 0"><p class="eyebrow">Code valable 24h</p><p class="q" style="letter-spacing:.1em;margin:4px 0 8px">${esc(TRANSFER_CODE)}</p><button class="btn line sm" data-a="copytransfer">Copier le code</button></div>`:`<button class="btn line sm" data-a="gentransfer">Générer un code de transfert</button>`}
+ const duoCount=rooms().length;
+ const navTop=`<header class="top acct-top"><button class="nav-back" data-a="back">‹ Duos</button><span class="top-title">Profil</span><span aria-hidden="true"></span></header>`;
+ const syncBody=SHOW_SYNC?`<div class="row-wrap"><div class="acct-sync-body">
+  ${TRANSFER_CODE?`<div class="acct-code-box"><span class="acct-code-lbl">Code valable 24 h</span><p class="acct-code-val">${esc(TRANSFER_CODE)}</p><button class="btn line sm" data-a="copytransfer">Copier le code</button></div>`:`<button class="btn line sm" data-a="gentransfer">Générer un code de transfert</button>`}
   <div class="join-bar"><input id="tcode" maxlength="16" placeholder="Code reçu (12 car.)" style="text-transform:uppercase"><button class="jbtn" data-a="usetransfer">Importer</button></div>
  </div></div>`:'';
  const curBubLbl=BUBBLE_STYLES[BUBBLE_STYLE]?.label||'Épuré';
- const curProfStyle=PROF_STYLES.find(s=>s.id===MY_PROFILE.style)||PROF_STYLES[0];
+ const icoWrap=(svg,cls='')=>`<span class="ar-ico${cls?' '+cls:''}" aria-hidden="true">${svg}</span>`;
+ const svgBell='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8.5-3 8.5h18s-3-1.5-3-8.5"/><path d="M13.7 20a2 2 0 0 1-3.4 0"/></svg>';
+ const svgEye='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10 10 0 0 1 12 20c-6.5 0-10-8-10-8a18 18 0 0 1 5.1-5.9"/><path d="M9.9 4.3A9.8 9.8 0 0 1 12 4c6.5 0 10 8 10 8a18 18 0 0 1-2.2 3.2"/><path d="M2 2l20 20"/></svg>';
+ const svgBlur='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 12h6M12 9v6"/></svg>';
+ const svgBio='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M7 21H5a2 2 0 0 1-2-2v-2M17 21h2a2 2 0 0 0 2-2v-2"/><path d="M9 10v1M15 10v1M9.5 15a3.5 3.5 0 0 0 5 0"/></svg>';
+ const svgLayers='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 3 21 8 12 13 3 8 12 3"/><polyline points="3 12.5 12 17.5 21 12.5"/><polyline points="3 17 12 22 21 17"/></svg>';
+ const svgPhone='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><line x1="11" y1="18" x2="13" y2="18"/></svg>';
+ const svgDl='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 19h16"/></svg>';
+ const svgWarn='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 16H3z"/><line x1="12" y1="10" x2="12" y2="13.5"/><circle cx="12" cy="16.5" r=".6" fill="currentColor"/></svg>';
+ const heroSub=MY_PROFILE.bio?esc(MY_PROFILE.bio):duoCount?`${duoCount} ${duoCount>1?'duos actifs':'duo actif'}`:'Aucun duo actif';
+ const notifSub=np==='granted'?(IN_FRAME?'Ouvre hors de l’aperçu pour le push':'Actives sur cet appareil'):np==='denied'?'Autorise dans les réglages du navigateur':np==='x'?(IS_IOS&&!PWA_INSTALLED?'Ajoute sur l’écran d’accueil':IN_FRAME?'Ouvre dans un onglet Safari/Chrome':'Non prises en charge'):'Alertes même app fermée';
+ const notifRight=np==='default'?'<button class="row-act" data-a="notif">Activer</button>':np==='granted'?'<button class="row-act ok" data-a="notif">Tester</button>':(np==='x'&&IS_IOS&&!PWA_INSTALLED)?'<button class="row-act" data-a="installapp">Installer</button>':`<span class="ar-val">${np==='denied'?'Bloquées':'Indispo.'}</span>`;
+
  set(navTop+offlineBanner()+`
- <section class="prof-banner">
-  <button class="prof-banner-btn" data-a="openprofile">
-   ${renderAvatar(MY_PROFILE,name||'?',{size:'lg',online:true})}
-   <span class="nm"><b class="prof-banner-name">${esc(name||'Ton profil')}</b><span class="pv">${esc(curProfStyle.num+'. '+curProfStyle.label)}${MY_PROFILE.img?' · Photo active':' · Ajouter une photo'}</span></span>
-   <span class="row-act">Modifier</span>
+ <section class="acct-hero">
+  <button type="button" class="acct-av-btn" data-a="openprofile" aria-label="Modifier la photo de profil">
+   ${renderAvatar(MY_PROFILE,name||'?',{size:'acct',online:true})}
+   <span class="acct-av-edit" aria-hidden="true">${ICO.cam}</span>
   </button>
+  <h1 class="acct-name">${esc(name||'Ton profil')}</h1>
+  <p class="acct-sub">${heroSub}</p>
+  <div class="acct-hero-acts">
+   <button type="button" class="acct-pill" data-a="openprofile">Modifier le cercle</button>
+   <button type="button" class="acct-pill ghost" data-a="openprofinfo">Nom &amp; statut</button>
+  </div>
  </section>
- <div class="gsec"><span class="glabel">Général</span><section class="glist">
-  <div class="row" style="gap:8px"><span class="row-lbl">Prénom</span><input id="nm" class="row-inp" maxlength="20" placeholder="Ton prénom" value="${esc(name)}"><button class="row-act" data-a="setname">OK</button></div>
-  <button class="row" data-a="openprofile"><span class="nm">Cercle de profil<span class="pv">${esc(curProfStyle.label)} · ${esc(PROF_COLORS[MY_PROFILE.color]?.label||'Violet')}</span></span><span class="chev">›</span></button>
-  <div class="row" style="justify-content:space-between;gap:10px"><span class="row-lbl">Apparence</span><div class="seg seg3 compact"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div></div>
-  <div class="row" style="justify-content:space-between;gap:10px"><span class="row-lbl">Design</span><div class="seg compact"><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Liquid Glass</button></div></div>
-  <button class="row" data-a="openlook"><span class="nm">Style des bulles<span class="pv">${esc(curBubLbl)}</span></span><span class="chev">›</span></button>
-  ${canInstall?`<div class="row"><span class="nm">Application</span><button class="row-act" data-a="installapp">Installer</button></div>`:''}
+
+ <div class="gsec"><span class="glabel">Apparence</span><section class="glist acct-list">
+  <div class="row" style="gap:10px">${icoWrap(ICO.sun)}<span class="nm">Thème</span><div class="seg seg3 compact"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div></div>
+  <div class="row" style="gap:10px">${icoWrap(svgLayers)}<span class="nm">Interface</span><div class="seg compact"><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Glass</button></div></div>
+  <button class="row" data-a="openlook">${icoWrap(ICO.bubble)}<span class="nm">Style des bulles</span><span class="ar-val">${esc(curBubLbl)}</span><span class="chev">›</span></button>
  </section></div>
- <div class="gsec"><span class="glabel">Notifications</span><section class="glist">
-  <div class="row"><span class="nm">Notifications Push<span class="pv">${np==='granted'?'Activées':np==='denied'?'Bloquées dans le navigateur':np==='x'?'Indisponibles':'Désactivées'}</span></span>${np==='default'?'<button class="row-act" data-a="notif">Activer</button>':''}</div>
-  <div class="row"><span class="nm">Aperçu discret<span class="pv">Masquer sur l’écran verrouillé</span></span><button class="ios-sw${DISCREET_PUSH?' on':''}" data-a="togglediscreet" role="switch" aria-checked="${DISCREET_PUSH}" aria-label="Aperçu discret"><span></span></button></div>
+
+ <div class="gsec"><span class="glabel">Notifications</span><section class="glist acct-list">
+  <div class="row">${icoWrap(svgBell)}<span class="nm">Notifications push<span class="pv">${notifSub}</span></span>${notifRight}</div>
+  <div class="row">${icoWrap(svgEye)}<span class="nm">Aperçu discret<span class="pv">Masquer sur l’écran verrouillé</span></span><button class="ios-sw${DISCREET_PUSH?' on':''}" data-a="togglediscreet" role="switch" aria-checked="${DISCREET_PUSH}" aria-label="Aperçu discret"><span></span></button></div>
  </section></div>
- <div class="gsec"><span class="glabel">Sécurité</span><section class="glist">
-  <div class="row"><span class="nm">Écran flouté<span class="pv">Masquer en arrière-plan</span></span><button class="ios-sw${PRIVACY_BLUR?' on':''}" data-a="toggleprivblur" role="switch" aria-checked="${PRIVACY_BLUR}" aria-label="Écran flouté"><span></span></button></div>
-  ${PIN_HASH?`<div class="row"><span class="nm">Code PIN</span><div style="display:flex;gap:12px"><button class="row-act" data-a="locknow">Verrouiller</button><button class="row-act ko" data-a="clearpin">Retirer</button></div></div>`
-   :`<div class="row" style="gap:8px"><span class="row-lbl">Code PIN</span><input id="pininp" class="row-inp" type="password" inputmode="numeric" maxlength="4" placeholder="4 chiffres"><button class="row-act" data-a="setpin">Activer</button></div>`}
-  ${PIN_HASH&&BIO_OK?`<div class="row"><span class="nm">Face ID / Empreinte</span><button class="ios-sw${BIO_ID?' on':''}" data-a="togglebio" role="switch" aria-checked="${!!BIO_ID}" aria-label="Biométrie"><span></span></button></div>`:''}
-  ${PIN_HASH?`<div class="row"><span class="nm">Effacement d’urgence<span class="pv">Purger après 10 erreurs</span></span><button class="ios-sw${PANIC_WIPE?' on':''}" data-a="togglepanic" role="switch" aria-checked="${PANIC_WIPE}" aria-label="Effacement d’urgence"><span></span></button></div>`:''}
+
+ <div class="gsec"><span class="glabel">Confidentialité</span><section class="glist acct-list">
+  <div class="row">${icoWrap(svgBlur)}<span class="nm">Écran flouté<span class="pv">Masquer en arrière-plan</span></span><button class="ios-sw${PRIVACY_BLUR?' on':''}" data-a="toggleprivblur" role="switch" aria-checked="${PRIVACY_BLUR}" aria-label="Écran flouté"><span></span></button></div>
+  ${PIN_HASH?`<div class="row">${icoWrap(ICO.lock)}<span class="nm">Code PIN<span class="pv">Actif</span></span><div style="display:flex;gap:12px"><button class="row-act" data-a="locknow">Verrouiller</button><button class="row-act ko" data-a="clearpin">Retirer</button></div></div>`
+   :`<div class="row" style="gap:8px">${icoWrap(ICO.lock)}<span class="row-lbl">Code PIN</span><input id="pininp" class="row-inp" type="password" inputmode="numeric" maxlength="4" placeholder="4 chiffres"><button class="row-act" data-a="setpin">Activer</button></div>`}
+  ${PIN_HASH&&BIO_OK?`<div class="row">${icoWrap(svgBio)}<span class="nm">Face ID / Empreinte</span><button class="ios-sw${BIO_ID?' on':''}" data-a="togglebio" role="switch" aria-checked="${!!BIO_ID}" aria-label="Biométrie"><span></span></button></div>`:''}
+  ${PIN_HASH?`<div class="row">${icoWrap(svgWarn,'ko')}<span class="nm">Effacement d’urgence<span class="pv">Purger après 10 erreurs</span></span><button class="ios-sw${PANIC_WIPE?' on':''}" data-a="togglepanic" role="switch" aria-checked="${PANIC_WIPE}" aria-label="Effacement d’urgence"><span></span></button></div>`:''}
  </section></div>
- <div class="gsec"><span class="glabel">Appareils</span><section class="glist">
-  <button class="row" data-a="togglesync"><span class="nm">Transférer mes duos<span class="pv">Exporter ou importer sur un autre téléphone</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
+
+ <div class="gsec"><span class="glabel">Appareils</span><section class="glist acct-list">
+  <button class="row" data-a="togglesync">${icoWrap(svgPhone)}<span class="nm">Transférer mes duos<span class="pv">Clé chiffrée temporaire (24 h)</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
   ${syncBody}
+  ${canInstall?`<button class="row" data-a="installapp">${icoWrap(svgDl)}<span class="nm">Installer l’application</span><span class="chev">›</span></button>`:''}
  </section></div>
- ${iosModalHtml()}${lookSheetHtml()}${profileSheetHtml()}`);
+
+ <footer class="acct-foot">${ICO.lock}<span>DUOVA · Chiffré de bout en bout · Sans compte</span></footer>
+ ${iosModalHtml()}${lookSheetHtml()}${profileSheetHtml()}${profInfoSheetHtml()}`);
 }
 
 const FLAME='<svg class="flame-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path class="fl-halo" fill="currentColor" d="M12 2c2.5 3.6 6.4 6.6 6.4 11.6a6.4 6.4 0 0 1-12.8 0c0-3 1.4-5.2 2.9-6.9-.1 1.7.7 2.8 1.6 3.1-.1-3.3 0-5.4 1.9-7.8z"/><path class="fl-outer" fill="currentColor" d="M12.3 2.6c1.6 3.8 5.4 6.1 5.4 10.9a5.7 5.7 0 0 1-11.4 0c0-2.5 1.1-4.3 2.3-5.7 0 1.8.8 2.8 1.8 3-.2-3.3.1-5.8 1.9-8.2z"/><path class="fl-core" d="M12.2 10.2c1.1 2 2.5 3.4 2.5 5.6a2.6 2.6 0 0 1-5.2 0c0-1.3.6-2.2 1.2-3 0 .9.4 1.4.9 1.5-.1-1.6 0-2.8.6-4.1z"/><circle class="fl-spark" cx="12.2" cy="4.2" r="1.05" fill="currentColor"/></svg>';
@@ -4424,82 +4762,154 @@ function profileSheetHtml(){
  if(!PROF_OPEN||!PROF_DRAFT)return '';
  const d=PROF_DRAFT;
  const previewLbl=name||ONB_NAME_DRAFT.trim()||'?';
+ const styleObj=PROF_STYLES.find(s=>s.id===d.style)||PROF_STYLES[0];
  const colObj=PROF_COLORS[d.color]||PROF_COLORS.violet;
  const hasImg=Boolean(PROF_RAW||d.img);
  const heroProf=PROF_RAW?{...d,img:PROF_RAW}:d;
- const zStr=`${PROF_CROP.z.toFixed(1).replace('.',',')}×`;
+ const dirty=isProfDirty();
+ const modified=isProfCropModified();
+
+ const iGallery='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 16l-5-5-7 7"/></svg>';
+ const iRing='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2"/></svg>';
+ const iPal='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 2.2 2.2 0 0 0 2.2-2.2c0-.6-.2-1.1-.6-1.5-.3-.4-.5-.9-.5-1.4a2.2 2.2 0 0 1 2.2-2.2h2.4A3.3 3.3 0 0 0 21 10.4 8.5 8.5 0 0 0 12 3z"/><circle cx="7.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="10.5" cy="7.5" r=".9" fill="currentColor"/><circle cx="14.5" cy="7.5" r=".9" fill="currentColor"/></svg>';
+ const iFlt='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.7L19 9.5l-4.2 3 1.4 5L12 14.7 7.8 17.5l1.4-5-4.2-3 5.1-1.8z"/></svg>';
+ const iCrop='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>';
+ const iRotL='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
+ const iRotR='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>';
+ const iFlip='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="M8 7l-5 5 5 5V7z"/><path d="M16 7l5 5-5 5V7z"/></svg>';
+ const iDl='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7.5 11.5L12 16l4.5-4.5"/><path d="M4 19.5h16"/></svg>';
+ const iEye='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>';
+ const iDice='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>';
+ const iReset='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.3"/><path d="M3 4v4.5h4.5"/></svg>';
+
+ const tfCss=buildProfTransformCss(PROF_CROP);
+ const flCss=buildProfFilterCss(PROF_CROP);
+ const imgStyleAttr=hasImg?` style="transform:${tfCss};filter:${flCss||'none'}"`:'';
 
  const railHtml=PROF_STYLES.map(s=>{
   const on=d.style===s.id;
+  const av=renderAvatar({...d,style:s.id},previewLbl,{size:'md',forceDot:true}).replace('<img class="pav-img"',`<img class="pav-img"${imgStyleAttr}`);
   return `<button type="button" class="pst-item${on?' on':''}" data-a="setprofstyle:${s.id}" aria-pressed="${on}">
-   <span class="pst-thumb">${renderAvatar({...d,style:s.id},previewLbl,{size:'md',forceDot:true})}</span>
+   <span class="pst-thumb pst-live-img">${av}</span>
    <span class="pst-lbl">${esc(s.short)}</span>
   </button>`;
  }).join('');
 
  const badgeStrip=d.style==='unique'
   ?`<div class="pst-subrow" aria-label="Badge"><span class="pst-sublbl">Badge</span><div class="pst-badges">${Object.entries(PROF_BADGES).map(([k,v])=>`<button type="button" class="pst-bd${d.badge===k?' on':''}" data-a="setprofbadge:${k}" aria-label="${esc(v.label)}" title="${esc(v.label)}">${v.svg}</button>`).join('')}</div></div>`
-  :'';
+  :`<div class="pst-meta-line"><span>${esc(styleObj.label)}</span><i aria-hidden="true">·</i><em>${esc(styleObj.sub)}</em></div>`;
 
+ const colorHint=hasImg&&d.style==='classic'
+  ?`<button type="button" class="pst-hint-cta" data-a="setprofstyle:ring">Appliquer sur un anneau ›</button>`
+  :`<span class="pst-color-name">${esc(colObj.label)}</span>`;
  const colorHtml=`<div class="pst-colors-wrap">
-  <div class="pst-swatches">${Object.entries(PROF_COLORS).map(([k,v])=>`<button type="button" class="pst-sw${d.color===k?' on':''}" data-a="setprofcolor:${k}" style="--sw:${v.hex};--sw-ring:${v.ring}" aria-label="${esc(v.label)}" title="${esc(v.label)}">${d.color===k?ICO.check:''}</button>`).join('')}</div>
-  <span class="pst-color-name">${esc(colObj.label)}</span>
+  <div class="pst-swatches">${Object.entries(PROF_COLORS).map(([k,v])=>`<button type="button" class="pst-sw${d.color===k?' on':''}" data-a="setprofcolor:${k}" style="--sw:${v.hex};--sw-hi:${v.hi};--sw-ring:${v.ring}" aria-label="${esc(v.label)}" title="${esc(v.label)}">${d.color===k?ICO.check:''}</button>`).join('')}</div>
+  ${colorHint}
  </div>`;
 
+ const filterHtml=hasImg
+  ?`<div class="pst-rail pst-flt-rail">${PROF_FILTERS.map(f=>{
+    const on=PROF_CROP.flt===f.id;
+    const src=esc(d.img||PROF_RAW);
+    return `<button type="button" class="pst-flt${on?' on':''}" data-a="setproffilter:${f.id}" aria-pressed="${on}">
+     <span class="pst-flt-box"><img src="${src}" alt="" style="filter:${f.css||'none'}"></span>
+     <span class="pst-lbl">${esc(f.label)}</span>
+    </button>`;
+   }).join('')}</div>
+   <div class="pst-meta-line"><span>Filtre</span><i aria-hidden="true">·</i><em>${esc(PROF_FILTER_MAP[PROF_CROP.flt]?.label||'Original')}</em></div>`
+  :`<div class="pst-sym-wrap">
+   <span class="pst-sublbl">Avatar express</span>
+   <div class="pst-rail pst-sym-rail">${PROF_SYMBOLS.map(sym=>`<button type="button" class="pst-sym" data-a="setprofsym:${sym}" style="--sw:${colObj.hex};--sw-hi:${colObj.hi}" aria-label="Avatar ${sym}">${sym}</button>`).join('')}</div>
+  </div>`;
+
+ const adjCfg=PROF_ADJ==='bri'?{min:-30,max:30,step:1,val:PROF_CROP.bri,lo:'−',hi:'+'}
+  :PROF_ADJ==='con'?{min:-30,max:30,step:1,val:PROF_CROP.con,lo:'◐',hi:'●'}
+  :{min:1,max:2.8,step:0.02,val:PROF_CROP.z.toFixed(2),lo:'−',hi:'+'};
  const cropHtml=hasImg
   ?`<div class="pst-crop-wrap">
-   <div class="pst-crop-top">
-    <span class="pst-sublbl">Zoom</span>
-    <span id="pstudio-zval" class="pst-zval">${zStr}</span>
+   <div class="pst-tools-row">
+    <div class="pst-tool-grp">
+     <button type="button" class="pst-tbtn" data-a="rotprof:-90" aria-label="Pivoter à gauche" title="Pivoter -90°">${iRotL}</button>
+     <button type="button" class="pst-tbtn" data-a="rotprof:90" aria-label="Pivoter à droite" title="Pivoter +90°">${iRotR}</button>
+     <button type="button" class="pst-tbtn${PROF_CROP.flip?' on':''}" data-a="flipprof" aria-label="Miroir horizontal" title="Miroir">${iFlip}</button>
+     <button type="button" class="pst-tbtn" data-a="dlprof" aria-label="Télécharger l’avatar" title="Exporter">${iDl}</button>
+    </div>
+    <button type="button" class="pst-reset-btn" data-a="resetprofcrop"${modified?'':' disabled'}>${iReset}<span>Réinit.</span></button>
+   </div>
+   <div class="pst-adj-bar">
+    <div class="pst-adj-pills" role="tablist">
+     <button type="button" class="pst-adj-pill${PROF_ADJ==='zoom'?' on':''}" data-a="setprofadj:zoom">Zoom</button>
+     <button type="button" class="pst-adj-pill${PROF_ADJ==='bri'?' on':''}" data-a="setprofadj:bri">Lumière</button>
+     <button type="button" class="pst-adj-pill${PROF_ADJ==='con'?' on':''}" data-a="setprofadj:con">Contraste</button>
+    </div>
+    <span id="pstudio-zval" class="pst-zval">${fmtProfAdjVal()}</span>
    </div>
    <div class="pst-slider-row">
-    <span class="pst-zmark" aria-hidden="true">−</span>
-    <input id="prof-zoom" class="pst-range" type="range" min="1" max="2.6" step="0.02" value="${PROF_CROP.z.toFixed(2)}" aria-label="Zoom de la photo">
-    <span class="pst-zmark" aria-hidden="true">+</span>
-   </div>
-   <div class="pst-crop-foot">
-    <span class="pst-hint">${PROF_CROP.z>1.01?'Glisse la photo pour ajuster':'Zoome puis glisse pour recadrer'}</span>
-    <button type="button" class="pst-link" data-a="resetprofcrop">Recentrer</button>
+    <span class="pst-zmark" aria-hidden="true">${adjCfg.lo}</span>
+    <input id="prof-adj" class="pst-range" type="range" min="${adjCfg.min}" max="${adjCfg.max}" step="${adjCfg.step}" value="${adjCfg.val}" aria-label="Réglage ${PROF_ADJ}">
+    <span class="pst-zmark" aria-hidden="true">${adjCfg.hi}</span>
    </div>
   </div>`
   :`<div class="pst-empty-crop">
-   <p>Ajoute une photo pour la zoomer et la recadrer librement.</p>
-   <button type="button" class="pst-photo-btn" data-a="pickprofphoto">${ICO.cam}<span>Choisir une photo</span></button>
+   <p>Ajoute une photo pour la recadrer, la pivoter et ajuster la lumière.</p>
+   <div class="pst-empty-acts">
+    <button type="button" class="pst-photo-btn" data-a="pickprofphoto">${iGallery}<span>Galerie</span></button>
+    <button type="button" class="pst-photo-btn" data-a="pickprofcam">${ICO.cam}<span>Selfie</span></button>
+   </div>
   </div>`;
 
- const panelBody=PROF_TAB==='color'?colorHtml:PROF_TAB==='crop'?cropHtml:`<div class="pst-rail">${railHtml}</div>${badgeStrip}`;
+ const panelBody=PROF_TAB==='color'?colorHtml:PROF_TAB==='filter'?filterHtml:PROF_TAB==='crop'?cropHtml:`<div class="pst-rail">${railHtml}</div>${badgeStrip}`;
  const heroStyle=`--pav-c:${colObj.hex};--pav-hi:${colObj.hi};--pav-ring:${colObj.ring}`;
- const imgTransform=hasImg&&(PROF_CROP.z!==1||PROF_CROP.x!==0||PROF_CROP.y!==0)
-  ?` style="transform:translate(${PROF_CROP.x.toFixed(2)}%, ${PROF_CROP.y.toFixed(2)}%) scale(${PROF_CROP.z.toFixed(3)})"`
-  :'';
- const heroHtml=renderAvatar(heroProf,previewLbl,{size:'studio',id:'pstudio-hero',forceDot:true}).replace('<img class="pav-img"',`<img class="pav-img"${imgTransform}`);
+ const heroHtml=renderAvatar(heroProf,previewLbl,{size:'studio',id:'pstudio-hero',forceDot:true}).replace('<img class="pav-img"',`<img class="pav-img"${imgStyleAttr}`);
+ const bgLbl=PROF_STAGE_BG==='dark'?'Sombre':PROF_STAGE_BG==='light'?'Clair':'Fond';
+
+ const ctxPrevHtml=PROF_CTX_PREV
+  ?`<div class="pst-ctx-card" aria-label="Aperçu dans l’application">
+   <span class="pst-live-img">${renderAvatar(heroProf,previewLbl,{size:'sm',online:true}).replace('<img class="pav-img"',`<img class="pav-img"${imgStyleAttr}`)}</span>
+   <div class="pst-ctx-txt"><strong>${esc(previewLbl)}</strong><span>${esc(d.bio||'En ligne · Aperçu chat')}</span></div>
+   <span class="pst-ctx-dot" aria-hidden="true"></span>
+  </div>`:'';
 
  return `<div class="pstudio-bg" data-sheet="profile" data-a="cancelprofile">
-  <div class="pstudio" data-stop="1" style="${heroStyle}" role="dialog" aria-modal="true" aria-label="Modifier le profil">
+  <div class="pstudio" data-stop="1" style="${heroStyle}" role="dialog" aria-modal="true" aria-label="Studio profil">
    <header class="pst-bar">
     <button type="button" class="pst-nav" data-a="cancelprofile">Annuler</button>
-    <h2 class="pst-title">Photo de profil</h2>
-    <button type="button" class="pst-done" data-a="saveprofile">OK</button>
+    <h2 class="pst-title">Studio profil</h2>
+    <button type="button" id="pstudio-done" class="pst-done${dirty?' dirty':''}" data-a="saveprofile">Enregistrer</button>
    </header>
 
-   <div class="pst-stage">
+   <div class="pst-stage${PROF_STAGE_BG?' bg-'+PROF_STAGE_BG:''}">
     <div class="pst-stage-glow" aria-hidden="true"></div>
+    <div class="pst-stage-top">
+     <button type="button" class="pst-chip${PROF_STAGE_BG?' on':''}" data-a="cycleprofbg" aria-label="Changer le fond d’aperçu"><span class="pst-bg-dot"></span><span>${bgLbl}</span></button>
+     <div class="pst-stage-top-r">
+      <button type="button" class="pst-chip ico${PROF_CTX_PREV?' on':''}" data-a="toggleprofprev" aria-label="Aperçu en situation" title="Aperçu chat">${iEye}</button>
+      <button type="button" class="pst-chip ico" data-a="randprof" aria-label="Style aléatoire" title="Surprends-moi">${iDice}</button>
+     </div>
+    </div>
+
     <div class="pst-hero-wrap${hasImg?' can-pan':''}">
      ${heroHtml}
-     ${!hasImg?`<button type="button" class="pst-cam-fab" data-a="pickprofphoto" aria-label="Ajouter une photo">${ICO.cam}</button>`:''}
+     ${hasImg?`<span class="pst-grid-ov" aria-hidden="true"></span>`:`<button type="button" class="pst-cam-fab" data-a="pickprofphoto" aria-label="Ajouter une photo">${ICO.cam}</button>`}
     </div>
+
+    ${ctxPrevHtml}
+
     <div class="pst-stage-acts">
-     <button type="button" class="pst-act-pill" data-a="pickprofphoto">${ICO.cam}<span>${hasImg?'Changer la photo':'Ajouter une photo'}</span></button>
+     <button type="button" class="pst-act-pill" data-a="pickprofphoto">${iGallery}<span>${hasImg?'Galerie':'Photo'}</span></button>
+     <button type="button" class="pst-act-pill" data-a="pickprofcam">${ICO.cam}<span>Selfie</span></button>
      ${hasImg?`<button type="button" class="pst-act-del" data-a="clearprofphoto" aria-label="Retirer la photo" title="Retirer">${ICO.trash}</button>`:''}
     </div>
+    ${hasImg&&PROF_TAB==='crop'?`<span class="pst-stage-hint">Pince ou double-tape pour zoomer · Glisse pour cadrer</span>`:''}
    </div>
 
    <div class="pst-dock">
     <div class="pst-panel">${panelBody}</div>
     <nav class="pst-tabs" role="tablist" aria-label="Outils de profil">
-     <button type="button" role="tab" aria-selected="${PROF_TAB==='style'}" class="pst-tab${PROF_TAB==='style'?' on':''}" data-a="setproftab:style">Cercle</button>
-     <button type="button" role="tab" aria-selected="${PROF_TAB==='color'}" class="pst-tab${PROF_TAB==='color'?' on':''}" data-a="setproftab:color">Couleur</button>
-     <button type="button" role="tab" aria-selected="${PROF_TAB==='crop'}" class="pst-tab${PROF_TAB==='crop'?' on':''}" data-a="setproftab:crop">Recadrer</button>
+     <button type="button" role="tab" aria-selected="${PROF_TAB==='style'}" class="pst-tab${PROF_TAB==='style'?' on':''}" data-a="setproftab:style">${iRing}<span>Cercle</span></button>
+     <button type="button" role="tab" aria-selected="${PROF_TAB==='color'}" class="pst-tab${PROF_TAB==='color'?' on':''}" data-a="setproftab:color">${iPal}<span>Couleur</span></button>
+     <button type="button" role="tab" aria-selected="${PROF_TAB==='filter'}" class="pst-tab${PROF_TAB==='filter'?' on':''}" data-a="setproftab:filter">${iFlt}<span>${hasImg?'Filtres':'Express'}</span></button>
+     <button type="button" role="tab" aria-selected="${PROF_TAB==='crop'}" class="pst-tab${PROF_TAB==='crop'?' on':''}" data-a="setproftab:crop">${iCrop}<span>Retouche</span></button>
     </nav>
    </div>
   </div>
