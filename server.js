@@ -726,6 +726,7 @@ function sanitizeRoomState(raw) {
     const allowedColors = new Set(['violet', 'gold', 'ruby', 'ocean', 'emerald', 'sunset', 'slate']);
     const allowedBadges = new Set(['star', 'heart', 'flame', 'bolt', 'moon', 'diamond']);
     const allowedAnims = new Set(['none', 'pulse', 'shine', 'spark']);
+    const allowedBanners = new Set(['', 'obsidian', 'sunset', 'aurora', 'ocean', 'rose', 'forest', 'sand']);
     const clean = {};
     for (const [pid, pr] of Object.entries(raw.profiles).slice(0, 4)) {
       if (!ID_RE.test(pid) || !pr || typeof pr !== 'object' || Array.isArray(pr)) continue;
@@ -734,8 +735,16 @@ function sanitizeRoomState(raw) {
         if (pr.img.length > 350000 || !isSafeDataUrl(pr.img, 'img')) return null;
         img = pr.img;
       }
+      let banner = '';
+      if (typeof pr.banner === 'string' && pr.banner.length > 0) {
+        if (pr.banner.length > 450000 || !isSafeDataUrl(pr.banner, 'img')) return null;
+        banner = pr.banner;
+      }
       clean[pid] = {
         img,
+        banner,
+        bannerPreset: allowedBanners.has(pr.bannerPreset) ? pr.bannerPreset : '',
+        bannerY: Number.isFinite(pr.bannerY) ? Math.max(0, Math.min(100, Math.round(pr.bannerY))) : 50,
         style: allowedStyles.has(pr.style) ? pr.style : 'classic',
         color: allowedColors.has(pr.color) ? pr.color : 'violet',
         badge: allowedBadges.has(pr.badge) ? pr.badge : 'star',

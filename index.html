@@ -39,6 +39,7 @@
 <div id="toast"></div>
 <input type="file" id="fprof" accept="image/*" hidden>
 <input type="file" id="fprof-cam" accept="image/*" capture="user" hidden>
+<input type="file" id="fbanner" accept="image/*" hidden>
 <script src="/cards.js"></script>
 <script src="/duova-crypto.js"></script>
 <script src="/duova-export.js"></script>
@@ -148,13 +149,40 @@ const PROF_ANIMS=[
  {id:'spark',label:'Étoiles',sub:'Étincelles vectorielles'}
 ];
 const PROF_ANIM_IDS=new Set(PROF_ANIMS.map(a=>a.id));
+const PROF_BANNERS=[
+ {id:'',label:'Auto',bg:''},
+ {id:'obsidian',label:'Obsidienne',bg:'linear-gradient(135deg,#0f172a 0%,#1e293b 52%,#334155 100%)'},
+ {id:'sunset',label:'Crépuscule',bg:'linear-gradient(135deg,#f97316 0%,#e11d48 52%,#7c3aed 100%)'},
+ {id:'aurora',label:'Aurore',bg:'linear-gradient(135deg,#0ea5e9 0%,#6366f1 48%,#ec4899 100%)'},
+ {id:'ocean',label:'Océan',bg:'linear-gradient(135deg,#0c4a6e 0%,#0284c7 52%,#2dd4bf 100%)'},
+ {id:'rose',label:'Velours',bg:'linear-gradient(135deg,#4c0519 0%,#be123c 55%,#fb7185 100%)'},
+ {id:'forest',label:'Forêt',bg:'linear-gradient(135deg,#064e3b 0%,#059669 55%,#34d399 100%)'},
+ {id:'sand',label:'Sable',bg:'linear-gradient(135deg,#78350f 0%,#b45309 48%,#fbbf24 100%)'}
+];
+const PROF_BANNER_MAP=Object.fromEntries(PROF_BANNERS.map(b=>[b.id,b]));
+function bannerStyleCss(prof){
+ const p=prof?normProfile(prof):null;
+ const preset=p?.bannerPreset&&PROF_BANNER_MAP[p.bannerPreset]?.bg;
+ return preset?`background:${preset}`:'';
+}
+function renderBannerMedia(prof,alt='Bannière de profil'){
+ const p=prof?normProfile(prof):null;
+ const src=p?.banner?safeMediaSrc(p.banner,'img'):'';
+ if(!src)return '';
+ const y=Number.isFinite(p.bannerY)?p.bannerY:50;
+ return `<img class="pban-img" src="${esc(src)}" alt="${esc(alt)}" style="object-position:50% ${y}%">`;
+}
 const CROWN_SVG='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3zm0-2L1.8 6.8 7.5 11 12 4.5 16.5 11l5.7-4.2L21 16z"/></svg>';
 const PROF_STYLE_IDS=new Set(PROF_STYLES.map(s=>s.id));
 function normProfile(raw){
  const r=raw&&typeof raw==='object'?raw:{};
  const img=typeof r.img==='string'&&/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(r.img)&&r.img.length<=350000?r.img:'';
+ const banner=typeof r.banner==='string'&&/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(r.banner)&&r.banner.length<=450000?r.banner:'';
  return {
   img,
+  banner,
+  bannerPreset:typeof r.bannerPreset==='string'&&PROF_BANNER_MAP[r.bannerPreset]?r.bannerPreset:'',
+  bannerY:Number.isFinite(r.bannerY)?Math.max(0,Math.min(100,Math.round(r.bannerY))):50,
   style:PROF_STYLE_IDS.has(r.style)?r.style:'classic',
   color:PROF_COLORS[r.color]?r.color:'violet',
   badge:PROF_BADGES[r.badge]?r.badge:'star',
@@ -168,7 +196,7 @@ function saveLocalProfile(p){
  MY_PROFILE=normProfile({...p,updatedAt:Date.now()});
  try{LS.setItem('aov_profile',JSON.stringify(MY_PROFILE))}catch{toast('Image trop lourde pour le stockage local.')}
 }
-function hasCustomProfile(p){return Boolean(p&&(p.img||p.style!=='classic'||(p.anim&&p.anim!=='none')||p.bio))}
+function hasCustomProfile(p){return Boolean(p&&(p.img||p.banner||p.bannerPreset||p.style!=='classic'||(p.anim&&p.anim!=='none')||p.bio))}
 function playerProfile(g,pid){
  if(!pid)return null;
  const inRoom=g?.profiles?.[pid]?normProfile(g.profiles[pid]):null;
@@ -181,7 +209,7 @@ function playerProfile(g,pid){
 function isProfileDifferent(a,b){
  if(!a&&!b)return false;
  if(!a||!b)return true;
- return a.img!==b.img||a.style!==b.style||a.color!==b.color||a.badge!==b.badge||(a.anim||'none')!==(b.anim||'none')||(a.bio||'')!==(b.bio||'');
+ return a.img!==b.img||(a.banner||'')!==(b.banner||'')||(a.bannerPreset||'')!==(b.bannerPreset||'')||(a.bannerY??50)!==(b.bannerY??50)||a.style!==b.style||a.color!==b.color||a.badge!==b.badge||(a.anim||'none')!==(b.anim||'none')||(a.bio||'')!==(b.bio||'');
 }
 function shouldPushMyProfile(g){
  if(!g||!me)return false;
@@ -1942,10 +1970,10 @@ const ACT={
   toast('Profil mis à jour');
   syncMyProfileToRooms(null,{syncName:true});
  },
- openprofile(){
+ openprofile(tab=''){
   MENU=false;ROOM_SET_OPEN=false;LOOK_OPEN=false;PROF_VIEW_ID='';
   PROF_DRAFT={...MY_PROFILE};
-  PROF_TAB='style';
+  PROF_TAB=['style','anim','color','banner','crop'].includes(tab)?tab:'style';
   PROF_ADJ='zoom';
   PROF_STAGE_BG='';
   PROF_CTX_PREV=false;
@@ -1962,8 +1990,31 @@ const ACT={
   else render();
  },
  setproftab(t){
-  if(!['style','anim','color','crop'].includes(t))return;
+  if(!['style','anim','color','banner','crop'].includes(t))return;
   PROF_TAB=t;
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ setprofbanner(id){
+  if(!PROF_DRAFT||!PROF_BANNER_MAP[id])return;
+  PROF_DRAFT.banner='';
+  PROF_DRAFT.bannerPreset=id;
+  PROF_DRAFT.bannerY=50;
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ pickprofbanner(){
+  const inp=$('fbanner');if(!inp)return;
+  PICKING_MEDIA=true;clearTimeout(PICK_TO);PICK_TO=setTimeout(()=>{PICKING_MEDIA=false},60000);
+  inp.value='';inp.click();
+ },
+ clearprofbanner(){
+  if(!PROF_DRAFT)return;
+  PROF_DRAFT.banner='';
+  PROF_DRAFT.bannerPreset='';
+  PROF_DRAFT.bannerY=50;
   if(room&&VIEW==='chat')renderChatSheets();
   else render();
   applyProfStageTransform();
@@ -1991,7 +2042,15 @@ const ACT={
   const pid=PROF_VIEW_ID;
   if(!pid)return;
   const p=pid===me?MY_PROFILE:(G?playerProfile(G,pid):null);
-  if(p?.img){LB={kind:'img',src:p.img};if(room&&VIEW==='chat')renderChatSheets();else render()}
+  const who=pid===me?(name||'Toi'):(G?.players?.find(x=>x.id===pid)?.name||'Profil');
+  if(p?.img){LIGHTBOX={src:p.img,byName:who,caption:'Photo de profil'};if(room&&VIEW==='chat')renderChatSheets();else render()}
+ },
+ zoomprofbanner(){
+  const pid=PROF_VIEW_ID;
+  if(!pid)return;
+  const p=pid===me?MY_PROFILE:(G?playerProfile(G,pid):null);
+  const who=pid===me?(name||'Toi'):(G?.players?.find(x=>x.id===pid)?.name||'Profil');
+  if(p?.banner){LIGHTBOX={src:p.banner,byName:who,caption:'Bannière de profil'};if(room&&VIEW==='chat')renderChatSheets();else render()}
  },
  setprofadj(a){
   if(!['zoom','bri','con'].includes(a))return;
@@ -3323,6 +3382,17 @@ document.addEventListener('input',e=>{
   applyProfStageTransform();
   return;
  }
+ if(e.target.id==='prof-bany'&&PROF_OPEN&&PROF_DRAFT){
+  const y=Math.max(0,Math.min(100,Math.round(Number(e.target.value)||50)));
+  PROF_DRAFT.bannerY=y;
+  const im=$('pstudio-ban-img');
+  if(im)im.style.objectPosition=`50% ${y}%`;
+  const val=$('pstudio-bany-val');
+  if(val)val.textContent=`${y}%`;
+  const done=$('pstudio-done');
+  if(done)done.classList.toggle('dirty',isProfDirty());
+  return;
+ }
 });
 document.addEventListener('pointerdown',e=>{
  if(!PROF_OPEN||!(PROF_RAW||PROF_DRAFT?.img))return;
@@ -3438,6 +3508,48 @@ document.addEventListener('change',async e=>{
    else if(room&&VIEW==='chat'){renderChatSheets();applyProfStageTransform()}
    else{render();applyProfStageTransform()}
   }catch(err){toast('Photo impossible : '+(err?.message||'erreur'))}
+ }
+ if(e.target.id==='fbanner'){
+  PICKING_MEDIA=false;clearTimeout(PICK_TO);
+  const f=e.target.files[0];
+  e.target.value='';
+  if(!f)return;
+  if(!/^image\//i.test(f.type))return toast('Choisis une image (JPG, PNG, WebP ou GIF).');
+  try{
+   let banUrl='';
+   if(/^image\/gif$/i.test(f.type)){
+    const gifUrl=await new Promise((ok,ko)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result||''));fr.onerror=()=>ko(new Error('GIF illisible'));fr.readAsDataURL(f)});
+    if(/^data:image\/gif;base64,[A-Za-z0-9+/=]+$/i.test(gifUrl)&&gifUrl.length<=440000){
+     banUrl=gifUrl;
+    }else{
+     toast('GIF trop lourd (max ~320 Ko) — importé en image fixe.');
+    }
+   }
+   if(!banUrl){
+    const srcCv=await shrink(f);
+    const maxW=960,maxH=540;
+    const sc=Math.min(1,maxW/srcCv.width,maxH/srcCv.height);
+    const cw=Math.max(1,Math.round(srcCv.width*sc));
+    const ch=Math.max(1,Math.round(srcCv.height*sc));
+    const bc=document.createElement('canvas');
+    bc.width=cw;bc.height=ch;
+    const bctx=bc.getContext('2d');
+    bctx.imageSmoothingEnabled=true;bctx.imageSmoothingQuality='high';
+    bctx.drawImage(srcCv,0,0,cw,ch);
+    banUrl=bc.toDataURL('image/webp',.82);
+    if(!/^data:image\/(webp|jpeg|png);base64,/i.test(banUrl)||banUrl.length>260000){
+     banUrl=bc.toDataURL('image/jpeg',.82);
+    }
+    if(banUrl.length>420000)banUrl=bc.toDataURL('image/jpeg',.68);
+   }
+   if(!PROF_DRAFT)PROF_DRAFT={...MY_PROFILE};
+   PROF_DRAFT.banner=banUrl;
+   PROF_DRAFT.bannerPreset='';
+   PROF_DRAFT.bannerY=50;
+   if(!PROF_OPEN){saveLocalProfile(PROF_DRAFT);PROF_DRAFT=null;render();toast('Bannière ajoutée');syncMyProfileToRooms()}
+   else if(room&&VIEW==='chat'){renderChatSheets();applyProfStageTransform()}
+   else{render();applyProfStageTransform()}
+  }catch(err){toast('Bannière impossible : '+(err?.message||'erreur'))}
  }
 });
 document.addEventListener('keydown',e=>{
@@ -3568,8 +3680,17 @@ function account(){
  const notifSub=np==='granted'?(IN_FRAME?'Ouvre hors de l’aperçu pour le push':'Actives sur cet appareil'):np==='denied'?'Autorise dans les réglages du navigateur':np==='x'?(IS_IOS&&!PWA_INSTALLED?'Ajoute sur l’écran d’accueil':IN_FRAME?'Ouvre dans un onglet Safari/Chrome':'Non prises en charge'):'Alertes même app fermée';
  const notifRight=np==='default'?'<button class="row-act" data-a="notif">Activer</button>':np==='granted'?'<button class="row-act ok" data-a="notif">Tester</button>':(np==='x'&&IS_IOS&&!PWA_INSTALLED)?'<button class="row-act" data-a="installapp">Installer</button>':`<span class="ar-val">${np==='denied'?'Bloquées':'Indispo.'}</span>`;
 
+ const myCol=PROF_COLORS[MY_PROFILE.color]||PROF_COLORS.violet;
+ const acctBanStyle=bannerStyleCss(MY_PROFILE);
+ const acctBanMedia=renderBannerMedia(MY_PROFILE,'Ma bannière de profil');
+ const svgBanEdit='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.4"/><path d="M21 16l-4.5-4.5L10 18"/></svg>';
+
  set(navTop+offlineBanner()+`
- <section class="acct-hero">
+ <section class="acct-hero has-banner" style="--pav-c:${myCol.hex};--pav-hi:${myCol.hi}">
+  <div class="acct-banner${MY_PROFILE.banner?' has-img':''}"${acctBanStyle?` style="${acctBanStyle}"`:''}>
+   ${acctBanMedia}
+   <button type="button" class="acct-ban-btn" data-a="openprofile:banner" aria-label="Modifier la bannière">${svgBanEdit}<span>${MY_PROFILE.banner||MY_PROFILE.bannerPreset?'Bannière':'+ Bannière'}</span></button>
+  </div>
   <button type="button" class="acct-av-btn" data-a="openprofile" aria-label="Modifier la photo de profil">
    ${renderAvatar(MY_PROFILE,name||'?',{size:'acct',online:true})}
    <span class="acct-av-edit" aria-hidden="true">${ICO.cam}</span>
@@ -3577,7 +3698,7 @@ function account(){
   <h1 class="acct-name">${esc(name||'Ton profil')}</h1>
   <p class="acct-sub">${heroSub}</p>
   <div class="acct-hero-acts">
-   <button type="button" class="acct-pill" data-a="openprofile">Modifier le cercle</button>
+   <button type="button" class="acct-pill" data-a="openprofile">Modifier le profil</button>
    <button type="button" class="acct-pill ghost" data-a="openprofinfo">Nom &amp; statut</button>
   </div>
  </section>
@@ -3709,15 +3830,20 @@ function profCardSheetHtml(){
   :`<div class="pcard-av-btn static">${avNode}</div>`;
  const actsHtml=isMe
   ?`<div class="pcard-acts">
-   <button type="button" class="btn" data-a="openprofile">Modifier le cercle</button>
+   <button type="button" class="btn" data-a="openprofile">Modifier le profil</button>
    <button type="button" class="btn line" data-a="openprofinfo">Nom &amp; statut</button>
   </div>`
   :`<div class="pcard-acts">
    <button type="button" class="btn" data-a="sendpulse">${rom?'Je pense à toi':'Faire signe'}</button>
    <button type="button" class="btn line" data-a="view:stats">Notre duo</button>
   </div>`;
+ const banStyle=bannerStyleCss(prof);
+ const banMedia=renderBannerMedia(prof,`Bannière de ${pObj.name}`);
+ const banNode=prof.banner
+  ?`<button type="button" class="pcard-banner has-img" data-a="zoomprofbanner" aria-label="Agrandir la bannière">${banMedia}</button>`
+  :`<div class="pcard-banner${prof.bannerPreset?' has-preset':''}"${banStyle?` style="${banStyle}"`:''} aria-hidden="true"></div>`;
  return `<div class="sheet-bg" data-sheet="profcard" data-a="closeprofcard"><div class="sheet-card pcard-sheet" data-stop="1" style="--pav-c:${col.hex};--pav-hi:${col.hi}">
-  <div class="pcard-banner" aria-hidden="true"></div>
+  ${banNode}
   <button type="button" class="ibtn pcard-close" data-a="closeprofcard" aria-label="Fermer">✕</button>
   <div class="pcard-body">
    ${avWrap}
@@ -4861,7 +4987,7 @@ function profileSheetHtml(){
  const iRing='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2"/></svg>';
  const iAnim='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
  const iPal='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 2.2 2.2 0 0 0 2.2-2.2c0-.6-.2-1.1-.6-1.5-.3-.4-.5-.9-.5-1.4a2.2 2.2 0 0 1 2.2-2.2h2.4A3.3 3.3 0 0 0 21 10.4 8.5 8.5 0 0 0 12 3z"/><circle cx="7.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="10.5" cy="7.5" r=".9" fill="currentColor"/><circle cx="14.5" cy="7.5" r=".9" fill="currentColor"/></svg>';
- const iFlt='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.7L19 9.5l-4.2 3 1.4 5L12 14.7 7.8 17.5l1.4-5-4.2-3 5.1-1.8z"/></svg>';
+ const iBan='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="3"/><circle cx="8.5" cy="10.2" r="1.4"/><path d="M21.5 16l-5-5-6.5 6.5"/></svg>';
  const iCrop='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/></svg>';
  const iRotL='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>';
  const iRotR='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>';
@@ -4940,17 +5066,54 @@ function profileSheetHtml(){
    </div>
   </div>`;
 
- const panelBody=PROF_TAB==='anim'?animHtml:PROF_TAB==='color'?colorHtml:PROF_TAB==='crop'?cropHtml:`<div class="pst-rail pst-even">${railHtml}</div>${styleMeta}`;
+ const hasBanner=Boolean(d.banner);
+ const banY=Number.isFinite(d.bannerY)?d.bannerY:50;
+ const banIsGif=Boolean(hasBanner&&d.banner.startsWith('data:image/gif;'));
+ const banStyle=bannerStyleCss(d);
+ const banHtml=`<div class="pst-ban-wrap">
+  <div class="pst-ban-presets">${PROF_BANNERS.map(b=>{
+   const on=!hasBanner&&(d.bannerPreset||'')===b.id;
+   const swStyle=b.bg?` style="background:${b.bg}"`:'';
+   return `<button type="button" class="pst-ban-sw${on?' on':''}${!b.bg?' auto':''}" data-a="setprofbanner:${b.id}"${swStyle} aria-label="${esc(b.label)}" title="${esc(b.label)}" aria-pressed="${on}">${on?ICO.check:''}<span>${esc(b.label)}</span></button>`;
+  }).join('')}</div>
+  ${hasBanner?`<div class="pst-ban-pos">
+   <span class="pst-ban-pos-lbl">Cadrage vertical</span>
+   <input id="prof-bany" class="pst-range" type="range" min="0" max="100" step="1" value="${banY}" aria-label="Position verticale de la bannière">
+   <span id="pstudio-bany-val" class="pst-zval">${banY}%</span>
+  </div>`:`<div class="pst-meta-line"><span>${esc((PROF_BANNER_MAP[d.bannerPreset||'']||PROF_BANNERS[0]).label)}</span><i aria-hidden="true">·</i><em>Importe une photo ou un GIF au-dessus</em></div>`}
+ </div>`;
+
+ const panelBody=PROF_TAB==='anim'?animHtml:PROF_TAB==='color'?colorHtml:PROF_TAB==='banner'?banHtml:PROF_TAB==='crop'?cropHtml:`<div class="pst-rail pst-even">${railHtml}</div>${styleMeta}`;
  const heroStyle=`--pav-c:${colObj.hex};--pav-hi:${colObj.hi};--pav-ring:${colObj.ring}`;
  const heroHtml=renderAvatar(heroProf,previewLbl,{size:'studio',id:'pstudio-hero',forceDot:true}).replace('<img class="pav-img"',`<img class="pav-img"${imgStyleAttr}`);
  const bgLbl=PROF_STAGE_BG==='dark'?'Sombre':PROF_STAGE_BG==='light'?'Clair':'Fond';
 
- const ctxPrevHtml=PROF_CTX_PREV
+ const ctxPrevHtml=PROF_CTX_PREV&&PROF_TAB!=='banner'
   ?`<div class="pst-ctx-card" aria-label="Aperçu dans l’application">
    <span class="pst-live-img">${renderAvatar(heroProf,previewLbl,{size:'sm',online:true}).replace('<img class="pav-img"',`<img class="pav-img"${imgStyleAttr}`)}</span>
    <div class="pst-ctx-txt"><strong>${esc(previewLbl)}</strong><span>${esc(d.bio||'En ligne · Aperçu chat')}</span></div>
    <span class="pst-ctx-dot" aria-hidden="true"></span>
   </div>`:'';
+
+ const banStageCard=PROF_TAB==='banner'
+  ?`<div class="pst-ban-card" aria-label="Aperçu de la fiche profil">
+   <div class="pst-ban-cover${hasBanner?' has-img':''}"${banStyle&&!hasBanner?` style="${banStyle}"`:''}>
+    ${hasBanner?`<img id="pstudio-ban-img" class="pban-img" src="${esc(safeMediaSrc(d.banner,'img'))}" alt="Aperçu bannière" style="object-position:50% ${banY}%">`:''}
+    ${banIsGif?'<span class="pst-ban-tag">GIF</span>':''}
+   </div>
+   <div class="pst-ban-body">
+    <span class="pst-live-img pst-ban-av">${renderAvatar(heroProf,previewLbl,{size:'acct',online:true}).replace('<img class="pav-img"',`<img class="pav-img"${imgStyleAttr}`)}</span>
+    <strong class="pst-ban-name">${esc(previewLbl)}</strong>
+    <span class="pst-ban-sub">${esc(d.bio||'Aperçu visible par tes duos')}</span>
+   </div>
+  </div>`:'';
+
+ const stageActs=PROF_TAB==='banner'
+  ?`<button type="button" class="pst-act-pill" data-a="pickprofbanner">${iGallery}<span>${hasBanner?'Changer la bannière':'Importer photo / GIF'}</span></button>
+    ${hasBanner||d.bannerPreset?`<button type="button" class="pst-act-del" data-a="clearprofbanner" aria-label="Retirer la bannière" title="Retirer">${ICO.trash}</button>`:''}`
+  :`<button type="button" class="pst-act-pill" data-a="pickprofphoto">${iGallery}<span>${hasImg?'Galerie / GIF':'Photo / GIF'}</span></button>
+    <button type="button" class="pst-act-pill" data-a="pickprofcam">${ICO.cam}<span>Selfie</span></button>
+    ${hasImg?`<button type="button" class="pst-act-del" data-a="clearprofphoto" aria-label="Retirer la photo" title="Retirer">${ICO.trash}</button>`:''}`;
 
  return `<div class="pstudio-bg" data-sheet="profile" data-a="cancelprofile">
   <div class="pstudio" data-stop="1" style="${heroStyle}" role="dialog" aria-modal="true" aria-label="Studio profil">
@@ -4960,28 +5123,24 @@ function profileSheetHtml(){
     <button type="button" id="pstudio-done" class="pst-done${dirty?' dirty':''}" data-a="saveprofile">Enregistrer</button>
    </header>
 
-   <div class="pst-stage${PROF_STAGE_BG?' bg-'+PROF_STAGE_BG:''}">
+   <div class="pst-stage${PROF_STAGE_BG?' bg-'+PROF_STAGE_BG:''}${PROF_TAB==='banner'?' mode-ban':''}">
     <div class="pst-stage-glow" aria-hidden="true"></div>
     <div class="pst-stage-top">
      <button type="button" class="pst-chip${PROF_STAGE_BG?' on':''}" data-a="cycleprofbg" aria-label="Changer le fond d’aperçu"><span class="pst-bg-dot"></span><span>${bgLbl}</span></button>
      <div class="pst-stage-top-r">
-      <button type="button" class="pst-chip ico${PROF_CTX_PREV?' on':''}" data-a="toggleprofprev" aria-label="Aperçu en situation" title="Aperçu chat">${iEye}</button>
+      ${PROF_TAB!=='banner'?`<button type="button" class="pst-chip ico${PROF_CTX_PREV?' on':''}" data-a="toggleprofprev" aria-label="Aperçu en situation" title="Aperçu chat">${iEye}</button>`:''}
       <button type="button" class="pst-chip ico" data-a="randprof" aria-label="Style aléatoire" title="Surprends-moi">${iDice}</button>
      </div>
     </div>
 
-    <div class="pst-hero-wrap${hasImg?' can-pan':''}">
+    ${PROF_TAB==='banner'?banStageCard:`<div class="pst-hero-wrap${hasImg?' can-pan':''}">
      ${heroHtml}
      ${hasImg?`<span class="pst-grid-ov" aria-hidden="true"></span>`:`<button type="button" class="pst-cam-fab" data-a="pickprofphoto" aria-label="Ajouter une photo">${ICO.cam}</button>`}
-    </div>
+    </div>`}
 
     ${ctxPrevHtml}
 
-    <div class="pst-stage-acts">
-     <button type="button" class="pst-act-pill" data-a="pickprofphoto">${iGallery}<span>${hasImg?'Galerie / GIF':'Photo / GIF'}</span></button>
-     <button type="button" class="pst-act-pill" data-a="pickprofcam">${ICO.cam}<span>Selfie</span></button>
-     ${hasImg?`<button type="button" class="pst-act-del" data-a="clearprofphoto" aria-label="Retirer la photo" title="Retirer">${ICO.trash}</button>`:''}
-    </div>
+    <div class="pst-stage-acts">${stageActs}</div>
     ${hasImg&&PROF_TAB==='crop'?`<span class="pst-stage-hint">${isGif?'GIF animé : recadrer ou pivoter fige l’animation':'Pince ou double-tape pour zoomer · Glisse pour cadrer'}</span>`:''}
    </div>
 
@@ -4991,6 +5150,7 @@ function profileSheetHtml(){
      <button type="button" role="tab" aria-selected="${PROF_TAB==='style'}" class="pst-tab${PROF_TAB==='style'?' on':''}" data-a="setproftab:style">${iRing}<span>Cercle</span></button>
      <button type="button" role="tab" aria-selected="${PROF_TAB==='anim'}" class="pst-tab${PROF_TAB==='anim'?' on':''}" data-a="setproftab:anim">${iAnim}<span>Animer</span></button>
      <button type="button" role="tab" aria-selected="${PROF_TAB==='color'}" class="pst-tab${PROF_TAB==='color'?' on':''}" data-a="setproftab:color">${iPal}<span>Couleur</span></button>
+     <button type="button" role="tab" aria-selected="${PROF_TAB==='banner'}" class="pst-tab${PROF_TAB==='banner'?' on':''}" data-a="setproftab:banner">${iBan}<span>Bannière</span></button>
      <button type="button" role="tab" aria-selected="${PROF_TAB==='crop'}" class="pst-tab${PROF_TAB==='crop'?' on':''}" data-a="setproftab:crop">${iCrop}<span>Retouche</span></button>
     </nav>
    </div>

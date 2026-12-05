@@ -6628,12 +6628,12 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   cursor:pointer;
 }
 
-/* Bottom 4-tab icon bar (iOS Photos / Insta editor style) */
+/* Bottom 5-tab icon bar (iOS Photos / Insta editor style) */
 .pst-tabs{
   display:grid;
-  grid-template-columns:repeat(4,1fr);
+  grid-template-columns:repeat(5,1fr);
   border-top:1px solid var(--line);
-  padding:4px 6px 6px;
+  padding:4px 4px 6px;
 }
 .pst-tab{
   position:relative;
@@ -6784,13 +6784,220 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   gap:0;
 }
 .pcard-banner{
-  height:88px;
+  position:relative;
+  display:block;
+  border:0;
+  padding:0;
+  height:96px;
   width:100%;
+  overflow:hidden;
   background:
     radial-gradient(circle at 28% 20%,color-mix(in srgb,var(--pav-hi) 46%,transparent),transparent 65%),
     radial-gradient(circle at 78% 70%,color-mix(in srgb,var(--pav-c) 38%,transparent),transparent 68%),
     var(--surface-2);
   border-bottom:1px solid var(--line);
+}
+.pcard-banner.has-img,
+.pcard-banner.has-preset{
+  height:126px;
+}
+.pcard-banner.has-img{cursor:pointer}
+.pcard-banner.has-img::after,
+.acct-banner.has-img::after,
+.pst-ban-cover.has-img::after{
+  content:'';
+  position:absolute;
+  inset:0;
+  background:linear-gradient(to bottom,rgba(0,0,0,.12) 0%,transparent 38%,rgba(0,0,0,.18) 100%);
+  pointer-events:none;
+}
+.pban-img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+
+/* Profil screen hero banner */
+.acct-hero.has-banner{
+  padding:6px 0 8px;
+}
+.acct-banner{
+  position:relative;
+  width:100%;
+  height:112px;
+  border-radius:20px;
+  overflow:hidden;
+  border:1px solid var(--line);
+  background:
+    radial-gradient(circle at 22% 18%,color-mix(in srgb,var(--pav-hi) 38%,transparent),transparent 62%),
+    radial-gradient(circle at 82% 76%,color-mix(in srgb,var(--pav-c) 32%,transparent),transparent 66%),
+    var(--surface-2);
+}
+.acct-hero.has-banner .acct-av-btn{
+  margin-top:-48px;
+  padding:4px;
+  background:var(--bg);
+  --pav-cut:var(--bg);
+  z-index:2;
+}
+.acct-ban-btn{
+  position:absolute;
+  top:10px;
+  right:10px;
+  z-index:2;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  height:28px;
+  padding:0 10px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.28);
+  background:rgba(15,15,20,.46);
+  color:#fff;
+  font-size:11.5px;
+  font-weight:600;
+  letter-spacing:-.01em;
+  backdrop-filter:blur(10px);
+  -webkit-backdrop-filter:blur(10px);
+  cursor:pointer;
+  transition:transform .14s var(--ease-out),background .14s;
+}
+.acct-ban-btn:active{transform:scale(.94)}
+
+/* Studio profil — Bannière tab preview & presets */
+.pst-stage.mode-ban{gap:14px}
+.pst-ban-card{
+  width:min(100%,340px);
+  border-radius:20px;
+  overflow:hidden;
+  background:var(--card-bg);
+  border:1px solid var(--line);
+  box-shadow:0 14px 36px rgba(0,0,0,.16);
+}
+.pst-ban-cover{
+  position:relative;
+  width:100%;
+  height:108px;
+  overflow:hidden;
+  background:
+    radial-gradient(circle at 26% 20%,color-mix(in srgb,var(--pav-hi) 46%,transparent),transparent 65%),
+    radial-gradient(circle at 78% 72%,color-mix(in srgb,var(--pav-c) 38%,transparent),transparent 68%),
+    var(--surface-2);
+  border-bottom:1px solid var(--line);
+}
+.pst-ban-tag{
+  position:absolute;
+  left:10px;
+  top:10px;
+  z-index:2;
+  padding:2px 7px;
+  border-radius:999px;
+  background:rgba(0,0,0,.55);
+  color:#fff;
+  font-size:10px;
+  font-weight:700;
+  letter-spacing:.04em;
+}
+.pst-ban-body{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  text-align:center;
+  padding:0 16px 16px;
+  margin-top:-42px;
+  position:relative;
+  z-index:2;
+}
+.pst-ban-av{
+  display:inline-flex;
+  padding:3px;
+  border-radius:50%;
+  background:var(--card-bg);
+  --pav-cut:var(--card-bg);
+}
+.pst-ban-av .pav-acct{--pav-sz:74px;font-size:26px}
+.pst-ban-name{
+  margin-top:6px;
+  font-size:16.5px;
+  font-weight:700;
+  letter-spacing:-.02em;
+  color:var(--text);
+}
+.pst-ban-sub{
+  margin-top:2px;
+  font-size:12px;
+  color:var(--muted);
+  max-width:28ch;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.pst-ban-wrap{
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+  padding:4px 12px 2px;
+}
+.pst-ban-presets{
+  display:flex;
+  gap:8px;
+  overflow-x:auto;
+  padding:2px 2px 4px;
+  scrollbar-width:none;
+}
+.pst-ban-presets::-webkit-scrollbar{display:none}
+.pst-ban-sw{
+  position:relative;
+  flex:0 0 68px;
+  height:42px;
+  border-radius:12px;
+  border:2px solid transparent;
+  cursor:pointer;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  padding:0 4px 4px;
+  color:#fff;
+  font-size:9.5px;
+  font-weight:600;
+  text-shadow:0 1px 3px rgba(0,0,0,.55);
+  overflow:hidden;
+  transition:transform .14s var(--ease-out),border-color .14s;
+}
+.pst-ban-sw.auto{
+  background:
+    radial-gradient(circle at 26% 20%,color-mix(in srgb,var(--pav-hi) 56%,transparent),transparent 70%),
+    radial-gradient(circle at 78% 72%,color-mix(in srgb,var(--pav-c) 46%,transparent),transparent 72%),
+    var(--surface-2);
+  color:var(--text);
+  text-shadow:none;
+  border-color:var(--line);
+}
+.pst-ban-sw.on{
+  border-color:var(--text);
+  transform:translateY(-1px);
+  box-shadow:0 4px 12px rgba(0,0,0,.18);
+}
+.pst-ban-sw svg{
+  position:absolute;
+  top:4px;
+  right:5px;
+  width:12px;
+  height:12px;
+  filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));
+}
+.pst-ban-pos{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:0 2px;
+}
+.pst-ban-pos-lbl{
+  font-size:11.5px;
+  font-weight:500;
+  color:var(--muted);
+  white-space:nowrap;
 }
 .pcard-close{
   position:absolute;
