@@ -815,9 +815,10 @@ app.use(
   express.static(path.join(__dirname, 'public'), {
     redirect: false,
     setHeaders(res, filePath) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
       if (filePath.endsWith('.webmanifest')) {
         res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
-      } else if (filePath.endsWith('sw.js')) {
+      } else if (filePath.endsWith('sw.js') || filePath.endsWith('.css') || filePath.endsWith('.js')) {
         res.setHeader('Cache-Control', 'no-cache');
       }
     },

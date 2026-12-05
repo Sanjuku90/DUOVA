@@ -1,4 +1,4 @@
-const CACHE_NAME = 'duova-shell-v23';
+const CACHE_NAME = 'duova-shell-v24';
 const SHELL_ASSETS = [
   '/',
   '/styles.css',
@@ -42,11 +42,12 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (/^ais-(dev|pre)-/.test(url.hostname)) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ludo') || url.pathname.startsWith('/vendor/')) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req.url, { cache: 'no-store', credentials: 'same-origin' })
+      fetch(req)
         .then((res) => {
           if (res && res.status === 200 && res.type === 'basic') {
             const copy = res.clone();
@@ -54,7 +55,7 @@ self.addEventListener('fetch', (event) => {
           }
           return res;
         })
-        .catch(() => caches.match('/'))
+        .catch(async () => (await caches.match('/')) || Response.error())
     );
     return;
   }
@@ -68,7 +69,7 @@ self.addEventListener('fetch', (event) => {
         }
         return res;
       })
-      .catch(() => caches.match(req))
+      .catch(async () => (await caches.match(req)) || Response.error())
   );
 });
 

@@ -71,11 +71,12 @@ const LS={
  removeItem(k){_MEM_LS.delete(k);try{if(_RAW_LS)_RAW_LS.delete(k)}catch{}},
  keys(){try{return _RAW_LS?Object.keys(_RAW_LS):[..._MEM_LS.keys()]}catch{return [..._MEM_LS.keys()]}}
 };
-const genUuid=()=>typeof crypto.randomUUID==='function'?crypto.randomUUID():([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+const randBytes=n=>{const a=new Uint8Array(n);try{if(window.crypto?.getRandomValues)return window.crypto.getRandomValues(a)}catch{}for(let i=0;i<n;i++)a[i]=Math.floor(Math.random()*256);return a};
+const genUuid=()=>{try{if(typeof crypto?.randomUUID==='function')return crypto.randomUUID()}catch{}return ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,c=>(c^randBytes(1)[0]&15>>c/4).toString(16))};
 let me=LS.getItem('aov_player_id');
 if(!me){me=genUuid();LS.setItem('aov_player_id',me)}
 let PSEC=LS.getItem('aov_psec');
-if(!PSEC){PSEC=b64uEnc(crypto.getRandomValues(new Uint8Array(32)));LS.setItem('aov_psec',PSEC)}
+if(!PSEC){PSEC=b64uEnc(randBytes(32));LS.setItem('aov_psec',PSEC)}
 function getRKeys(){try{return JSON.parse(LS.getItem('aov_rkeys')||'{}')}catch{return{}}}
 function getRoomKey(c){return getRKeys()[c]||''}
 function setRoomKey(c,k){if(!c||!k)return;const m=getRKeys();m[c]=k;LS.setItem('aov_rkeys',JSON.stringify(m))}
@@ -195,7 +196,7 @@ let PIN_FAILS=Number(LS.getItem('aov_pin_fail')||0),PIN_UNTIL=Number(LS.getItem(
 let LOCKED=!!PIN_HASH,PIN_ENTRY='',PIN_ERR=false,HIDDEN_AT=0,BIO_BUSY=false,PICKING_MEDIA=false,SHARING=false,PICK_TO=null;
 let PRESENCE={};
 let AUD={id:null,el:null,playing:false,cur:0,dur:0,seekRatio:null,rate:1};
-let PWA_PROMPT=null,PWA_INSTALLED=window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
+let PWA_PROMPT=null,PWA_INSTALLED=Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches||window.navigator?.standalone===true);
 const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'');
 if(window.isSecureContext&&window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable){
  PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(ok=>{BIO_OK=!!ok;if(ready){renderLock();if(ACCT&&!room)render()}}).catch(()=>{});
@@ -204,12 +205,12 @@ function applyTheme(mode){
  THEME_MODE=mode==='light'||mode==='dark'?mode:'';
  if(THEME_MODE){LS.setItem('aov_theme',THEME_MODE);document.documentElement.dataset.theme=THEME_MODE}
  else{LS.removeItem('aov_theme');delete document.documentElement.dataset.theme}
- const isDark=THEME_MODE==='dark'||(!THEME_MODE&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+ const isDark=THEME_MODE==='dark'||(!THEME_MODE&&Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
  const meta=document.querySelector('meta[name="theme-color"]');
  if(meta)meta.setAttribute('content',isDark?'#000000':'#f2f2f7');
 }
 applyTheme(THEME_MODE);
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(!THEME_MODE)applyTheme('')});
+try{window.matchMedia?.('(prefers-color-scheme: dark)')?.addEventListener?.('change',()=>{if(!THEME_MODE)applyTheme('')})}catch{}
 function renderLock(){
  const el=$('lock-overlay');if(!el)return;
  clearTimeout(PIN_TICK);
@@ -265,10 +266,15 @@ function clearInviteUrl(){
 }
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3200)}
 function urlB64ToUint8(b64){const pad='='.repeat((4-b64.length%4)%4),s=(b64+pad).replace(/-/g,'+').replace(/_/g,'/');const raw=atob(s);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))}
+function getSw(){
+ try{return 'serviceWorker' in navigator?navigator.serviceWorker:null}catch{return null}
+}
+const IS_PREVIEW=IN_FRAME||/^ais-(dev|pre)-/.test(location.hostname||'');
 async function syncPushSubscriptions(silent=true){
- if(!('serviceWorker' in navigator)||!('PushManager' in window)||Notification.permission!=='granted')return false;
+ const sw=getSw();
+ if(!sw||!('PushManager' in window)||!('Notification' in window)||Notification.permission!=='granted')return false;
  try{
-  const reg=await navigator.serviceWorker.ready;
+  const reg=await sw.ready;
   let sub=await reg.pushManager.getSubscription();
   if(!sub){
    const {publicKey}=await api('/api/push/key');
@@ -284,12 +290,21 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();PWA_PROMPT=
 window.addEventListener('appinstalled',()=>{PWA_INSTALLED=true;PWA_PROMPT=null;toast('DUOVA installé sur ton écran');render()});
 window.addEventListener('online',()=>{if(ready){render();resyncActive()}});
 window.addEventListener('offline',()=>{if(ready)render()});
-if('serviceWorker' in navigator){
- let swReloading=false;
- const hadCtrl=!!navigator.serviceWorker.controller;
- navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!IN_FRAME&&hadCtrl&&!swReloading){swReloading=true;location.reload()}});
- navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).then(r=>r?.update()).catch(()=>{});
-}
+(()=>{
+ const sw=getSw();
+ if(!sw)return;
+ if(IS_PREVIEW){
+  try{sw.getRegistrations?.().then(rs=>rs.forEach(r=>r.unregister().catch(()=>{}))).catch(()=>{})}catch{}
+  try{window.caches?.keys?.().then(ks=>ks.filter(k=>k.startsWith('duova-shell-')).forEach(k=>window.caches.delete(k).catch(()=>{}))).catch(()=>{})}catch{}
+  return;
+ }
+ try{
+  let swReloading=false;
+  const hadCtrl=!!sw.controller;
+  sw.addEventListener?.('controllerchange',()=>{if(!IN_FRAME&&hadCtrl&&!swReloading){swReloading=true;location.reload()}});
+  sw.register?.('/sw.js',{updateViaCache:'none'}).then(r=>r?.update()).catch(()=>{});
+ }catch{}
+})();
 
 function celebrate(){
  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -2992,7 +3007,7 @@ document.addEventListener('visibilitychange',()=>{
   if(PIN_HASH&&HIDDEN_AT&&!LOCKED&&!BIO_BUSY&&!PICKING_MEDIA&&!SHARING){LOCKED=true;PIN_ENTRY='';PIN_ERR=false;renderLock()}
   HIDDEN_AT=0;
   setPrivacyBlur(false);
-  if('serviceWorker' in navigator)navigator.serviceWorker.getRegistration().then(r=>r?.update()).catch(()=>{});
+  if(!IS_PREVIEW){try{getSw()?.getRegistration?.().then(r=>r?.update()).catch(()=>{})}catch{}}
   resyncActive();
  }
 });
@@ -3509,7 +3524,7 @@ function statsView(){
    <div class="entity-meta">
     <span class="eyebrow">${esc(rel.emoji)} ${esc(g.duoName||rel.label)} · ${esc(lvl.label)}</span>
     <h3>${s.n} j de flamme</h3>
-    <span class="mut" style="font-size:12px">${esc(streakStatus)} · ${ent.withered?`En veille (${ent.daysIdle} j)`:`${ent.xp} XP · ${esc(tier.label)}`}</span>
+    <span class="mut" style="font-size:12px">${esc(streakStatus)} · ${ent.withered?`En veille (${ent.days} j)`:`${ent.xp} XP · ${esc(tier.label)}`}</span>
    </div>
    <span class="eyebrow" style="text-align:right;flex:none">❄️ ${s.freezes}/2<br>Max ${g.streak.best||0} j</span>
   </div>
@@ -4323,11 +4338,13 @@ function chat(){
 }
 
 document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
-function hideSplash(){
+function hideSplash(fast=false){
  const sp=$('splash');if(!sp)return;
- setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),440)},LOCKED?550:950);
+ const delay=fast?0:(LOCKED?550:950);
+ setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),fast?120:440)},delay);
 }
-(()=>{ready=true;renderLock();if(!LOCKED){if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}hideSplash()})();
+window.addEventListener('error',()=>hideSplash(true));
+(()=>{try{ready=true;renderLock();if(!LOCKED){if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
 </script>
 </body>
 </html>
