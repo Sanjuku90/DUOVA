@@ -177,20 +177,42 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .sysm.ok{color:var(--ok)}.sysm.ko{color:var(--ko)}
 .gage-note{align-self:center;max-width:92%;background:color-mix(in srgb,var(--gold) 9%,var(--surface));border:1px solid color-mix(in srgb,var(--gold) 24%,transparent);border-radius:14px;padding:9px 13px;text-align:center;font-size:13px;line-height:1.4;overflow-wrap:anywhere;animation:cardIn .24s cubic-bezier(.16,1,.3,1)}
 .gage-note b{color:var(--gold);display:block;font-size:11px;margin-bottom:2px}
-.cardw{align-self:center;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:3px 0}
-.cardm{width:100%;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;text-align:center;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;cursor:pointer;overflow-wrap:anywhere;animation:cardIn .24s cubic-bezier(.16,1,.3,1)}
-.cardm::before{content:"";width:22px;height:1.5px;border-radius:99px;background:var(--gold);justify-self:center}
+.cardw{align-self:center;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:3px 0;perspective:900px}
+.cardm{position:relative;overflow:hidden;width:100%;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:15px 14px;text-align:center;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;cursor:pointer;overflow-wrap:anywhere;transform-style:preserve-3d;transition:transform .24s cubic-bezier(.16,1,.3,1),border-color .22s ease,box-shadow .24s ease}
+.cardm::before{content:"";width:22px;height:2px;border-radius:99px;background:var(--gold);justify-self:center;transform-origin:center;transition:transform .25s ease}
+.cardm::after,.black-card::after,.decide-card::after,.recap-card::after{content:"";position:absolute;inset:-2px;pointer-events:none;z-index:1;background:linear-gradient(112deg,transparent 28%,color-mix(in srgb,var(--gold) 20%,rgba(255,255,255,.24)) 50%,transparent 72%);transform:translateX(-140%) skewX(-16deg);opacity:0}
+.cardm.live{border-color:color-mix(in srgb,var(--gold) 44%,var(--line));box-shadow:0 8px 24px color-mix(in srgb,var(--gold) 12%,rgba(0,0,0,.08));animation:cardBreathe 4.4s ease-in-out infinite}
+.cardm.live::before{animation:cardBarGlow 3.2s ease-in-out infinite alternate}
+.cardm.live::after{animation:cardSheenLoop 5.2s ease-in-out infinite}
+.cardm.is-new,.black-card.is-new,.decide-card.is-new,.recap-card.is-new{animation:cardDeal .68s cubic-bezier(.16,1,.3,1) both}
+.cardm.is-new::after,.black-card.is-new::after,.decide-card.is-new::after,.recap-card.is-new::after{animation:cardSheenOnce .86s cubic-bezier(.16,1,.3,1) .14s both}
+.cardm.live.is-new,.black-card.live.is-new{animation:cardDeal .68s cubic-bezier(.16,1,.3,1) both,cardBreathe 4.4s ease-in-out .72s infinite}
+.cardm.live.is-new::after,.black-card.live.is-new::after{animation:cardSheenOnce .86s cubic-bezier(.16,1,.3,1) .14s both,cardSheenLoop 5.2s ease-in-out 1.4s infinite}
+.cardm.duel{border-color:color-mix(in srgb,#e07a3d 48%,var(--line));box-shadow:0 8px 26px color-mix(in srgb,#e07a3d 15%,rgba(0,0,0,.08))}
+.cardm.duel .duel-badge{animation:skpulse 1.5s ease-in-out infinite}
+.cardm.tilting,.black-card.tilting,.decide-card.tilting,.recap-card.tilting{animation:none;transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-2px);box-shadow:0 14px 30px rgba(0,0,0,.14);border-color:color-mix(in srgb,var(--gold) 42%,var(--line))}
+.cardm:active,.decide-card:active{transform:perspective(900px) scale(.976) rotateX(1.5deg);transition-duration:.1s}
+.cardm.glint::after,.black-card.glint::after,.decide-card.glint::after,.recap-card.glint::after{animation:cardSheenOnce .6s cubic-bezier(.16,1,.3,1) both}
 .cardm .eyebrow{color:var(--gold);font-size:11.5px}.cardm .q{font-size:clamp(16.5px,4.5vw,19.5px)}
 .pref-opts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:4px;text-align:left;min-width:0}
-.pref-opt{min-width:0;padding:9px 11px;border-radius:12px;background:var(--bg);font-size:12.5px;line-height:1.35;overflow-wrap:anywhere}
+.pref-opt{min-width:0;padding:9px 11px;border-radius:12px;background:var(--bg);border:1px solid var(--line);font-size:12.5px;line-height:1.35;overflow-wrap:anywhere;transition:transform .2s cubic-bezier(.16,1,.3,1),border-color .2s ease}
+.cardm.is-new .pref-opt{animation:prefIn .45s cubic-bezier(.16,1,.3,1) .24s both}
+.cardm.is-new .pref-opt:nth-child(2){animation-delay:.34s}
 .pref-opt b{display:block;font-size:11px;color:var(--gold);margin-bottom:2px}
-.recap-card{width:100%;min-width:0;background:var(--surface);border:1px solid color-mix(in srgb,var(--gold) 36%,transparent);border-radius:18px;padding:15px 14px;text-align:center;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;animation:cardIn .26s cubic-bezier(.16,1,.3,1)}
+.recap-card{position:relative;overflow:hidden;width:100%;min-width:0;background:var(--surface);border:1px solid color-mix(in srgb,var(--gold) 36%,transparent);border-radius:18px;padding:15px 14px;text-align:center;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;transition:transform .24s cubic-bezier(.16,1,.3,1),box-shadow .24s ease}
+.recap-card::after{animation:cardSheenLoop 6s ease-in-out infinite}
 .recap-scores{display:flex;justify-content:center;flex-wrap:wrap;gap:8px 14px;font-size:14px;font-variant-numeric:tabular-nums}
 .fl{display:inline-flex;align-items:center;gap:3px;color:var(--gold);font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;flex:none}
 .panel{flex:none;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:9px 11px;border:1px solid var(--line);border-radius:18px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
 .panel .btn{min-height:38px;font-size:13.5px}
-.choice-btn{width:100%;min-width:0;min-height:38px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);color:var(--text);font:600 13.5px -apple-system,"Plus Jakarta Sans",sans-serif;cursor:pointer;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:transform .12s,border-color .15s}
-.choice-btn:active{transform:scale(.97);border-color:var(--gold)}
+.choice-btn{position:relative;overflow:hidden;width:100%;min-width:0;min-height:44px;border-radius:13px;border:1px solid var(--line);background:linear-gradient(180deg,var(--surface),color-mix(in srgb,var(--gold) 5%,var(--surface)));color:var(--text);font:600 13.5px -apple-system,"Plus Jakarta Sans",sans-serif;cursor:pointer;padding:11px 10px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 0 var(--line),0 4px 12px rgba(0,0,0,.05);transition:transform .18s cubic-bezier(.16,1,.3,1),border-color .18s ease,box-shadow .18s ease;animation:choiceIn .34s cubic-bezier(.16,1,.3,1) both}
+.choice-btn:nth-child(2){animation-delay:.06s}
+.choice-btn:nth-child(3){animation-delay:.12s}
+.choice-btn::before{content:"";position:absolute;top:5px;left:50%;transform:translateX(-50%);width:16px;height:2px;border-radius:99px;background:color-mix(in srgb,var(--gold) 65%,transparent)}
+.choice-btn::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(112deg,transparent 30%,color-mix(in srgb,var(--gold) 22%,rgba(255,255,255,.22)) 50%,transparent 70%);transform:translateX(-140%) skewX(-16deg);opacity:0}
+.choice-btn:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--gold) 52%,var(--line));box-shadow:0 4px 0 color-mix(in srgb,var(--gold) 22%,var(--line)),0 8px 18px rgba(0,0,0,.08)}
+.choice-btn:hover::after{animation:cardSheenOnce .65s cubic-bezier(.16,1,.3,1) both}
+.choice-btn:active{transform:translateY(1px) scale(.97);box-shadow:0 1px 0 var(--line);border-color:var(--gold)}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.46);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:65;display:flex;align-items:flex-end;justify-content:center;padding:0}
 @media (min-width:560px){.sheet-bg{align-items:center;padding:16px}}
 .sheet-card{width:100%;max-width:440px;background:var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border-top:1px solid var(--line);border-radius:24px 24px 0 0;padding:10px 16px max(18px,env(safe-area-inset-bottom,18px));display:grid;gap:14px;box-shadow:var(--lift);animation:cardIn .22s cubic-bezier(.16,1,.3,1)}
@@ -399,7 +421,8 @@ button.row{background:none;border:0;width:100%;text-align:left;font:inherit;colo
 .quiz-badge{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;justify-self:center;margin-top:2px}
 .quiz-badge.match{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok)}
 .quiz-badge.split{background:color-mix(in srgb,var(--gold) 14%,transparent);color:var(--gold)}
-.decide-card{width:100%;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:13px 14px;text-align:center;display:grid;gap:6px;animation:cardIn .24s cubic-bezier(.16,1,.3,1)}
+.decide-card{position:relative;overflow:hidden;width:100%;min-width:0;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:13px 14px;text-align:center;display:grid;gap:6px;transition:transform .24s cubic-bezier(.16,1,.3,1),border-color .22s ease,box-shadow .24s ease}
+.decide-card.is-new .decide-res{animation:decidePop .48s cubic-bezier(.16,1,.3,1) .2s both}
 .decide-res{font:700 18px/1.25 -apple-system,"Plus Jakarta Sans",sans-serif;color:var(--gold);letter-spacing:-.015em;overflow-wrap:anywhere}
 .decide-vs{font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
 .wish-row{display:flex;align-items:center;gap:11px;padding:11px 12px 11px 14px;border-top:1px solid var(--line);min-height:50px;min-width:0}
@@ -467,6 +490,14 @@ button.row{background:none;border:0;width:100%;text-align:left;font:inherit;colo
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 @keyframes cfall{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(105dvh) rotate(520deg);opacity:0}}
 @keyframes cardIn{0%{opacity:0;transform:translateY(8px) scale(.98)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes cardDeal{0%{opacity:0;transform:perspective(900px) translateY(20px) rotateX(-34deg) rotateZ(-1.5deg) scale(.92)}58%{opacity:1;transform:perspective(900px) translateY(-3px) rotateX(5deg) rotateZ(.5deg) scale(1.015)}100%{opacity:1;transform:perspective(900px) translateY(0) rotateX(0deg) rotateZ(0deg) scale(1)}}
+@keyframes cardBreathe{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes cardBarGlow{0%{transform:scaleX(1);opacity:.78}100%{transform:scaleX(1.65);opacity:1}}
+@keyframes cardSheenOnce{0%{transform:translateX(-140%) skewX(-16deg);opacity:0}20%{opacity:1}80%{opacity:1}100%{transform:translateX(140%) skewX(-16deg);opacity:0}}
+@keyframes cardSheenLoop{0%,58%{transform:translateX(-140%) skewX(-16deg);opacity:0}68%{opacity:.9}92%{opacity:.9}100%{transform:translateX(140%) skewX(-16deg);opacity:0}}
+@keyframes choiceIn{0%{opacity:0;transform:translateY(10px) scale(.95)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes prefIn{0%{opacity:0;transform:translateY(8px) scale(.96)}100%{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes decidePop{0%{opacity:0;transform:scale(.82)}65%{transform:scale(1.06)}100%{opacity:1;transform:scale(1)}}
 @keyframes pulsePill{0%{opacity:0;transform:translateY(12px) scale(.92)}15%{opacity:1;transform:translateY(0) scale(1)}80%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-8px) scale(.96)}}
 @keyframes pulseRing{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(3.4)}}
 @keyframes pulseFloat{0%{opacity:0;transform:translateY(0) scale(.6)}20%{opacity:1;transform:translateY(-28px) scale(1.1)}100%{opacity:0;transform:translateY(-170px) scale(.85)}}
@@ -519,7 +550,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.96)}
  .ludo-pcard{padding:8px 10px}
  .ludo-pips{display:none}
 }
-@media (prefers-reduced-motion:reduce){.cardm,.recap-card,.gage-note,.skp.urg,.splash-inner,.decide-card,.ludo-die,.ludo-pcard,.entity-orb,.fl-outer,.fl-core,.fl-halo,.fl-spark{animation:none;transition:none}.splash{transition:opacity .2s}.confetti-layer,.pulse-layer{display:none}}
+@media (prefers-reduced-motion:reduce){.cardm,.cardm::before,.cardm::after,.black-card,.black-card::after,.recap-card,.recap-card::after,.decide-card,.decide-card::after,.choice-btn,.choice-btn::after,.pref-opt,.gage-note,.skp.urg,.splash-inner,.ludo-die,.ludo-pcard,.entity-orb,.fl-outer,.fl-core,.fl-halo,.fl-spark{animation:none;transition:none}.splash{transition:opacity .2s}.confetti-layer,.pulse-layer{display:none}}
 .rel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .rel-chip{border:1px solid var(--line);background:var(--surface);color:var(--text);border-radius:14px;padding:9px 10px;text-align:left;cursor:pointer;display:grid;gap:2px;transition:border-color .15s,background-color .15s}
 .rel-chip.compact{padding:10px 11px;border-radius:12px}
@@ -550,7 +581,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.96)}
 .w-hist{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
 .w-col{display:grid;gap:3px;justify-items:center;font-size:11px;color:var(--muted)}
 .w-dots{display:flex;flex-direction:column;gap:2px;font-size:12px;line-height:1}
-.black-card{width:100%;min-width:0;background:linear-gradient(160deg,#151519,#0c0c0f);color:#f5f5f7;border:1px solid rgba(216,184,120,.38);border-radius:18px;padding:16px 14px;text-align:center;display:grid;gap:9px;box-shadow:0 12px 30px rgba(0,0,0,.28);animation:cardIn .26s cubic-bezier(.16,1,.3,1)}
+.black-card{position:relative;overflow:hidden;width:100%;min-width:0;background:linear-gradient(160deg,#151519,#0c0c0f);color:#f5f5f7;border:1px solid rgba(216,184,120,.38);border-radius:18px;padding:16px 14px;text-align:center;display:grid;gap:9px;box-shadow:0 12px 30px rgba(0,0,0,.28);transform-style:preserve-3d;transition:transform .24s cubic-bezier(.16,1,.3,1),border-color .22s ease,box-shadow .24s ease}
+.black-card::after{background:linear-gradient(112deg,transparent 28%,rgba(216,184,120,.2) 50%,transparent 72%);animation:cardSheenLoop 6.2s ease-in-out infinite}
+.black-card.live{border-color:rgba(216,184,120,.6);animation:cardBreathe 4.6s ease-in-out infinite}
 .black-card .eyebrow{color:#d8b878}
 .black-card .q{color:#fff}
 .black-reacts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}

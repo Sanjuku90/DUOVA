@@ -2881,6 +2881,40 @@ function endSwipe(){
 }
 document.addEventListener('touchend',endSwipe,{passive:true});
 document.addEventListener('touchcancel',endSwipe,{passive:true});
+const clearCardTilt=c=>{
+ if(!c)return;
+ c.classList.remove('tilting');
+ c.style.removeProperty('--rx');c.style.removeProperty('--ry');
+};
+document.addEventListener('pointermove',e=>{
+ if(e.pointerType!=='mouse'||SWIPE?.active)return;
+ const card=e.target.closest('#thread .cardm, #thread .black-card, #thread .decide-card, #thread .recap-card');
+ const prev=document.querySelector('#thread .tilting');
+ if(prev&&prev!==card)clearCardTilt(prev);
+ if(!card)return;
+ const r=card.getBoundingClientRect();
+ const px=Math.max(0,Math.min(1,(e.clientX-r.left)/(r.width||1)));
+ const py=Math.max(0,Math.min(1,(e.clientY-r.top)/(r.height||1)));
+ card.classList.add('tilting');
+ card.style.setProperty('--rx',((0.5-py)*7).toFixed(2)+'deg');
+ card.style.setProperty('--ry',((px-0.5)*9).toFixed(2)+'deg');
+},{passive:true});
+document.addEventListener('pointerout',e=>{
+ const card=e.target.closest?.('#thread .tilting');
+ if(card&&!card.contains(e.relatedTarget))clearCardTilt(card);
+},{passive:true});
+document.addEventListener('pointerdown',e=>{
+ const card=e.target.closest('#thread .cardm, #thread .black-card, #thread .decide-card, #thread .recap-card');
+ if(!card||e.target.closest('button, a, input'))return;
+ clearCardTilt(card);
+ if(e.pointerType!=='mouse'){
+  card.classList.remove('glint');
+  void card.offsetWidth;
+  card.classList.add('glint');
+  clearTimeout(card._gt);
+  card._gt=setTimeout(()=>card.classList.remove('glint'),700);
+ }
+},{passive:true});
 
 document.addEventListener('click',e=>{
  if(Date.now()-SWIPE_SUPPRESS<280)return;
@@ -4064,6 +4098,7 @@ function lookSheetHtml(){
  </div></div>`;
 }
 
+let CARD_ROOM='',SEEN_CARDS=new Set(),NEW_CARDS=new Map();
 function chat(){
  const g=ensureShape(G),o=g.players.find(p=>p.id!==me),s=sk(g),rel=relCfg(g),first=app.dataset.m!==room||app.dataset.v!=='chat'||!$('thread')||!$('panel')||!$('cmp-box')||!$('pin-bar');
  app.dataset.bubble=getBubbleStyle(g);
@@ -4072,6 +4107,17 @@ function chat(){
   set(`<header class="top"><button class="nav-back" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="Je pense à toi" title="Je pense à toi">${ICO.heart}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div id="pin-bar"></div><div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden><input type="file" id="fquest" accept="image/*" hidden>`);
   $('thread')?.addEventListener('scroll',updateScrollBtn,{passive:true});
  }
+ if(CARD_ROOM!==room){
+  CARD_ROOM=room;SEEN_CARDS=new Set();NEW_CARDS=new Map();
+  g.msgs.forEach(x=>{if(['card','blackcard','decide','recap','ludo'].includes(x.k))SEEN_CARDS.add(x.id)});
+ }
+ const nowTs=Date.now(),activeCardId=g.game?.turn?.cardId||'';
+ const isNewCard=id=>{
+  const exp=NEW_CARDS.get(id);
+  if(exp){if(exp>nowTs)return true;NEW_CARDS.delete(id);return false}
+  if(!SEEN_CARDS.has(id)){SEEN_CARDS.add(id);NEW_CARDS.set(id,nowTs+850);return true}
+  return false;
+ };
  syncChatViewport();
  updateHeader();
  const pinEl=$('pin-bar');
@@ -4127,9 +4173,10 @@ function chat(){
    const klbl=m.duel?'Duel chrono':m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question';
    const hint=m.type==='action'?cardHint(m.t||''):'';
    const isFav=favSet.has(m.t);
+   const isLive=m.id===activeCardId,isNew=isNewCard(m.id);
    const prefHtml=m.type==='prefer'&&m.a&&m.b?`<div class="pref-opts"><div class="pref-opt"><b>Option A</b>${esc(m.a)}</div><div class="pref-opt"><b>Option B</b>${esc(m.b)}</div></div>`:'';
-   const favBtn=`<button class="ibtn${isFav?' on':''}" style="position:absolute;top:8px;right:8px" data-a="favcard:${m.id}" title="Favori" aria-label="Favori">${isFav?ICO.starOn:ICO.star}</button>`;
-   h+=`<div class="cardw"><div class="cardm" style="position:relative" data-a="selmsg:${m.id}">${favBtn}<p class="eyebrow">${klbl}${th?' · '+esc(th):''}${hint?' · '+hint:''} · ${esc(w?.name||'')}</p>${m.duel?'<span class="duel-badge" style="justify-self:center">Plus rapide gagne</span>':''}<p class="q">${m.type==='prefer'?esc(m.t):`“${esc(m.t)}”`}</p>${prefHtml}</div>${renderReacts(m,starred)}</div>`;
+   const favBtn=`<button class="ibtn${isFav?' on':''}" style="position:absolute;top:8px;right:8px;z-index:2" data-a="favcard:${m.id}" title="Favori" aria-label="Favori">${isFav?ICO.starOn:ICO.star}</button>`;
+   h+=`<div class="cardw"><div class="cardm${isLive?' live':''}${isNew?' is-new':''}${m.duel&&isLive?' duel':''}" data-a="selmsg:${m.id}">${favBtn}<p class="eyebrow">${klbl}${th?' · '+esc(th):''}${hint?' · '+hint:''} · ${esc(w?.name||'')}</p>${m.duel?'<span class="duel-badge" style="justify-self:center">Plus rapide gagne</span>':''}<p class="q">${m.type==='prefer'?esc(m.t):`“${esc(m.t)}”`}</p>${prefHtml}</div>${renderReacts(m,starred)}</div>`;
   }else if(m.k==='quiz'){
    if(m.mode==='know_me'){
     const subs=m.submissions||{},qs=m.questions||[];
@@ -4188,13 +4235,15 @@ function chat(){
    const step=m.step||0,sp=g.players[step]?.name||otherName(g);
    const rOpts=['Merci pour ta confiance','Je te comprends','Prenons un moment'];
    const rList=Object.entries(m.react||{}).map(([pid,txt])=>`<span class="rel-pill">${esc(g.players.find(p=>p.id===pid)?.name||'')}: ${esc(txt)}</span>`).join('');
+   const isBcLive=step<2||Object.keys(m.react||{}).length<g.players.length;
+   const isBcNew=isNewCard(m.id);
    let bcFoot='';
    if(step<2){
     bcFoot=`<div style="display:flex;justify-content:center;align-items:center;gap:10px"><span class="rel-pill">Parole : ${esc(sp)}</span><b data-bctimer="${m.startedAt||Date.now()}">3:00</b></div><button class="btn sm" data-a="blacknext:${m.id}">${step===0?'Passer la parole à l’autre':'Passer aux réactions'}</button>`;
    }else{
     bcFoot=`<p class="mut" style="color:rgba(255,255,255,.7);font-size:12px">Réaction douce obligatoire</p><div class="black-reacts">${rOpts.map(opt=>`<button class="${m.react?.[me]===opt?'on':''}" data-a="blackreact:${m.id}|${opt}">${esc(opt)}</button>`).join('')}</div>${rList?`<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">${rList}</div>`:''}`;
    }
-   h+=`<div class="cardw"><div class="black-card"><p class="eyebrow">La Carte Noire · 1× / mois</p><p class="q">“${esc(m.t)}”</p>${bcFoot}</div></div>`;
+   h+=`<div class="cardw"><div class="black-card${isBcLive?' live':''}${isBcNew?' is-new':''}"><p class="eyebrow">La Carte Noire · 1× / mois</p><p class="q">“${esc(m.t)}”</p>${bcFoot}</div></div>`;
   }else if(m.k==='quest'){
    const subs=m.submissions||{},both=g.players.length>=2&&g.players.every(pl=>Boolean(subs[pl.id]));
    const revAt=m.revealAt||0,counting=both&&revAt>Date.now();
@@ -4219,17 +4268,17 @@ function chat(){
    const w=g.players.find(p=>p.id===m.by),isCoin=m.kind==='coin';
    const subTxt=isCoin?'Pile ou face':`${esc(m.a||'')} vs ${esc(m.b||'')}`;
    const titleTxt=m.t&&!isCoin?`<p class="q">${esc(m.t)}</p>`:'';
-   h+=`<div class="cardw"><div class="decide-card" data-a="selmsg:${m.id}"><p class="eyebrow">${isCoin?'Pile ou face':'Choix rapide'} · ${esc(w?.name||'')}</p>${titleTxt}<div class="decide-res">${esc(m.res||'')}</div><div class="decide-vs">${subTxt}</div></div>${renderReacts(m,starred)}</div>`;
+   h+=`<div class="cardw"><div class="decide-card${isNewCard(m.id)?' is-new':''}" data-a="selmsg:${m.id}"><p class="eyebrow">${isCoin?'Pile ou face':'Choix rapide'} · ${esc(w?.name||'')}</p>${titleTxt}<div class="decide-res">${esc(m.res||'')}</div><div class="decide-vs">${subTxt}</div></div>${renderReacts(m,starred)}</div>`;
   }else if(m.k==='gage'){
    h+=`<div class="gage-note"><b>Gage automatique</b>${esc(m.t)}</div>`;
   }else if(m.k==='ludo'){
-   h+=`<div class="cardw"><div class="cardm"><p class="eyebrow">Ludo 2D · En duo</p><p class="q">${esc(m.t||'Partie lancée')}</p><button class="btn sm" data-a="view:ludo">Ouvrir le plateau</button></div></div>`;
+   h+=`<div class="cardw"><div class="cardm${isNewCard(m.id)?' is-new':''}"><p class="eyebrow">Ludo 2D · En duo</p><p class="q">${esc(m.t||'Partie lancée')}</p><button class="btn sm" data-a="view:ludo">Ouvrir le plateau</button></div></div>`;
   }else if(m.k==='recap'){
    const sc=(m.scores||[]).map(x=>`<span><b>${x.score}</b> ${esc(x.name)}</span>`).join('<span>·</span>');
    const recapLbl=m.game==='ludo'?'Ludo 2D terminé':`Partie terminée · ${m.rounds||0} manches`;
    const trHtml=(m.trophies||[]).length?`<div class="trophy-strip">${m.trophies.map(tr=>`<div class="trophy-box"><b>${esc(tr.title)}</b><span>${esc(tr.winner)}</span></div>`).join('')}</div>`:'';
    const shareBtn=m.game==='ludo'?'':`<button class="btn line sm" style="margin-top:6px" data-a="sharerecap:${m.id}">Partager l’image récap</button>`;
-   h+=`<div class="recap-card"><p class="eyebrow">${recapLbl}</p><p class="q">${esc(m.t)}</p><div class="recap-scores">${sc}</div>${trHtml}${shareBtn}</div>`;
+   h+=`<div class="recap-card${isNewCard(m.id)?' is-new':''}"><p class="eyebrow">${recapLbl}</p><p class="q">${esc(m.t)}</p><div class="recap-scores">${sc}</div>${trHtml}${shareBtn}</div>`;
   }else{
    h+=`<div class="sysm${m.k==='res'?(m.ok?' ok':' ko'):''}">${esc(m.t)}</div>`;
   }
@@ -4240,7 +4289,14 @@ function chat(){
   else if(g.msgs.length>LAST_MSG_COUNT)UNREAD_BELOW+=g.msgs.length-LAST_MSG_COUNT;
  }else UNREAD_BELOW=0;
  LAST_MSG_COUNT=g.msgs.length;
- th.innerHTML=h;th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()});th.querySelectorAll('video').forEach(v=>v.onloadedmetadata=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()});if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn();try{notify(g)}catch{}
+ if(th.dataset.sig!==h){
+  th.dataset.sig=h;
+  th.innerHTML=h;
+  th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()});
+  th.querySelectorAll('video').forEach(v=>v.onloadedmetadata=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()});
+  if(nb)th.scrollTop=th.scrollHeight;
+ }
+ updateScrollBtn();try{notify(g)}catch{}
 
  const m=g.game,t=m?.turn,cur=m&&g.players[m.cur],oth=g.players.find(p=>p.id!==cur?.id);let p='';
  if(s.urgent&&!s.ok&&o){
@@ -4279,7 +4335,11 @@ function chat(){
    p+=t.pid===me?`<p class="mut ctr">${esc(oth?.name||'')} valide…</p>`:`<div class="grid2"><button class="btn" data-a="vote:1">Valider</button><button class="btn line" data-a="vote:0">Refuser</button></div>`;
   }
  }
- $('panel').className=p?'panel':'';$('panel').innerHTML=p;
+ const panelEl=$('panel');
+ if(panelEl){
+  panelEl.className=p?'panel':'';
+  if(panelEl.dataset.sig!==p){panelEl.dataset.sig=p;panelEl.innerHTML=p}
+ }
 
  const cb=$('cmp-box'),curInp=$('msg'),cmpMode=(REC?'rec':(m?'game':'idle'))+(PLUS_MENU?'+p':'')+(REPLY?'+r':'');
  if(cb&&!REC&&!PLUS_MENU&&!REPLY&&curInp&&cb.dataset.mode===cmpMode){
