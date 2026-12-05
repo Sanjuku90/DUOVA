@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f2f5">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f1ec">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f0e0d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -17,7 +17,7 @@
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -101,7 +101,7 @@ let GOAL_TAB='active',GOAL_CAT='weekend',GOAL_FORM=false,GOAL_CUR=(GOAL_CURS[LS.
 let UNREAD_BELOW=0,LAST_MSG_COUNT=0,PULSE_UNTIL=0,LAST_PULSE_SENT=0;
 let PRIVACY_BLUR=LS.getItem('aov_priv_blur')!=='0';
 let THEME_MODE=LS.getItem('aov_theme')||'';
-let DESIGN_MODE=LS.getItem('aov_design')==='classic'?'classic':'glass';
+let DESIGN_MODE=LS.getItem('aov_design')==='glass'?'glass':'classic';
 const BUBBLE_STYLES={
  classic:{label:'Épuré'},
  virgule:{label:'Virgule'},
@@ -145,7 +145,7 @@ if(window.isSecureContext&&window.PublicKeyCredential?.isUserVerifyingPlatformAu
 }
 function syncMetaThemeColor(){
  const isDark=THEME_MODE==='dark'||(!THEME_MODE&&Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
- const col=DESIGN_MODE==='classic'?(isDark?'#101012':'#f7f6f3'):(isDark?'#000000':'#f1f2f5');
+ const col=DESIGN_MODE==='classic'?(isDark?'#0f0e0d':'#f4f1ec'):(isDark?'#000000':'#f1f2f5');
  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',col));
 }
 function applyDesign(mode){
