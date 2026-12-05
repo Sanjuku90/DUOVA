@@ -720,6 +720,29 @@ function sanitizeRoomState(raw) {
       if (m.audio && !isSafeDataUrl(m.audio, 'audio')) return null;
     }
   }
+  let profilesMap;
+  if (raw.profiles && typeof raw.profiles === 'object' && !Array.isArray(raw.profiles)) {
+    const allowedStyles = new Set(['classic', 'solid', 'ring', 'status', 'vip', 'unique']);
+    const allowedColors = new Set(['violet', 'gold', 'ruby', 'ocean', 'emerald', 'sunset', 'slate']);
+    const allowedBadges = new Set(['star', 'heart', 'flame', 'bolt', 'moon', 'diamond']);
+    const clean = {};
+    for (const [pid, pr] of Object.entries(raw.profiles).slice(0, 4)) {
+      if (!ID_RE.test(pid) || !pr || typeof pr !== 'object' || Array.isArray(pr)) continue;
+      let img = '';
+      if (typeof pr.img === 'string' && pr.img.length > 0) {
+        if (pr.img.length > 350000 || !isSafeDataUrl(pr.img, 'img')) return null;
+        img = pr.img;
+      }
+      clean[pid] = {
+        img,
+        style: allowedStyles.has(pr.style) ? pr.style : 'classic',
+        color: allowedColors.has(pr.color) ? pr.color : 'violet',
+        badge: allowedBadges.has(pr.badge) ? pr.badge : 'star',
+        updatedAt: Number.isFinite(pr.updatedAt) ? Math.max(0, Math.floor(pr.updatedAt)) : 0,
+      };
+    }
+    profilesMap = clean;
+  }
   return {
     rev: raw.rev,
     players,
@@ -753,6 +776,7 @@ function sanitizeRoomState(raw) {
     memories: Array.isArray(raw.memories) ? raw.memories.slice(0, 80) : undefined,
     weather: raw.weather && typeof raw.weather === 'object' ? raw.weather : undefined,
     blackCard: raw.blackCard && typeof raw.blackCard === 'object' ? raw.blackCard : undefined,
+    profiles: profilesMap,
   };
 }
 

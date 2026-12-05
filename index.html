@@ -37,6 +37,7 @@
  <p class="mut">Conversation masquée</p>
 </div>
 <div id="toast"></div>
+<input type="file" id="fprof" accept="image/*" hidden>
 <script src="/cards.js"></script>
 <script src="/duova-crypto.js"></script>
 <script src="/duova-export.js"></script>
@@ -116,6 +117,110 @@ function normBubble(b){
 let BUBBLE_STYLE=normBubble(LS.getItem('aov_bubble_style'));
 LS.removeItem('aov_chat_theme');
 let LOOK_OPEN=false,LOOK_DRAFT=BUBBLE_STYLE;
+const PROF_STYLES=[
+ {id:'classic',num:1,label:'Classique',short:'Classique',sub:'Sans contour'},
+ {id:'solid',num:2,label:'Fond coloré',short:'Coloré',sub:'Fond teinté'},
+ {id:'ring',num:3,label:'Anneau premium',short:'Anneau',sub:'Contour dégradé'},
+ {id:'status',num:4,label:'Statut intégré',short:'Statut',sub:'Point en ligne'},
+ {id:'vip',num:5,label:'Cercle VIP',short:'VIP',sub:'Couronne'},
+ {id:'unique',num:6,label:'Style unique',short:'Badge',sub:'Icône dédiée'}
+];
+const PROF_COLORS={
+ violet:{label:'Violet',hex:'#7c3aed',hi:'#a855f7',ring:'linear-gradient(135deg,#60a5fa,#a855f7 48%,#ec4899 82%,#fbbf24)'},
+ ruby:{label:'Rubis',hex:'#e11d48',hi:'#fb7185',ring:'linear-gradient(135deg,#fb7185,#e11d48 52%,#f97316)'},
+ gold:{label:'Bronze',hex:'#b98a40',hi:'#e2c182',ring:'linear-gradient(135deg,#f5e1b5,#c99a4c 50%,#8c6329)'},
+ ocean:{label:'Océan',hex:'#2563eb',hi:'#38bdf8',ring:'linear-gradient(135deg,#38bdf8,#3b82f6 52%,#8b5cf6)'},
+ emerald:{label:'Émeraude',hex:'#059669',hi:'#34d399',ring:'linear-gradient(135deg,#34d399,#10b981 52%,#06b6d4)'},
+ sunset:{label:'Soleil',hex:'#ea580c',hi:'#fb923c',ring:'linear-gradient(135deg,#fde047,#f97316 50%,#ec4899)'},
+ slate:{label:'Graphite',hex:'#334155',hi:'#94a3b8',ring:'linear-gradient(135deg,#f8fafc,#94a3b8 55%,#475569)'}
+};
+const PROF_BADGES={
+ star:{label:'Étoile',svg:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.4l2.9 6 6.6.9-4.8 4.6 1.2 6.6L12 17.3l-5.9 3.2 1.2-6.6-4.8-4.6 6.6-.9z"/></svg>'},
+ heart:{label:'Cœur',svg:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21.2l-1.4-1.3C5.4 15.2 2 12.1 2 8.4A5.4 5.4 0 0 1 7.4 3c1.9 0 3.7.9 4.6 2.3A5.5 5.5 0 0 1 16.6 3 5.4 5.4 0 0 1 22 8.4c0 3.7-3.4 6.8-8.6 11.5z"/></svg>'},
+ flame:{label:'Flamme',svg:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.3 2.2c2.1 3.7 6.2 6.4 6.2 11.4a6.5 6.5 0 0 1-13 0c0-2.9 1.3-5 2.7-6.6 0 1.7.8 2.8 1.8 3-.2-3.2.1-5.5 2.3-7.8z"/></svg>'},
+ bolt:{label:'Éclair',svg:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="13.5 2 4 13.8 11.5 13.8 10.5 22 20 10.2 12.5 10.2"/></svg>'},
+ moon:{label:'Lune',svg:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.6 14.3A8.8 8.8 0 0 1 9.7 3.4a9 9 0 1 0 10.9 10.9z"/></svg>'},
+ diamond:{label:'Diamant',svg:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2.5 21 12 12 21.5 3 12"/></svg>'}
+};
+const CROWN_SVG='<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3zm0-2L1.8 6.8 7.5 11 12 4.5 16.5 11l5.7-4.2L21 16z"/></svg>';
+const PROF_STYLE_IDS=new Set(PROF_STYLES.map(s=>s.id));
+function normProfile(raw){
+ const r=raw&&typeof raw==='object'?raw:{};
+ const img=typeof r.img==='string'&&/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(r.img)&&r.img.length<=350000?r.img:'';
+ return {
+  img,
+  style:PROF_STYLE_IDS.has(r.style)?r.style:'classic',
+  color:PROF_COLORS[r.color]?r.color:'violet',
+  badge:PROF_BADGES[r.badge]?r.badge:'star',
+  updatedAt:Number.isFinite(r.updatedAt)?r.updatedAt:0
+ };
+}
+let MY_PROFILE=(()=>{try{return normProfile(JSON.parse(LS.getItem('aov_profile')||'null'))}catch{return normProfile(null)}})();
+function saveLocalProfile(p){
+ MY_PROFILE=normProfile({...p,updatedAt:Date.now()});
+ try{LS.setItem('aov_profile',JSON.stringify(MY_PROFILE))}catch{toast('Image trop lourde pour le stockage local.')}
+}
+function hasCustomProfile(p){return Boolean(p&&(p.img||p.style!=='classic'))}
+function playerProfile(g,pid){
+ if(!pid)return null;
+ const inRoom=g?.profiles?.[pid]?normProfile(g.profiles[pid]):null;
+ if(pid===me){
+  if(MY_PROFILE.updatedAt>=(inRoom?.updatedAt||0))return MY_PROFILE;
+  return inRoom||MY_PROFILE;
+ }
+ return inRoom;
+}
+function isProfileDifferent(a,b){
+ if(!a&&!b)return false;
+ if(!a||!b)return true;
+ return a.img!==b.img||a.style!==b.style||a.color!==b.color||a.badge!==b.badge;
+}
+let PROF_OPEN=false,PROF_TAB='style',PROF_DRAFT=null,PROF_RAW=null,PROF_CROP={z:1,x:0,y:0,dirty:false,isPng:false},PROF_DRAG=null;
+function clampProfCrop(c=PROF_CROP){
+ const z=Math.max(1,Math.min(2.6,Number(c.z)||1));
+ const lim=Math.max(0,(z-1)*50);
+ c.z=z;
+ c.x=Math.max(-lim,Math.min(lim,Number(c.x)||0));
+ c.y=Math.max(-lim,Math.min(lim,Number(c.y)||0));
+ return c;
+}
+function applyProfStageTransform(){
+ const el=$('pstudio-hero');
+ if(!el)return;
+ const img=el.querySelector('.pav-img');
+ if(!img)return;
+ clampProfCrop();
+ img.style.transform=`translate(${PROF_CROP.x.toFixed(2)}%, ${PROF_CROP.y.toFixed(2)}%) scale(${PROF_CROP.z.toFixed(3)})`;
+ const lbl=$('pstudio-zval');
+ if(lbl)lbl.textContent=`${PROF_CROP.z.toFixed(1).replace('.',',')}×`;
+}
+function loadProfSource(src){
+ return new Promise((ok,ko)=>{
+  const i=new Image();
+  i.onload=()=>ok(i);
+  i.onerror=()=>ko(new Error('Image illisible'));
+  i.src=src;
+ });
+}
+function bakeAvatarCrop(imgObj,crop,isPng=false){
+ const c=document.createElement('canvas');
+ const out=320;
+ c.width=out;c.height=out;
+ const ctx=c.getContext('2d');
+ ctx.imageSmoothingEnabled=true;
+ ctx.imageSmoothingQuality='high';
+ const iw=imgObj.naturalWidth||imgObj.width,ih=imgObj.naturalHeight||imgObj.height;
+ const coverScale=Math.max(out/iw,out/ih);
+ const dw=iw*coverScale*crop.z,dh=ih*coverScale*crop.z;
+ const dx=(out-dw)/2+(crop.x/100)*out;
+ const dy=(out-dh)/2+(crop.y/100)*out;
+ ctx.drawImage(imgObj,dx,dy,dw,dh);
+ let url=isPng?c.toDataURL('image/webp',.86):c.toDataURL('image/jpeg',.84);
+ if(!/^data:image\/(webp|jpeg|png);base64,/i.test(url)||url.length>150000){
+  url=c.toDataURL('image/jpeg',.74);
+ }
+ return url;
+}
 let EXP_OPEN=false,EXP_DRAFT=30,ROOM_EXP={};
 function saveRoomExp(c,exp){if(c&&exp&&typeof exp==='object')ROOM_EXP[c]=exp}
 function fmtExpLabel(days){return days===0?'Jamais':days===1?'24 heures':`${days} jours`}
@@ -299,7 +404,8 @@ const baseGame=(cfg={})=>({
  entity:{type:ENTITY_TYPES[cfg.entity]?cfg.entity:'flamme',xp:0,lastAt:Date.now()},
  season:{num:1,startedAt:Date.now(),daysActive:[],highlights:[]},
  bets:[],capsules:[],memories:[],weather:{},
- blackCard:{lastMonth:'',active:null}
+ blackCard:{lastMonth:'',active:null},
+ profiles:hasCustomProfile(MY_PROFILE)?{[me]:MY_PROFILE}:{}
 });
 function ensureShape(g){
  g.players=Array.isArray(g.players)?g.players:[];
@@ -347,6 +453,7 @@ function ensureShape(g){
  g.memories=Array.isArray(g.memories)?g.memories:[];
  g.weather=g.weather&&typeof g.weather==='object'?g.weather:{};
  g.blackCard=g.blackCard&&typeof g.blackCard==='object'?g.blackCard:{lastMonth:'',active:null};
+ g.profiles=g.profiles&&typeof g.profiles==='object'&&!Array.isArray(g.profiles)?g.profiles:{};
  return g;
 }
 
@@ -761,7 +868,7 @@ function enter(c,g){
  disposeLudoBoard();
  room=c;G=ensureShape(g);applyRelAccent(G);
  VIEW='chat';SETUP=false;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2};
- LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
+ LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
  const l=rooms();if(!l.includes(c))LS.setItem('aov_rooms',JSON.stringify([...l,c]));
  if(!G._compact)cacheSaveRoom(c,G);
@@ -769,6 +876,9 @@ function enter(c,g){
  syncPushSubscriptions(true);
  if(history.state?.duovaRoom!==c){try{history.pushState({duovaRoom:c},'','/')}catch{}}
  subscribe();render();
+ if(hasCustomProfile(MY_PROFILE)&&isProfileDifferent(G.profiles?.[me],MY_PROFILE)){
+  mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c).catch(()=>{});
+ }
 }
 window.addEventListener('popstate',()=>{if(room&&!history.state?.duovaRoom)detach(true)});
 let resyncSse=()=>{};
@@ -1211,6 +1321,7 @@ async function joinByCode(rawInput,keyArg=''){
  const r=await mut(g=>{
   if(g.players.length>=2)return 'Ce duo est déjà complet.';
   g.players.push({id:me,name});
+  if(hasCustomProfile(MY_PROFILE)){g.profiles=g.profiles||{};g.profiles[me]=MY_PROFILE}
   g.limits=g.limits||{};g.limits[me]={noPhoto:false,noAudio:false,noPersonal:false};
   g.piquantConsent=g.piquantConsent||{};g.piquantConsent[me]=false;
   if(g.game){
@@ -1665,6 +1776,90 @@ const ACT={
    toast('Style des bulles enregistré');
   }
  },
+ openprofile(){
+  MENU=false;ROOM_SET_OPEN=false;LOOK_OPEN=false;
+  PROF_DRAFT={...MY_PROFILE};
+  PROF_TAB='style';
+  PROF_RAW=null;
+  PROF_CROP={z:1,x:0,y:0,dirty:false,isPng:false};
+  PROF_OPEN=true;
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+ },
+ cancelprofile(){
+  PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;PROF_DRAG=null;
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+ },
+ setproftab(t){
+  if(!['style','color','crop'].includes(t))return;
+  PROF_TAB=t;
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ setprofstyle(st){
+  if(!PROF_DRAFT||!PROF_STYLE_IDS.has(st))return;
+  PROF_DRAFT.style=st;
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ setprofcolor(col){
+  if(!PROF_DRAFT||!PROF_COLORS[col])return;
+  PROF_DRAFT.color=col;
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ setprofbadge(bd){
+  if(!PROF_DRAFT||!PROF_BADGES[bd])return;
+  PROF_DRAFT.badge=bd;
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+  applyProfStageTransform();
+ },
+ resetprofcrop(){
+  PROF_CROP.z=1;PROF_CROP.x=0;PROF_CROP.y=0;
+  PROF_CROP.dirty=Boolean(PROF_RAW);
+  const sl=$('prof-zoom');if(sl)sl.value='1';
+  applyProfStageTransform();
+ },
+ pickprofphoto(){
+  const inp=$('fprof');if(!inp)return;
+  PICKING_MEDIA=true;clearTimeout(PICK_TO);
+  PICK_TO=setTimeout(()=>{PICKING_MEDIA=false},60000);
+  inp.value='';inp.click();
+ },
+ clearprofphoto(){
+  if(!PROF_DRAFT)return;
+  PROF_DRAFT.img='';
+  PROF_RAW=null;
+  PROF_CROP={z:1,x:0,y:0,dirty:false,isPng:false};
+  if(PROF_TAB==='crop')PROF_TAB='style';
+  if(room&&VIEW==='chat')renderChatSheets();
+  else render();
+ },
+ async saveprofile(){
+  if(!PROF_DRAFT)return;
+  const next={...PROF_DRAFT};
+  if(next.img&&(PROF_RAW||PROF_CROP.dirty)){
+   try{
+    const imgObj=await loadProfSource(PROF_RAW||next.img);
+    next.img=bakeAvatarCrop(imgObj,clampProfCrop(),PROF_CROP.isPng);
+   }catch{}
+  }
+  saveLocalProfile(next);
+  PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;PROF_DRAG=null;
+  if(room&&G){
+   renderChatSheets();
+   await mut(g=>{g.profiles=g.profiles||{};g.profiles[me]=MY_PROFILE});
+   toast('Profil mis à jour');
+  }else{
+   render();
+   toast('Profil enregistré');
+  }
+ },
  openexp(){
   MENU=false;ROOM_SET_OPEN=false;
   const cur=ROOM_EXP[room]?.ttlDays;
@@ -1712,7 +1907,7 @@ const ACT={
    }else{
     PIN_FAILS+=1;LS.setItem('aov_pin_fail',String(PIN_FAILS));
     if(PANIC_WIPE&&PIN_FAILS>=10){
-     ['aov_pin','aov_bio_id','aov_rooms','aov_rkeys','aov_psec','aov_name','aov_player_id','aov_pin_fail','aov_pin_until','aov_panic_wipe'].forEach(x=>LS.removeItem(x));
+     ['aov_pin','aov_bio_id','aov_rooms','aov_rkeys','aov_psec','aov_name','aov_player_id','aov_pin_fail','aov_pin_until','aov_panic_wipe','aov_profile'].forEach(x=>LS.removeItem(x));
      try{LS.keys().filter(k=>k.startsWith('aov_cache_')).forEach(k=>LS.removeItem(k))}catch{}
      try{indexedDB.deleteDatabase('duova-cache')}catch{}
      location.reload();return;
@@ -2820,7 +3015,9 @@ document.addEventListener('input',e=>{
   const trimmed=raw.trim();
   const av=$('nm-av');
   if(av){
-   av.textContent=trimmed?[...trimmed][0].toUpperCase():'?';
+   const iniEl=av.querySelector('.pav-ini');
+   if(iniEl)iniEl.textContent=trimmed?[...trimmed][0].toUpperCase():'?';
+   else if(!av.classList.contains('has-img'))av.textContent=trimmed?[...trimmed][0].toUpperCase():'?';
    av.classList.toggle('on',trimmed.length>=2);
   }
   const btn=$('nm-btn');
@@ -2840,7 +3037,37 @@ document.addEventListener('input',e=>{
    }
   }
  }
+ if(e.target.id==='prof-zoom'&&PROF_OPEN){
+  PROF_CROP.z=Number(e.target.value)||1;
+  PROF_CROP.dirty=true;
+  applyProfStageTransform();
+  return;
+ }
 });
+document.addEventListener('pointerdown',e=>{
+ if(!PROF_OPEN||!(PROF_RAW||PROF_DRAFT?.img))return;
+ const stage=e.target.closest('#pstudio-hero');
+ if(!stage)return;
+ const rect=stage.getBoundingClientRect();
+ PROF_DRAG={id:e.pointerId,sx:e.clientX,sy:e.clientY,ox:PROF_CROP.x,oy:PROF_CROP.y,sz:Math.max(80,rect.width)};
+ stage.classList.add('dragging');
+ try{stage.setPointerCapture(e.pointerId)}catch{}
+});
+document.addEventListener('pointermove',e=>{
+ if(!PROF_DRAG||e.pointerId!==PROF_DRAG.id)return;
+ if(PROF_CROP.z<=1.001)return;
+ PROF_CROP.x=PROF_DRAG.ox+((e.clientX-PROF_DRAG.sx)/PROF_DRAG.sz)*100;
+ PROF_CROP.y=PROF_DRAG.oy+((e.clientY-PROF_DRAG.sy)/PROF_DRAG.sz)*100;
+ PROF_CROP.dirty=true;
+ applyProfStageTransform();
+});
+const endProfDrag=e=>{
+ if(!PROF_DRAG||e.pointerId!==PROF_DRAG.id)return;
+ $('pstudio-hero')?.classList.remove('dragging');
+ PROF_DRAG=null;
+};
+document.addEventListener('pointerup',endProfDrag);
+document.addEventListener('pointercancel',endProfDrag);
 document.addEventListener('change',async e=>{
  if(e.target.id==='fi'||e.target.id==='fmedia'){PICKING_MEDIA=false;clearTimeout(PICK_TO);ACT.mediafile(e.target.files[0]);return}
  if(e.target.id==='fquest'||e.target.id==='fbet'){
@@ -2854,6 +3081,32 @@ document.addEventListener('change',async e=>{
    if(isQ)ACT.submitquestphoto(dataUrl);else ACT.submitbetproof(dataUrl);
   }catch(err){toast('Photo impossible : '+(err?.message||'erreur'))}
  }
+ if(e.target.id==='fprof'){
+  PICKING_MEDIA=false;clearTimeout(PICK_TO);
+  const f=e.target.files[0];
+  e.target.value='';
+  if(!f)return;
+  if(!/^image\//i.test(f.type))return toast('Choisis une image (JPG, PNG ou WebP).');
+  try{
+   const isPng=/png|webp/i.test(f.type);
+   const srcCv=await shrink(f);
+   const mr=Math.min(1,640/Math.max(srcCv.width,srcCv.height));
+   const rawCv=document.createElement('canvas');
+   rawCv.width=Math.max(1,Math.round(srcCv.width*mr));
+   rawCv.height=Math.max(1,Math.round(srcCv.height*mr));
+   rawCv.getContext('2d').drawImage(srcCv,0,0,rawCv.width,rawCv.height);
+   let rawUrl=isPng?rawCv.toDataURL('image/webp',.84):rawCv.toDataURL('image/jpeg',.84);
+   if(rawUrl.length>320000)rawUrl=rawCv.toDataURL('image/jpeg',.72);
+   const thumbUrl=await shrinkAvatar(f);
+   if(!PROF_DRAFT)PROF_DRAFT={...MY_PROFILE};
+   PROF_RAW=rawUrl;
+   PROF_DRAFT.img=thumbUrl;
+   PROF_CROP={z:1,x:0,y:0,dirty:true,isPng};
+   if(!PROF_OPEN){saveLocalProfile(PROF_DRAFT);PROF_DRAFT=null;PROF_RAW=null;render();toast('Photo de profil ajoutée')}
+   else if(room&&VIEW==='chat'){renderChatSheets();applyProfStageTransform()}
+   else{render();applyProfStageTransform()}
+  }catch(err){toast('Photo impossible : '+(err?.message||'erreur'))}
+ }
 });
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&PENDING_MEDIA){ACT.clearmedia();return}
@@ -2864,6 +3117,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&MIRROR_ID){ACT.cancelmirror();return}
  if(e.key==='Escape'&&FILM_OPEN){ACT.cancelfilm();return}
  if(e.key==='Escape'&&LOOK_OPEN){ACT.cancellook();return}
+ if(e.key==='Escape'&&PROF_OPEN){ACT.cancelprofile();return}
  if(e.key==='Escape'&&EXP_OPEN){ACT.cancelexp();return}
  if(e.key==='Escape'&&SETUP){SETUP=false;render();return}
  if(e.key==='Escape'&&MENU){MENU=false;render();return}
@@ -2894,6 +3148,7 @@ function safeMediaSrc(u,kind){
  return '';
 }
 const shrink=f=>new Promise((ok,ko)=>{const fr=new FileReader();fr.onerror=()=>ko(new Error('Fichier illisible'));fr.onload=()=>{const i=new Image();i.onerror=()=>ko(new Error('Image illisible'));i.onload=()=>{const r=Math.min(1,1280/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*r);c.height=Math.round(i.height*r);c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c)};i.src=fr.result};fr.readAsDataURL(f)});
+const shrinkAvatar=f=>new Promise((ok,ko)=>{const fr=new FileReader();fr.onerror=()=>ko(new Error('Fichier illisible'));fr.onload=()=>{const i=new Image();i.onerror=()=>ko(new Error('Image illisible'));i.onload=()=>{const side=Math.min(i.width,i.height),sx=Math.floor((i.width-side)/2),sy=Math.floor((i.height-side)*0.35),c=document.createElement('canvas');c.width=256;c.height=256;const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(i,sx,sy,side,side,0,0,256,256);const isPng=/png|webp/i.test(f.type);let out=isPng?c.toDataURL('image/webp',.84):c.toDataURL('image/jpeg',.82);if(!/^data:image\/(webp|jpeg|png);base64,/i.test(out)||out.length>120000)out=c.toDataURL('image/jpeg',.74);ok(out)};i.src=fr.result};fr.readAsDataURL(f)});
 const imgTag=(r,id,timeBadge='')=>{const s=safeMediaSrc(r,'img');return s?`<div class="mwrap${timeBadge?' nocap':' hascap'}"><img class="ph" src="${esc(s)}" alt="Photo" data-a="zoomimg:${id}">${timeBadge}</div>`:''};
 const vidTag=(r,id,dur=0,timeBadge='')=>{const s=safeMediaSrc(r,'video');return s?`<div class="mwrap${timeBadge?' nocap':' hascap'}"><div class="vid-card" data-a="zoomvid:${id}"><video class="vid-poster" muted playsinline preload="metadata" src="${esc(s)}#t=0.1"></video><span class="vid-dur-pill">${ICO.video} ${dur?fmtSec(dur):'Vidéo'}</span><span class="vid-play-btn">${ICO.play}</span></div>${timeBadge}</div>`:''};
 function notify(g){const l=g.msgs.filter(m=>['m','card','quiz','decide','mirror','blackcard','quest','capsule','memory'].includes(m.k)).pop();if(notify.r!==room){notify.r=room;notify.id=l?.id;return}if(!l||l.id===notify.id)return;notify.id=l.id;if(l.by===me||!document.hidden)return;notify.n=(notify.n||0)+1;document.title='('+notify.n+') DUOVA';if('Notification' in window&&Notification.permission==='granted'){const w=g.players.find(p=>p.id===l.by);try{if(DISCREET_PUSH)new Notification('DUOVA',{body:'Nouveau message',tag:room});else new Notification(w?.name||'DUOVA',{body:msgPreview(l),tag:room})}catch{}}}
@@ -2943,9 +3198,18 @@ function account(){
   <div class="join-bar"><input id="tcode" maxlength="16" placeholder="Code reçu (12 car.)" style="text-transform:uppercase"><button class="jbtn" data-a="usetransfer">Importer</button></div>
  </div></div>`:'';
  const curBubLbl=BUBBLE_STYLES[BUBBLE_STYLE]?.label||'Épuré';
+ const curProfStyle=PROF_STYLES.find(s=>s.id===MY_PROFILE.style)||PROF_STYLES[0];
  set(navTop+offlineBanner()+`
+ <section class="prof-banner">
+  <button class="prof-banner-btn" data-a="openprofile">
+   ${renderAvatar(MY_PROFILE,name||'?',{size:'lg',online:true})}
+   <span class="nm"><b class="prof-banner-name">${esc(name||'Ton profil')}</b><span class="pv">${esc(curProfStyle.num+'. '+curProfStyle.label)}${MY_PROFILE.img?' · Photo active':' · Ajouter une photo'}</span></span>
+   <span class="row-act">Modifier</span>
+  </button>
+ </section>
  <div class="gsec"><span class="glabel">Général</span><section class="glist">
   <div class="row" style="gap:8px"><span class="row-lbl">Prénom</span><input id="nm" class="row-inp" maxlength="20" placeholder="Ton prénom" value="${esc(name)}"><button class="row-act" data-a="setname">OK</button></div>
+  <button class="row" data-a="openprofile"><span class="nm">Cercle de profil<span class="pv">${esc(curProfStyle.label)} · ${esc(PROF_COLORS[MY_PROFILE.color]?.label||'Violet')}</span></span><span class="chev">›</span></button>
   <div class="row" style="justify-content:space-between;gap:10px"><span class="row-lbl">Apparence</span><div class="seg seg3 compact"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div></div>
   <div class="row" style="justify-content:space-between;gap:10px"><span class="row-lbl">Design</span><div class="seg compact"><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Liquid Glass</button></div></div>
   <button class="row" data-a="openlook"><span class="nm">Style des bulles<span class="pv">${esc(curBubLbl)}</span></span><span class="chev">›</span></button>
@@ -2966,7 +3230,7 @@ function account(){
   <button class="row" data-a="togglesync"><span class="nm">Transférer mes duos<span class="pv">Exporter ou importer sur un autre téléphone</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
   ${syncBody}
  </section></div>
- ${iosModalHtml()}${lookSheetHtml()}`);
+ ${iosModalHtml()}${lookSheetHtml()}${profileSheetHtml()}`);
 }
 
 const FLAME='<svg class="flame-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path class="fl-halo" fill="currentColor" d="M12 2c2.5 3.6 6.4 6.6 6.4 11.6a6.4 6.4 0 0 1-12.8 0c0-3 1.4-5.2 2.9-6.9-.1 1.7.7 2.8 1.6 3.1-.1-3.3 0-5.4 1.9-7.8z"/><path class="fl-outer" fill="currentColor" d="M12.3 2.6c1.6 3.8 5.4 6.1 5.4 10.9a5.7 5.7 0 0 1-11.4 0c0-2.5 1.1-4.3 2.3-5.7 0 1.8.8 2.8 1.8 3-.2-3.3.1-5.8 1.9-8.2z"/><path class="fl-core" d="M12.2 10.2c1.1 2 2.5 3.4 2.5 5.6a2.6 2.6 0 0 1-5.2 0c0-1.3.6-2.2 1.2-3 0 .9.4 1.4.9 1.5-.1-1.6 0-2.8.6-4.1z"/><circle class="fl-spark" cx="12.2" cy="4.2" r="1.05" fill="currentColor"/></svg>';
@@ -3018,6 +3282,31 @@ function relIcon(k){
 }
 const BTAIL='<svg class="btail" viewBox="0 0 22 22" aria-hidden="true"><path fill="currentColor" d="M0 22L16 4C16 12.5 17.8 18 21.3 20.5C21.8 20.8 21.6 21.7 20.9 21.8C15.2 22 7.5 22 0 22Z"/></svg>';
 const ini=n=>esc([...(n||'?')][0].toUpperCase());
+function renderAvatar(prof,label,opts={}){
+ const p=prof?normProfile(prof):null;
+ const size=opts.size||'md';
+ const st=p?.style||'classic';
+ const colKey=p?.color||'violet';
+ const col=PROF_COLORS[colKey]||PROF_COLORS.violet;
+ const bd=PROF_BADGES[p?.badge||'star']||PROF_BADGES.star;
+ const imgSrc=p?.img?safeMediaSrc(p.img,'img'):'';
+ const idAttr=opts.id?` id="${esc(opts.id)}"`:'';
+ const clsExtra=opts.cls?' '+opts.cls:'';
+ const showOnline=opts.online===true;
+ const forceDot=opts.forceDot===true;
+ const inner=imgSrc?`<img class="pav-img" src="${esc(imgSrc)}" alt="${esc(label||'Profil')}">`:`<span class="pav-ini">${ini(label)}</span>`;
+ let deco='';
+ if(st==='status'&&(showOnline||forceDot)){
+  deco=`<span class="pav-dot${showOnline||forceDot?' on':''}" aria-hidden="true"></span>`;
+ }else if(st==='status'){
+  deco='<span class="pav-dot off" aria-hidden="true"></span>';
+ }else if(st==='vip'){
+  deco=`<span class="pav-crown" aria-hidden="true">${CROWN_SVG}</span>`;
+ }else if(st==='unique'){
+  deco=`<span class="pav-badge" aria-hidden="true">${bd.svg}</span>`;
+ }
+ return `<span${idAttr} class="pav pav-${size} pav-s-${st}${imgSrc?' has-img':''}${clsExtra}" style="--pav-c:${col.hex};--pav-hi:${col.hi};--pav-ring:${col.ring}"><span class="pav-arc" aria-hidden="true"></span><span class="pav-core">${inner}</span>${deco}</span>`;
+}
 const fmt=ts=>new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 const fmtDate=ts=>new Date(ts).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
 const LOGO='<svg viewBox="0 0 232 58" aria-label="DUOVA" role="img"><path fill="currentColor" fill-rule="evenodd" d="M32.5 4H42V54H32.5V51.45A19 19 0 1 1 32.5 18.55ZM23 25.5A9.5 9.5 0 1 0 23 44.5A9.5 9.5 0 1 0 23 25.5Z"/><path fill="currentColor" d="M51 16H60.5V36.5A8 8 0 0 0 76.5 36.5V16H86V54H76.5V52.06A17.5 17.5 0 0 1 51 36.5Z"/><path fill="currentColor" d="M129.5 22A19.5 19.5 0 0 0 96.7 41.7L93.5 51.5L106.8 40.7A10 10 0 0 1 122.4 28.3Z"/><path fill="currentColor" d="M100.5 48A19.5 19.5 0 0 0 133.3 28.3L136.5 18.5L123.2 29.3A10 10 0 0 1 107.6 41.7Z"/><rect x="112" y="32" width="6" height="6" transform="rotate(45 115 35)" fill="var(--gold)"/><path fill="currentColor" d="M143 16H153L163 41.5L173 16H183L167.5 54H158.5Z"/><path fill="currentColor" fill-rule="evenodd" d="M217.5 16H227V54H217.5V51.45A19 19 0 1 1 217.5 18.55ZM208 25.5A9.5 9.5 0 1 0 208 44.5A9.5 9.5 0 1 0 208 25.5Z"/></svg>';
@@ -3287,9 +3576,9 @@ function render(){
   const leadTxt=inv?'Salon privé chiffré de bout en bout · Sans compte.':'Messages chiffrés, Action ou Vérité et Ludo entre amis, proches ou en couple · Sans compte.';
   const tabBody=ONB_TAB==='import'
    ?`<input id="tcode" class="inp" maxlength="16" placeholder="Code de transfert (12 car.)" style="text-transform:uppercase;letter-spacing:.06em"><button class="btn onb-cta" data-a="usetransfer">Importer</button><p class="onb-note">Code généré depuis les Préférences de l’autre appareil.</p>`
-   :`<div class="onb-field"><span id="nm-av" class="av${draft.length>=2?' on':''}">${ini(draft||'?')}</span><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(ONB_NAME_DRAFT)}" autocomplete="given-name"></div><button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Continuer'}</button>`;
+   :`<div class="onb-field"><button type="button" class="onb-av-pick" data-a="openprofile" aria-label="Choisir une photo de profil" title="Choisir une photo">${renderAvatar(MY_PROFILE,draft||'?',{size:'md',id:'nm-av',cls:draft.length>=2?'on':''})}</button><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(ONB_NAME_DRAFT)}" autocomplete="given-name"></div><button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Continuer'}</button>`;
   const dismissInv=inv?`<button class="link ctr" data-a="cancelinvite">Ignorer l’invitation</button>`:'';
-  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel"><div class="seg" role="tablist"><button role="tab" aria-selected="${ONB_TAB==='new'}" class="${ONB_TAB==='new'?'on':''}" data-a="onbtab:new">Nouveau</button><button role="tab" aria-selected="${ONB_TAB==='import'}" class="${ONB_TAB==='import'?'on':''}" data-a="onbtab:import">Importer</button></div>${tabBody}</section>${dismissInv}${installCta}</div></div></div>${iosModalHtml()}`);
+  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel"><div class="seg" role="tablist"><button role="tab" aria-selected="${ONB_TAB==='new'}" class="${ONB_TAB==='new'?'on':''}" data-a="onbtab:new">Nouveau</button><button role="tab" aria-selected="${ONB_TAB==='import'}" class="${ONB_TAB==='import'?'on':''}" data-a="onbtab:import">Importer</button></div>${tabBody}</section>${dismissInv}${installCta}</div></div></div>${iosModalHtml()}${profileSheetHtml()}`);
  }
  if(!room&&PENDING_JOIN&&!ACCT){resetRelAccent();disposeLudoBoard();return inviteAcceptView()}
  if(!room){resetRelAccent();disposeLudoBoard();resetChatViewport();return ACCT?account():home()}
@@ -3497,12 +3786,14 @@ function home(){
    const titleTxt=g.duoName?(o?`${g.duoName} · ${o.name}`:g.duoName):(o?o.name:'En attente');
    const pvSub=m?esc(msgPreview(m)):(rel.label+' · Code '+c);
    const pvText=expSoon?`${pvSub} · ${esc(fmtExpShort(expInfo))}`:pvSub;
-   return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}"><span class="av">${ini(g.duoName||o?.name)}</span><span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${flHtml}</button><button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du duo">${ICO.more}</button></div>${ask}</div>`;
+   const otherProf=o?playerProfile(g,o.id):null;
+   const avHtml=renderAvatar(otherProf,g.duoName||o?.name,{size:'md'});
+   return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${flHtml}</button><button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du duo">${ICO.more}</button></div>${ask}</div>`;
   }).join('')}</section>`;
  }
- const topRight=`<button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button>`;
+ const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;
  const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="link ctr" data-a="installapp" style="color:var(--gold);justify-self:center">Installer l’application</button>`:'';
- set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes duos</h1><p>${ICO.lock}<span>Chiffré de bout en bout</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><button class="btn" data-a="create">Nouveau duo</button><div class="join-bar"><input id="code" maxlength="160" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}"><button class="jbtn" data-a="join">Rejoindre</button></div>${installCta}</div></div>${iosModalHtml()}${createSheetHtml()}`);
+ set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes duos</h1><p>${ICO.lock}<span>Chiffré de bout en bout</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><button class="btn" data-a="create">Nouveau duo</button><div class="join-bar"><input id="code" maxlength="160" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}"><button class="jbtn" data-a="join">Rejoindre</button></div>${installCta}</div></div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
 }
 
 function cardsView(){
@@ -3613,7 +3904,8 @@ function statsView(){
   const nextDateRow=nextDate?`<button class="row" data-a="opendates"><span class="nm">${esc(rel.datesLabel)} · ${esc(nextDate.it.title)}<span class="pv">${esc(nextDate.info.fullDate)}</span></span><span class="date-badge${nextDate.info.cls?' '+nextDate.info.cls:''}">${esc(nextDate.info.badge)}</span></button>`:`<button class="row" data-a="opendates"><span class="nm">${esc(rel.datesLabel)}<span class="pv">Gérer tes dates importantes</span></span><span class="chev">›</span></button>`;
   const playersHtml=g.players.map(p=>{
    const done=!!s.by[p.id],cnt=st.byPlayer[p.id]||0,pts=st.pts?.[p.id]||0;
-   return `<div class="row"><span class="av" style="width:34px;height:34px;font-size:13px">${ini(p.name)}</span><span class="nm">${esc(p.name)}<span class="pv" style="color:${done?'var(--ok)':'var(--muted)'}">${done?'Actif aujourd’hui':'En attente aujourd’hui'}</span></span><b style="font-variant-numeric:tabular-nums;font-size:13.5px">${pts} pts · ${cnt}</b></div>`;
+   const isOnline=p.id===me||Boolean(PRESENCE[p.id]&&Date.now()-(PRESENCE[p.id].ts||0)<45000);
+   return `<div class="row">${renderAvatar(playerProfile(g,p.id),p.name,{size:'sm',online:isOnline})}<span class="nm">${esc(p.name)}<span class="pv" style="color:${done?'var(--ok)':'var(--muted)'}">${done?'Actif aujourd’hui':'En attente aujourd’hui'}</span></span><b style="font-variant-numeric:tabular-nums;font-size:13.5px">${pts} pts · ${cnt}</b></div>`;
   }).join('');
   tabBody=`<section class="glist">
    ${playersHtml}
@@ -3784,7 +4076,10 @@ function updateHeader(){
  }
  if(!sub&&G.duoName)sub=`<span class="who-sub">${esc(G.duoName)}</span>`;
  const titleName=o?o.name:(G.duoName||'En attente…');
- hd.innerHTML=`<div class="who-top"><span>${esc(titleName)}</span><button class="skp ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}" data-a="view:stats" title="${esc(s.tier.label)} · Flamme">${FLAME}${s.n}${s.tier.icon?' '+s.tier.icon:''}${s.urgent?' '+ICO.clock:''}</button></div>${sub}`;
+ const oOnline=Boolean(o&&PRESENCE[o.id]&&Date.now()-(PRESENCE[o.id].ts||0)<45000);
+ const oProf=o?playerProfile(G,o.id):null;
+ const hdAv=o&&hasCustomProfile(oProf)?renderAvatar(oProf,o.name,{size:'xs',online:oOnline}):'';
+ hd.innerHTML=`<div class="who-row">${hdAv}<div class="who-txt"><div class="who-top"><span>${esc(titleName)}</span><button class="skp ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}" data-a="view:stats" title="${esc(s.tier.label)} · Flamme">${FLAME}${s.n}${s.tier.icon?' '+s.tier.icon:''}${s.urgent?' '+ICO.clock:''}</button></div>${sub}</div></div>`;
 }
 
 function updateScrollBtn(){
@@ -4073,6 +4368,7 @@ function roomSettingsSheetHtml(){
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Réglages</h2><button class="ibtn" data-a="cancelroomset" aria-label="Fermer">✕</button></div>
   <section class="glist">
+   <button class="row" data-a="openprofile"><span class="nm">Mon cercle de profil<span class="pv">${esc((PROF_STYLES.find(s=>s.id===MY_PROFILE.style)||PROF_STYLES[0]).label)}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="openlook"><span class="nm">Style des bulles<span class="pv">${esc(bubLbl)}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="openlimits"><span class="nm">Confort &amp; limites<span class="pv">${(g.relation||'couple')==='couple'?'Filtres de cartes et double accord':'Filtres photo, vocal et perso'}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="openexp"><span class="nm">Expiration du salon<span class="pv">${esc(expLbl)}</span></span><span class="chev">›</span></button>
@@ -4088,7 +4384,7 @@ function roomSettingsSheetHtml(){
 
 function renderChatSheets(){
  if(room&&VIEW==='chat'&&$('lb-slot')){
-  mountOverlaySlot($('lb-slot'),lightboxHtml()||expSheetHtml()||lookSheetHtml()||roomSettingsSheetHtml()||setupSheetHtml()||limitsSheetHtml()||ritualSheetHtml()||knowMeSheetHtml()||mirrorSheetHtml());
+  mountOverlaySlot($('lb-slot'),lightboxHtml()||profileSheetHtml()||expSheetHtml()||lookSheetHtml()||roomSettingsSheetHtml()||setupSheetHtml()||limitsSheetHtml()||ritualSheetHtml()||knowMeSheetHtml()||mirrorSheetHtml());
  }
 }
 
@@ -4122,6 +4418,92 @@ function lookSheetHtml(){
   <div class="sheet-row"><span class="sheet-lbl">Forme des bulles</span><div class="grid2">${bbBtns}</div></div>
   <button class="btn" data-a="applylook">Appliquer</button>
  </div></div>`;
+}
+
+function profileSheetHtml(){
+ if(!PROF_OPEN||!PROF_DRAFT)return '';
+ const d=PROF_DRAFT;
+ const previewLbl=name||ONB_NAME_DRAFT.trim()||'?';
+ const colObj=PROF_COLORS[d.color]||PROF_COLORS.violet;
+ const hasImg=Boolean(PROF_RAW||d.img);
+ const heroProf=PROF_RAW?{...d,img:PROF_RAW}:d;
+ const zStr=`${PROF_CROP.z.toFixed(1).replace('.',',')}×`;
+
+ const railHtml=PROF_STYLES.map(s=>{
+  const on=d.style===s.id;
+  return `<button type="button" class="pst-item${on?' on':''}" data-a="setprofstyle:${s.id}" aria-pressed="${on}">
+   <span class="pst-thumb">${renderAvatar({...d,style:s.id},previewLbl,{size:'md',forceDot:true})}</span>
+   <span class="pst-lbl">${esc(s.short)}</span>
+  </button>`;
+ }).join('');
+
+ const badgeStrip=d.style==='unique'
+  ?`<div class="pst-subrow" aria-label="Badge"><span class="pst-sublbl">Badge</span><div class="pst-badges">${Object.entries(PROF_BADGES).map(([k,v])=>`<button type="button" class="pst-bd${d.badge===k?' on':''}" data-a="setprofbadge:${k}" aria-label="${esc(v.label)}" title="${esc(v.label)}">${v.svg}</button>`).join('')}</div></div>`
+  :'';
+
+ const colorHtml=`<div class="pst-colors-wrap">
+  <div class="pst-swatches">${Object.entries(PROF_COLORS).map(([k,v])=>`<button type="button" class="pst-sw${d.color===k?' on':''}" data-a="setprofcolor:${k}" style="--sw:${v.hex};--sw-ring:${v.ring}" aria-label="${esc(v.label)}" title="${esc(v.label)}">${d.color===k?ICO.check:''}</button>`).join('')}</div>
+  <span class="pst-color-name">${esc(colObj.label)}</span>
+ </div>`;
+
+ const cropHtml=hasImg
+  ?`<div class="pst-crop-wrap">
+   <div class="pst-crop-top">
+    <span class="pst-sublbl">Zoom</span>
+    <span id="pstudio-zval" class="pst-zval">${zStr}</span>
+   </div>
+   <div class="pst-slider-row">
+    <span class="pst-zmark" aria-hidden="true">−</span>
+    <input id="prof-zoom" class="pst-range" type="range" min="1" max="2.6" step="0.02" value="${PROF_CROP.z.toFixed(2)}" aria-label="Zoom de la photo">
+    <span class="pst-zmark" aria-hidden="true">+</span>
+   </div>
+   <div class="pst-crop-foot">
+    <span class="pst-hint">${PROF_CROP.z>1.01?'Glisse la photo pour ajuster':'Zoome puis glisse pour recadrer'}</span>
+    <button type="button" class="pst-link" data-a="resetprofcrop">Recentrer</button>
+   </div>
+  </div>`
+  :`<div class="pst-empty-crop">
+   <p>Ajoute une photo pour la zoomer et la recadrer librement.</p>
+   <button type="button" class="pst-photo-btn" data-a="pickprofphoto">${ICO.cam}<span>Choisir une photo</span></button>
+  </div>`;
+
+ const panelBody=PROF_TAB==='color'?colorHtml:PROF_TAB==='crop'?cropHtml:`<div class="pst-rail">${railHtml}</div>${badgeStrip}`;
+ const heroStyle=`--pav-c:${colObj.hex};--pav-hi:${colObj.hi};--pav-ring:${colObj.ring}`;
+ const imgTransform=hasImg&&(PROF_CROP.z!==1||PROF_CROP.x!==0||PROF_CROP.y!==0)
+  ?` style="transform:translate(${PROF_CROP.x.toFixed(2)}%, ${PROF_CROP.y.toFixed(2)}%) scale(${PROF_CROP.z.toFixed(3)})"`
+  :'';
+ const heroHtml=renderAvatar(heroProf,previewLbl,{size:'studio',id:'pstudio-hero',forceDot:true}).replace('<img class="pav-img"',`<img class="pav-img"${imgTransform}`);
+
+ return `<div class="pstudio-bg" data-sheet="profile" data-a="cancelprofile">
+  <div class="pstudio" data-stop="1" style="${heroStyle}" role="dialog" aria-modal="true" aria-label="Modifier le profil">
+   <header class="pst-bar">
+    <button type="button" class="pst-nav" data-a="cancelprofile">Annuler</button>
+    <h2 class="pst-title">Photo de profil</h2>
+    <button type="button" class="pst-done" data-a="saveprofile">OK</button>
+   </header>
+
+   <div class="pst-stage">
+    <div class="pst-stage-glow" aria-hidden="true"></div>
+    <div class="pst-hero-wrap${hasImg?' can-pan':''}">
+     ${heroHtml}
+     ${!hasImg?`<button type="button" class="pst-cam-fab" data-a="pickprofphoto" aria-label="Ajouter une photo">${ICO.cam}</button>`:''}
+    </div>
+    <div class="pst-stage-acts">
+     <button type="button" class="pst-act-pill" data-a="pickprofphoto">${ICO.cam}<span>${hasImg?'Changer la photo':'Ajouter une photo'}</span></button>
+     ${hasImg?`<button type="button" class="pst-act-del" data-a="clearprofphoto" aria-label="Retirer la photo" title="Retirer">${ICO.trash}</button>`:''}
+    </div>
+   </div>
+
+   <div class="pst-dock">
+    <div class="pst-panel">${panelBody}</div>
+    <nav class="pst-tabs" role="tablist" aria-label="Outils de profil">
+     <button type="button" role="tab" aria-selected="${PROF_TAB==='style'}" class="pst-tab${PROF_TAB==='style'?' on':''}" data-a="setproftab:style">Cercle</button>
+     <button type="button" role="tab" aria-selected="${PROF_TAB==='color'}" class="pst-tab${PROF_TAB==='color'?' on':''}" data-a="setproftab:color">Couleur</button>
+     <button type="button" role="tab" aria-selected="${PROF_TAB==='crop'}" class="pst-tab${PROF_TAB==='crop'?' on':''}" data-a="setproftab:crop">Recadrer</button>
+    </nav>
+   </div>
+  </div>
+ </div>`;
 }
 
 let CARD_ROOM='',SEEN_CARDS=new Set(),NEW_CARDS=new Map(),SEEN_MSGS=new Set(),NEW_MSGS=new Map();
