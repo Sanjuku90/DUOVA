@@ -278,7 +278,7 @@ async function runRitualPushTick() {
     if (!roomMap) continue;
     const normalPayload = JSON.stringify({
       title: 'DUOVA · Carte du jour',
-      body: 'Votre carte du jour est prête — réponds quand tu veux.',
+      body: 'La carte du jour est prête — réponds quand tu veux.',
       url: `/?join=${code}`,
       tag: `duova-ritual-${code}`,
     });
@@ -1146,7 +1146,7 @@ app.put('/api/rooms/:code', rateLimit('room-put', 240, 60000), (req, res) => {
       return res.status(409).json({ conflict: true });
     }
     if (state.players.length > current.players.length) {
-      return res.status(403).json({ error: 'Seul le partenaire invité peut s’ajouter lui-même.' });
+      return res.status(403).json({ error: 'Seul le membre invité peut s’ajouter lui-même.' });
     }
     touchRoomActivity(code, { save: true });
   }

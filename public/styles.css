@@ -91,7 +91,7 @@ main.onb-page{max-width:440px;min-height:100dvh;display:flex;flex-direction:colu
 main.chat{position:fixed;top:0;bottom:0;left:0;right:0;margin:0 auto;width:100%;max-width:600px;height:100dvh;max-height:100dvh;display:flex;flex-direction:column;gap:7px;padding:calc(8px + env(safe-area-inset-top,0px)) 12px max(8px,calc(env(safe-area-inset-bottom,0px) - 18px));overflow:hidden}
 @media (min-width:760px){main.chat{padding:calc(12px + env(safe-area-inset-top,0px)) 24px max(10px,calc(env(safe-area-inset-bottom,0px) - 14px))}}
 main.chat.kb{padding-bottom:2px}
-main.chat>.top{flex:none;padding:3px 6px 3px 10px;border-radius:999px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--line);box-shadow:var(--lift)}
+main.chat>.top{flex:none;padding:4px 7px 4px 12px;min-height:48px;border-radius:999px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--line);box-shadow:var(--lift)}
 main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .who{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;gap:1px}
 .who-top{display:flex;align-items:center;justify-content:center;gap:5px;font:600 15px -apple-system,"Plus Jakarta Sans",sans-serif;max-width:100%;min-width:0}
@@ -113,7 +113,7 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .thread-wrap{position:relative;flex:1 1 0;width:100%;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);overflow:hidden;isolation:isolate;contain:layout paint;clip-path:inset(0)}
 #lb-slot:empty,#panel:empty,#pin-bar:empty{display:none}
 #pin-bar{flex:none;width:100%;min-width:0}
-.pin-strip{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;border-radius:14px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--line);color:var(--text);font:inherit;cursor:pointer;text-align:left;min-width:0;transition:border-color .15s,transform .15s}
+.pin-strip{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 13px;min-height:36px;border-radius:999px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--line);color:var(--text);font:inherit;cursor:pointer;text-align:left;min-width:0;transition:border-color .15s,transform .15s}
 .pin-strip:active{transform:scale(.99)}
 .pin-strip-l{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
 .pin-strip-l svg{color:var(--gold);flex:none}
@@ -121,7 +121,10 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .pin-strip-more{font-size:11px;color:var(--muted);font-weight:600;flex:none}
 .pin-strip-r{display:flex;align-items:center;gap:6px;flex:none}
 .pin-strip-date{font-size:11.5px;color:var(--muted);white-space:nowrap}
-#thread{width:100%;min-width:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:5px;min-height:0;overscroll-behavior:contain;scrollbar-width:none;padding:4px 8px}
+.pin-strip.ludo-strip{background:color-mix(in srgb,var(--gold) 7%,var(--glass));border-color:color-mix(in srgb,var(--gold) 22%,var(--line))}
+.pin-strip.ludo-strip.my-turn{border-color:color-mix(in srgb,var(--gold) 42%,var(--line))}
+.pin-strip .row-act{font-size:13px;padding:2px 0}
+#thread{width:100%;min-width:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:5px;min-height:0;overscroll-behavior:contain;scrollbar-width:none;padding:10px 8px 12px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 12px,#000 calc(100% - 10px),transparent 100%);mask-image:linear-gradient(to bottom,transparent 0,#000 12px,#000 calc(100% - 10px),transparent 100%)}
 #thread::-webkit-scrollbar{display:none}
 .scroll-down{position:absolute;right:10px;bottom:10px;width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--text);display:grid;place-items:center;cursor:pointer;box-shadow:var(--lift);z-index:18;opacity:0;transform:translateY(10px) scale(.88);pointer-events:none;transition:opacity .18s,transform .18s cubic-bezier(.16,1,.3,1)}
 .scroll-down.on{opacity:1;transform:translateY(0) scale(1);pointer-events:auto}
@@ -202,6 +205,15 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .recap-card{position:relative;overflow:hidden;width:100%;min-width:0;background:var(--surface);border:1px solid color-mix(in srgb,var(--gold) 36%,transparent);border-radius:18px;padding:15px 14px;text-align:center;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;transition:transform .24s cubic-bezier(.16,1,.3,1),box-shadow .24s ease}
 .recap-card::after{animation:cardSheenLoop 6s ease-in-out infinite}
 .recap-scores{display:flex;justify-content:center;flex-wrap:wrap;gap:8px 14px;font-size:14px;font-variant-numeric:tabular-nums}
+.ludo-chat-card{align-self:center;width:100%;max-width:360px;display:flex;align-items:center;gap:11px;padding:10px 12px;margin:4px 0;border-radius:16px;background:var(--surface);border:1px solid color-mix(in srgb,var(--gold) 26%,var(--line));box-shadow:var(--lift);font:inherit;color:var(--text);cursor:pointer;transition:transform .16s cubic-bezier(.16,1,.3,1),border-color .18s ease}
+.ludo-chat-card.my-turn{border-color:color-mix(in srgb,var(--gold) 48%,var(--line));background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 6%,var(--surface)),var(--surface))}
+.ludo-chat-card.is-new{animation:cardIn .32s cubic-bezier(.16,1,.3,1) both}
+.ludo-chat-card:active{transform:scale(.982)}
+.ludo-chat-ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--gold) 12%,var(--bg));color:var(--gold)}
+.ludo-chat-txt{flex:1;min-width:0;display:grid;gap:1px;text-align:left}
+.ludo-chat-txt small{font-size:11.5px;font-weight:500;color:var(--muted)}
+.ludo-chat-txt b{font-size:14px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ludo-chat-cta{flex:none;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--gold) 13%,var(--bg));color:var(--gold);font:600 12.5px -apple-system,"Plus Jakarta Sans",sans-serif;white-space:nowrap}
 .fl{display:inline-flex;align-items:center;gap:3px;color:var(--gold);font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;flex:none}
 .panel{flex:none;width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:9px 11px;border:1px solid var(--line);border-radius:18px;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
 .panel .btn{min-height:38px;font-size:13.5px}
@@ -474,6 +486,9 @@ button.row{background:none;border:0;width:100%;text-align:left;font:inherit;colo
 .pulse-pill{padding:9px 16px;border-radius:999px;background:var(--glass-hi);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid color-mix(in srgb,#e84a5f 36%,var(--line));color:var(--text);font:600 13.5px -apple-system,"Plus Jakarta Sans",sans-serif;display:inline-flex;align-items:center;gap:7px;box-shadow:var(--lift);animation:pulsePill 2.4s cubic-bezier(.16,1,.3,1) forwards}
 .pulse-ring{position:fixed;left:50%;top:50%;width:84px;height:84px;margin:-42px 0 0 -42px;border-radius:50%;border:2px solid rgba(232,74,95,.55);animation:pulseRing 1.3s cubic-bezier(.16,1,.3,1) forwards}
 .pulse-float{position:fixed;bottom:24%;font-size:20px;color:#e84a5f;animation:pulseFloat 1.9s cubic-bezier(.16,1,.3,1) forwards}
+.pulse-layer.friendly .pulse-pill{border-color:color-mix(in srgb,var(--gold) 44%,var(--line))}
+.pulse-layer.friendly .pulse-ring{border-color:color-mix(in srgb,var(--gold) 60%,transparent)}
+.pulse-layer.friendly .pulse-float{color:var(--gold)}
 .priv-blur{position:fixed;inset:0;z-index:99;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);color:var(--text)}
 .priv-blur.on{display:flex}
 @media (max-width:420px){

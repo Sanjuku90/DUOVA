@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="DUOVA">
 <title>DUOVA</title>
-<meta name="description" content="Action ou Vérité en duo, conversation privée et défis en temps réel.">
+<meta name="description" content="Salon privé à deux : messages chiffrés, Action ou Vérité, Ludo et défis en temps réel.">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
@@ -392,6 +392,8 @@ function ensureShape(g){
 }
 
 const relCfg=(g=G)=>RELATIONS[g?.relation]||RELATIONS.couple;
+const isRomanticRel=(g=G)=>['couple','decouverte'].includes(g?.relation||'couple');
+const potWord=(g=G)=>relCfg(g).piggyLabel?.startsWith('Cagnotte')?'cagnotte':'tirelire';
 function applyRelAccent(g=G){
  if(!g){document.documentElement.style.removeProperty('--gold');return}
  const c=relCfg(g).accent;
@@ -631,7 +633,7 @@ function exportBookPdf(){
   ctx.fillStyle='rgba(255,255,255,0.75)';ctx.font='500 34px "Plus Jakarta Sans",sans-serif';
   ctx.fillText(g.players.map(p=>p.name).join(' & '),W/2,440);
   ctx.fillStyle=rel.accent||'#d8b878';ctx.font='600 28px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText(`${rel.emoji} ${rel.label} · Niveau ${lvl.label}`,W/2,530);
+  ctx.fillText(`${rel.label} · Niveau ${lvl.label}`,W/2,530);
   const boxes=[
    ['Flamme actuelle',skInfo.n+' jours'],
    ['Record',String(g.streak.best||0)+' jours'],
@@ -657,7 +659,7 @@ function exportBookPdf(){
   const items=[...g.moments.slice(0,5).map(m=>({tag:'Moment · '+m.byName,txt:m.text||msgPreview(m)})),...g.memories.slice(0,5).map(m=>({tag:'Mémoire · '+m.name,txt:m.q+' — '+m.answer}))].slice(0,7);
   if(!items.length){
    ctx.fillStyle='rgba(255,255,255,0.6)';ctx.font='500 28px "Plus Jakarta Sans",sans-serif';
-   ctx.fillText('Ajoutez vos premiers moments étoilés et mémoires pour remplir cette page.',110,260);
+   ctx.fillText('Ajoute tes premiers moments étoilés et mémoires pour remplir cette page.',110,260);
   }
   items.forEach(it=>{
    ctx.fillStyle='rgba(255,255,255,0.05)';ctx.fillRect(100,y,W-200,175);
@@ -670,16 +672,16 @@ function exportBookPdf(){
  }));
  pages.push(mkPage(ctx=>{
   ctx.textAlign='left';ctx.fillStyle=rel.accent||'#d8b878';ctx.font='700 28px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText('CAPSULES, DATES & PROJETS',110,145);
+  ctx.fillText('DATES, ENVIES & PROJETS',110,145);
   let y=220;
   const lines=[
    ...g.dates.slice(0,4).map(d=>`${d.title} (${d.date})`),
-   ...g.capsules.slice(0,4).map(c=>`Capsule « ${c.title} » · Ouverture : ${c.unlockDate}`),
-   ...g.wishlist.slice(0,4).map(w=>`${w.done?'[x]':'[ ]'} ${w.text}`)
+   ...g.wishlist.slice(0,4).map(w=>`${w.done?'[x]':'[ ]'} ${w.text}`),
+   ...g.goals.slice(0,4).map(gl=>`${gl.title} : ${fmtAmt(goalCurrent(gl),gl.cur||'EUR')} / ${fmtAmt(gl.target,gl.cur||'EUR')}`)
   ].slice(0,10);
   if(!lines.length){
    ctx.fillStyle='rgba(255,255,255,0.6)';ctx.font='500 28px "Plus Jakarta Sans",sans-serif';
-   ctx.fillText('Aucune capsule, date ou envie enregistrée pour le moment.',110,260);
+   ctx.fillText(`Aucune date, envie ou ${potWord(g)} enregistrée pour le moment.`,110,260);
   }else{
    lines.forEach(ln=>{
     ctx.fillStyle='rgba(255,255,255,0.05)';ctx.fillRect(100,y,W-200,100);
@@ -960,13 +962,18 @@ function showPulseAnim(isSelf,senderName=''){
  navigator.vibrate?.(isSelf?[20,40,20]:[40,70,40]);
  const layer=$('pulse-layer');
  const defOther=senderName||otherName();
+ const rom=isRomanticRel();
+ const selfTxt=rom?'Pensée envoyée':'Signe envoyé';
+ const otherTxt=rom?`${defOther} pense à toi`:`${defOther} te fait signe`;
  if(!layer||window.matchMedia('(prefers-reduced-motion: reduce)').matches){
-  toast(isSelf?'Pensée envoyée':`${defOther} pense à toi`);
+  toast(isSelf?selfTxt:otherTxt);
   return;
  }
- const hearts=Array.from({length:6},(_,i)=>`<span class="pulse-float" style="left:${20+i*12}%;animation-delay:${(i*0.09).toFixed(2)}s">${ICO.heart}</span>`).join('');
- const label=isSelf?'Pensée envoyée':`${esc(defOther)} pense à toi`;
- layer.innerHTML=`<div class="pulse-ring"></div>${hearts}<div class="pulse-pill">${label}</div>`;
+ layer.className='pulse-layer'+(rom?'':' friendly');
+ const ico=rom?ICO.heart:ICO.ping;
+ const sparks=Array.from({length:6},(_,i)=>`<span class="pulse-float" style="left:${20+i*12}%;animation-delay:${(i*0.09).toFixed(2)}s">${ico}</span>`).join('');
+ const label=isSelf?selfTxt:esc(otherTxt);
+ layer.innerHTML=`<div class="pulse-ring"></div>${sparks}<div class="pulse-pill">${label}</div>`;
  clearTimeout(showPulseAnim.t);
  showPulseAnim.t=setTimeout(()=>{if($('pulse-layer'))$('pulse-layer').innerHTML=''},2400);
 }
@@ -1077,7 +1084,7 @@ async function subscribe(){
       if(room===targetRoom)apply(dec);
      }else if(d.type==='pulse'){
       if(d.pid&&d.pid!==me){
-       const sender=G?.players?.find(p=>p.id===d.pid)?.name||'Ton partenaire';
+       const sender=G?.players?.find(p=>p.id===d.pid)?.name||otherName(G);
        PULSE_UNTIL=Date.now()+5500;
        showPulseAnim(false,sender);
        updateHeader();
@@ -1443,7 +1450,7 @@ async function joinByCode(rawInput,keyArg=''){
    if(g.game.jokers[me]===undefined)g.game.jokers[me]=baseJ;
    if(g.game.scores[me]===undefined)g.game.scores[me]=0;
   }
-  post(g,{k:'sys',t:name+' a rejoint le duo.'});
+  post(g,{k:'sys',t:name+' a rejoint le salon.'});
  },c,joinTok,key);
  clearInviteUrl();
  if(r)enter(c,r);
@@ -1482,7 +1489,7 @@ const ACT={
   g.players=[{id:me,name}];
   setRoomKey(c,b64uEnc(crypto.getRandomValues(new Uint8Array(32))));
   const relLbl=RELATIONS[g.relation]?.label||'Duo';
-  post(g,{k:'sys',t:`${dn?dn+' · ':''}${relLbl} créé. Partage le lien secret pour inviter ${relCfg(g).otherWord}.`});
+  post(g,{k:'sys',t:`Salon ${dn?dn+' · ':''}${relLbl} créé. Partage le lien secret pour inviter ${relCfg(g).otherWord}.`});
   CREATE_OPEN=false;
   try{await S.add(c,g)}catch(e){delRoomKey(c);return toast(e.message)}
   enter(c,g);
@@ -1537,14 +1544,19 @@ const ACT={
  ludoresetask(){LUDO_RESET_ASK=!LUDO_RESET_ASK;render()},
  async ludostart(){
   const apiObj=await ensureLudoApi();
-  if(!apiObj||!G||G.players.length<2)return toast('Ton partenaire doit d’abord rejoindre le duo.');
+  if(!apiObj||!G||G.players.length<2)return toast(`Attends que ${otherName(G)} rejoigne le salon.`);
   LUDO_RESET_ASK=false;
   const ok=await mut(g=>{
-   if(g.players.length<2)return 'En attente de ton partenaire.';
+   if(g.players.length<2)return `En attente de ${otherName(g)}.`;
    const p0=g.players[0],p1=g.players[1];
    const game=apiObj.createGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]});
    g.ludo=game;
-   post(g,{k:'ludo',gameId:game.id,by:me,t:`${name} a lancé une partie de Ludo 2D`});
+   const lastMsg=g.msgs[g.msgs.length-1];
+   if(lastMsg&&lastMsg.k==='ludo'){
+    lastMsg.gameId=game.id;lastMsg.by=me;lastMsg.ts=Date.now();lastMsg.t=`${name} a lancé une partie de Ludo 2D`;
+   }else{
+    post(g,{k:'ludo',gameId:game.id,by:me,t:`${name} a lancé une partie de Ludo 2D`});
+   }
    credit(g,me);
   });
   if(ok){LUDO_LAST_SEQ=0;LUDO_LOCAL_SEQ=-1;render()}
@@ -1743,9 +1755,10 @@ const ACT={
   if(title.length<2)return toast('2 caractères minimum pour le projet.');
   if(!Number.isFinite(target)||target<1||target>cfg.max)return toast(`Entre un objectif entre 1 et ${fmtAmt(cfg.max,cur)}.`);
   const r=await mut(g=>{
-   if(g.goals.length>=15)return 'Limite de 15 tirelires atteinte.';
+   const pw=potWord(g);
+   if(g.goals.length>=15)return `Limite de 15 ${pw}s atteinte.`;
    g.goals.unshift({id:Math.random().toString(36).slice(2,9),title,target,current:0,cat:GOAL_CAT,cur,by:me,byName:name,ts:Date.now(),contributions:[]});
-   post(g,{k:'sys',t:`Nouvelle tirelire : ${title} (${fmtAmt(target,cur)})`});
+   post(g,{k:'sys',t:`Nouvelle ${pw} : ${title} (${fmtAmt(target,cur)})`});
    credit(g,me);
   });
   if(r){
@@ -1753,7 +1766,7 @@ const ACT={
    GOAL_TAB='active';
    if($('gtitle'))$('gtitle').value='';
    if($('gtarget'))$('gtarget').value='';
-   toast('Tirelire créée');
+   toast(potWord(G)==='cagnotte'?'Cagnotte créée':'Tirelire créée');
   }
  },
  async addfund(arg){
@@ -1777,7 +1790,8 @@ const ACT={
    goal.current=nextCur;
    reachedNow=prevCur<goal.target&&nextCur>=goal.target;
    if(reachedNow){
-    post(g,{k:'sys',t:`Tirelire « ${goal.title} » atteinte (${fmtAmt(nextCur,usedCur)} / ${fmtAmt(goal.target,usedCur)}).`});
+    const pw=potWord(g)==='cagnotte'?'Cagnotte':'Tirelire';
+    post(g,{k:'sys',t:`${pw} « ${goal.title} » atteinte (${fmtAmt(nextCur,usedCur)} / ${fmtAmt(goal.target,usedCur)}).`});
    }else{
     post(g,{k:'sys',t:`${name} a ajouté ${fmtAmt(amt,usedCur)} à « ${goal.title} » (${fmtAmt(nextCur,usedCur)} / ${fmtAmt(goal.target,usedCur)})`});
    }
@@ -2063,7 +2077,7 @@ const ACT={
   const isVid=fallbackType==='video'||!!m.video;
   const src=isVid?m.video:m.img;
   if(!src)return;
-  const byName=m.byName||G?.players.find(p=>p.id===m.by)?.name||'Partenaire';
+  const byName=m.byName||G?.players.find(p=>p.id===m.by)?.name||otherName(G);
   LIGHTBOX={type:isVid?'video':'img',src,byName,ts:m.ts||Date.now(),caption:m.t||m.text||''};
   render();
  },
@@ -2083,7 +2097,7 @@ const ACT={
  async openonce(id){
   const m=G?.msgs.find(x=>x.id===id);
   if(!m||!m.once||m.viewed||m.by===me)return;
-  const sender=G.players.find(p=>p.id===m.by)?.name||'Partenaire';
+  const sender=G.players.find(p=>p.id===m.by)?.name||otherName(G);
   EPHEMERAL={id:m.id,img:m.img||'',video:m.video||'',t:m.t||'',byName:sender};
   render();
   await mut(g=>{
@@ -2100,7 +2114,7 @@ const ACT={
   const url=inviteUrl(c);MENU=false;DEL_ASK=null;render();
   if(navigator.share){
    SHARING=true;
-   try{await navigator.share({title:'DUOVA',text:name?`${name} t’invite sur DUOVA (code ${c})`:`Rejoins ma partie sur DUOVA (code ${c})`,url});return}
+   try{await navigator.share({title:'DUOVA',text:name?`${name} t’invite sur DUOVA (code ${c})`:`Rejoins mon salon sur DUOVA (code ${c})`,url});return}
    catch(e){if(e?.name==='AbortError')return}
    finally{SHARING=false}
   }
@@ -3126,7 +3140,8 @@ const ICO={
  bolt:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2"/></svg>',
  mail:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 7l9 6 9-6"/></svg>',
  check:'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
- blackcard:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M12 9l2.5 3-2.5 3-2.5-3z" fill="currentColor"/></svg>'
+ blackcard:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M12 9l2.5 3-2.5 3-2.5-3z" fill="currentColor"/></svg>',
+ ping:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.1 5.6L20 11l-5.9 2.4L12 19l-2.1-5.6L4 11l5.9-2.4z"/></svg>'
 };
 function relIcon(k){
  if(k==='potes')return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2"/></svg>';
@@ -3242,7 +3257,7 @@ function inviteUnavailableCopy(status,hasName){
  if(status==='full')return{title:'Duo déjà<br><em>complet.</em>',lead:'Cet espace réunit déjà deux personnes.',btn};
  if(status==='expired')return{title:'Invitation<br><em>expirée.</em>',lead:'Ce duo a expiré par inactivité.',btn};
  if(status==='deleted')return{title:'Duo<br><em>supprimé.</em>',lead:'Ce salon privé n’existe plus.',btn};
- if(status==='key_required')return{title:'Lien<br><em>incomplet.</em>',lead:'Demande le lien secret complet à ton partenaire pour rejoindre.',btn};
+ if(status==='key_required')return{title:'Lien<br><em>incomplet.</em>',lead:'Demande le lien secret complet à la personne qui t’invite pour rejoindre.',btn};
  return{title:'Lien<br><em>introuvable.</em>',lead:'Ce code ne correspond à aucun salon actif.',btn};
 }
 
@@ -3265,8 +3280,8 @@ function inviteAcceptView(){
  }
  const hostName=pv?.inviterName||'';
  const kicker=hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}</p>`;
- const titleHtml=hostName?`Rejoins ${esc(hostName)},<br><em>à deux.</em>`:'Invitation prête,<br><em>rejoins ton duo.</em>';
- const leadTxt=`Tu rejoins en tant que ${esc(name)} · Salon chiffré de bout en bout.`;
+ const titleHtml=hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Invitation prête,<br><em>rejoins le salon.</em>';
+ const leadTxt=`Tu rejoins en tant que ${esc(name)} · Salon privé chiffré de bout en bout.`;
  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><section class="onb-panel"><div class="onb-acts"><button class="btn onb-cta" data-a="acceptinvite"${INVITE_BUSY?' disabled':''}>${INVITE_BUSY?'Connexion…':'Accepter et rejoindre'}</button><button class="btn line onb-cta" data-a="cancelinvite"${INVITE_BUSY?' disabled':''}>Plus tard</button></div></section></div>${iosModalHtml()}`);
 }
 
@@ -3288,9 +3303,9 @@ function render(){
    ?(hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}</p>`)
    :'';
   const titleHtml=inv
-   ?(hostName?`Rejoins ${esc(hostName)},<br><em>à deux.</em>`:'Invitation prête,<br><em>rejoins ton duo.</em>')
-   :'Un espace privé,<br><em>à deux.</em>';
-  const leadTxt=inv?'Salon chiffré de bout en bout · Sans compte.':'Action ou Vérité et messages chiffrés, sans compte.';
+   ?(hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Invitation prête,<br><em>rejoins le salon.</em>')
+   :'Discutez et jouez,<br><em>en privé.</em>';
+  const leadTxt=inv?'Salon privé chiffré de bout en bout · Sans compte.':'Messages chiffrés, Action ou Vérité et Ludo entre amis, proches ou en couple · Sans compte.';
   const tabBody=ONB_TAB==='import'
    ?`<input id="tcode" class="inp" maxlength="16" placeholder="Code de transfert (12 car.)" style="text-transform:uppercase;letter-spacing:.06em"><button class="btn onb-cta" data-a="usetransfer">Importer</button><p class="onb-note">Code généré depuis les Préférences de l’autre appareil.</p>`
    :`<div class="onb-field"><span id="nm-av" class="av${draft.length>=2?' on':''}">${ini(draft||'?')}</span><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(ONB_NAME_DRAFT)}" autocomplete="given-name"></div><button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Continuer'}</button>`;
@@ -3366,17 +3381,17 @@ function ludoView(){
  };
 
  if(!p1){
-  if(pBox)pBox.innerHTML=`<div class="ludo-pcard on"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0?.name||'Vous')}</span><span class="ludo-ptag">Prêt</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">Partenaire</span><span class="ludo-ptag">En attente</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
-  if(LUDO_BOARD&&apiObj)LUDO_BOARD.syncState(apiObj.createGame({mode:'duo',playerNames:[p0?.name||'Vous','Partenaire'],playerIds:[p0?.id]}),[],{canInteract:false,viewerSeatIdx:0});
+  if(pBox)pBox.innerHTML=`<div class="ludo-pcard on"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0?.name||'Toi')}</span><span class="ludo-ptag">Prêt</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">2e joueur</span><span class="ludo-ptag">En attente</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
+  if(LUDO_BOARD&&apiObj)LUDO_BOARD.syncState(apiObj.createGame({mode:'duo',playerNames:[p0?.name||'Toi','2e joueur'],playerIds:[p0?.id]}),[],{canInteract:false,viewerSeatIdx:0});
   if(dock){
    dock.classList.remove('my-roll');
-   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">En attente de ton partenaire</div><div class="ludo-dsub">Partage le lien du duo pour jouer ensemble</div></div><button class="btn" data-a="copy">Copier le lien</button>`;
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">En attente de ${esc(relCfg(g).otherWord)}</div><div class="ludo-dsub">Partage le lien du salon pour jouer ensemble</div></div><button class="btn" data-a="copy">Copier le lien</button>`;
   }
   return;
  }
 
  if(!game||!apiObj){
-  if(pBox)pBox.innerHTML=`<div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0.name)}</span><span class="ludo-ptag">${p0.id===me?'Vous':'Ami'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p1.name)}</span><span class="ludo-ptag">${p1.id===me?'Vous':'Ami'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
+  if(pBox)pBox.innerHTML=`<div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0.name)}</span><span class="ludo-ptag">${p0.id===me?'Toi':'En face'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p1.name)}</span><span class="ludo-ptag">${p1.id===me?'Toi':'En face'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
   if(LUDO_BOARD&&apiObj)LUDO_BOARD.syncState(apiObj.createGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]}),[],{canInteract:false,viewerSeatIdx:p0.id===me?0:1});
   if(dock){
    dock.classList.add('my-roll');
@@ -3398,7 +3413,7 @@ function ludoView(){
    const active=game.phase!=='over'&&game.turnSeat===pl.seatIdx;
    const col=apiObj.COLORS[pl.colorIdx];
    const liveName=g.players.find(x=>x.id===pl.pid)?.name||pl.name;
-   const roleTag=active?(pl.pid===me?'À toi de jouer':'Son tour'):(pl.pid===me?'Vous':'Ami');
+   const roleTag=active?(pl.pid===me?'À toi de jouer':'Son tour'):(pl.pid===me?'Toi':'En face');
    return `<div class="ludo-pcard${active?' on':''}"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,${col.hi},${col.css} 62%,${col.rim})"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(liveName)}</span><span class="ludo-ptag">${roleTag}</span></div></div><div class="ludo-pright">${renderPips(done)}<span class="ludo-pscore">${done}/4</span></div></div>`;
   }).join('');
  }
@@ -3451,9 +3466,9 @@ function ludoView(){
    dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">${esc(champName)} remporte la partie</div><div class="ludo-dsub">Terminé en ${game.turnCount} tours</div></div><button class="btn" data-a="ludostart">Rejouer</button>`;
   }else{
    const dieVal=LUDO_ROLLING?LUDO_ROLL_FACE:(game.dice||game.lastRoll?.value||null);
-   const curName=g.players.find(x=>x.id===curPlayer?.pid)?.name||curPlayer?.name||'Partenaire';
+   const curName=g.players.find(x=>x.id===curPlayer?.pid)?.name||curPlayer?.name||'Joueur';
    const titleTxt=isMyTurn?(game.phase==='roll'?'À toi · Lancer le dé':'À toi · Choisis un pion'):`Tour de ${curName}`;
-   const subTxt=game.lastEvent||'Touchez le dé pour jouer';
+   const subTxt=game.lastEvent||'Touche le dé pour jouer';
    const isReady=canRoll&&!LUDO_ROLLING;
    const isSix=!LUDO_SPINNING&&dieVal===6;
    let dieBtn=$('ludo-die-btn');
@@ -3487,7 +3502,7 @@ function home(){
  if(entries===null){
   listHtml='<div class="duo-empty">Chargement…</div>';
  }else if(!entries.length){
-  listHtml='<div class="duo-empty">Aucun duo pour l’instant.<br>Crée un espace privé ou colle un lien secret.</div>';
+  listHtml='<div class="duo-empty">Aucun duo pour l’instant.<br>Crée un salon avec un ami ou un proche, ou colle un lien secret.</div>';
  }else{
   listHtml=`<section class="glist">${entries.map(([c,g])=>{
    const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
@@ -3593,7 +3608,7 @@ function statsView(){
   return `<div class="sday"><span>${lbl}</span><span class="sday-dot ${cls}" style="${isOn?'color:'+tier.color:''}">${mark}</span></div>`;
  }).join('');
  const rel=relCfg(g);
- const streakStatus=s.ok?'Validée aujourd’hui':s.canFreeze?`Bouclier prêt · ${s.timeLeft}`:s.n>0?`Expire dans ${s.timeLeft}`:'Envoyez un message à deux';
+ const streakStatus=s.ok?'Validée aujourd’hui':s.canFreeze?`Bouclier prêt · ${s.timeLeft}`:s.n>0?`Expire dans ${s.timeLeft}`:'Un message chacun pour l’allumer';
  const heroHtml=`<section class="lien-hero">
   <div class="entity-top">
    <div class="streak-orb${s.n?' live':''}${s.urgent?' urg':''}" style="color:${s.n?tier.color:'var(--muted)'}">${FLAME}</div>
@@ -3613,7 +3628,7 @@ function statsView(){
  let tabBody='';
  if(STATS_TAB==='overview'){
   const nextDate=sortedDates.find(x=>x.it.pin&&x.info.diff>=0)||sortedDates.find(x=>x.info.diff>=0)||sortedDates[0];
-  const nextDateRow=nextDate?`<button class="row" data-a="opendates"><span class="nm">${esc(rel.datesLabel)} · ${esc(nextDate.it.title)}<span class="pv">${esc(nextDate.info.fullDate)}</span></span><span class="date-badge${nextDate.info.cls?' '+nextDate.info.cls:''}">${esc(nextDate.info.badge)}</span></button>`:`<button class="row" data-a="opendates"><span class="nm">${esc(rel.datesLabel)}<span class="pv">Gérer vos dates importantes</span></span><span class="chev">›</span></button>`;
+  const nextDateRow=nextDate?`<button class="row" data-a="opendates"><span class="nm">${esc(rel.datesLabel)} · ${esc(nextDate.it.title)}<span class="pv">${esc(nextDate.info.fullDate)}</span></span><span class="date-badge${nextDate.info.cls?' '+nextDate.info.cls:''}">${esc(nextDate.info.badge)}</span></button>`:`<button class="row" data-a="opendates"><span class="nm">${esc(rel.datesLabel)}<span class="pv">Gérer tes dates importantes</span></span><span class="chev">›</span></button>`;
   const playersHtml=g.players.map(p=>{
    const done=!!s.by[p.id],cnt=st.byPlayer[p.id]||0,pts=st.pts?.[p.id]||0;
    return `<div class="row"><span class="av" style="width:34px;height:34px;font-size:13px">${ini(p.name)}</span><span class="nm">${esc(p.name)}<span class="pv" style="color:${done?'var(--ok)':'var(--muted)'}">${done?'Actif aujourd’hui':'En attente aujourd’hui'}</span></span><b style="font-variant-numeric:tabular-nums;font-size:13.5px">${pts} pts · ${cnt}</b></div>`;
@@ -3647,7 +3662,7 @@ function datesBodyHtml(g){
  const showForm=DATE_FORM||!sortedDates.length;
  const form=showForm?`<section class="date-form">
   <div class="theme-grid">${cats}</div>
-  <input id="dtitle" class="inp" maxlength="60" placeholder="Ex : Retrouvailles, Anniversaire, Rome…">
+  <input id="dtitle" class="inp" maxlength="60" placeholder="Ex : Sortie, Anniversaire, Concert…">
   <div class="date-grid"><input id="dval" class="date-inp" type="date" aria-label="Date"><button class="btn sm" style="width:auto;padding:0 18px;min-height:42px" data-a="adddate">Ajouter</button></div>
   <div class="date-togs">
    <button class="tchip${DATE_REPEAT?' on':''}" data-a="toggledaterepeat">Chaque année</button>
@@ -3663,7 +3678,7 @@ function datesBodyHtml(g){
   <span class="date-badge${info.cls?' '+info.cls:''}">${esc(info.badge)}</span>
   <button class="ibtn pin-btn${it.pin?' on':''}" data-a="toggledatepin:${it.id}" title="${it.pin?'Désépingler du chat':'Épingler en haut du chat'}" aria-label="${it.pin?'Désépingler':'Épingler'}">${ICO.pin}</button>
   <button class="ibtn" data-a="deldate:${it.id}" aria-label="Supprimer">✕</button>
- </div>`).join('')}</section>`:`<div class="duo-empty">Aucune date enregistrée.<br>Ajoutez vos prochains rendez-vous ou anniversaires.</div>`;
+ </div>`).join('')}</section>`:`<div class="duo-empty">Aucune date enregistrée.<br>Ajoute tes prochains rendez-vous ou dates clés.</div>`;
  return form+rows;
 }
 
@@ -3683,7 +3698,7 @@ function goalsBodyHtml(g){
   <div class="theme-grid">${cats}</div>
   <div class="sheet-row"><span class="sheet-lbl">Devise</span><div class="theme-grid">${curs}</div></div>
   <div class="date-grid"><input id="gtitle" class="inp" maxlength="60" placeholder="Ex : Week-end, Concert, Voyage…"><input id="gtarget" class="inp" style="width:124px" type="number" inputmode="${formCfg.dec===0?'numeric':'decimal'}" min="1" max="${formCfg.max}" step="${formCfg.dec===0?1:0.5}" placeholder="Objectif (${esc(formCfg.sym)})"></div>
-  <div class="${list.length?'grid2':''}">${list.length?'<button class="btn line sm" data-a="togglegoalform">Annuler</button>':''}<button class="btn sm" data-a="addgoal">Créer la cagnotte</button></div>
+  <div class="${list.length?'grid2':''}">${list.length?'<button class="btn line sm" data-a="togglegoalform">Annuler</button>':''}<button class="btn sm" data-a="addgoal">Créer la ${potWord(g)}</button></div>
  </section>`:'';
  const byCur={};
  active.forEach(x=>{
@@ -3720,7 +3735,7 @@ function goalsBodyHtml(g){
    <div class="join-bar"><input id="gamt-${it.id}" type="number" inputmode="${cfg.dec===0?'numeric':'decimal'}" min="1" max="${cfg.max}" step="${cfg.dec===0?1:0.5}" placeholder="Autre montant (${esc(cfg.sym)})"><button class="jbtn" data-a="addfundcustom:${it.id}">Ajouter</button></div>
    ${recentHtml}
   </section>`;
- }).join(''):`<div class="duo-empty">${GOAL_TAB==='done'?'Aucun projet complété pour l’instant.':'Créez une cagnotte commune pour suivre vos projets à deux.'}</div>`;
+ }).join(''):`<div class="duo-empty">${GOAL_TAB==='done'?'Aucun projet complété pour l’instant.':`Crée une ${potWord(g)} commune pour suivre vos projets à deux.`}</div>`;
  return `<div class="seg"><button class="${GOAL_TAB==='active'?'on':''}" data-a="goaltab:active">En cours (${active.length})</button><button class="${GOAL_TAB==='done'?'on':''}" data-a="goaltab:done">Atteints (${doneList.length})</button></div>${sumHtml}${formHtml}${cards}`;
 }
 
@@ -3746,7 +3761,7 @@ function wishlistBodyHtml(g){
  const todo=g.wishlist.filter(x=>!x.done),done=g.wishlist.filter(x=>x.done);
  const shown=WISH_TAB==='done'?done:todo;
  const cats=Object.entries(WISH_CATS).map(([k,lbl])=>`<button class="tchip${WISH_CAT===k?' on':''}" data-a="wishcat:${k}">${lbl}</button>`).join('');
- const rows=shown.length?`<section class="glist">${shown.map(it=>`<div class="wish-row"><button class="wish-chk${it.done?' on':''}" data-a="togglewish:${it.id}" aria-label="${it.done?'Remettre à faire':'Cocher'}">${it.done?'✓':''}</button><div class="wish-txt${it.done?' done':''}"><div>${esc(it.text)}</div><div class="wish-meta"><span class="wish-cat">${esc(WISH_CATS[it.cat]||'Envie')}</span><span>· ${esc(it.byName||'')}</span></div></div><button class="ibtn" data-a="delwish:${it.id}" aria-label="Supprimer">✕</button></div>`).join('')}</section>`:`<div class="duo-empty">${WISH_TAB==='done'?'Aucune envie réalisée pour l’instant.':'Notez vos idées de sorties, films ou défis à vivre à deux.'}</div>`;
+ const rows=shown.length?`<section class="glist">${shown.map(it=>`<div class="wish-row"><button class="wish-chk${it.done?' on':''}" data-a="togglewish:${it.id}" aria-label="${it.done?'Remettre à faire':'Cocher'}">${it.done?'✓':''}</button><div class="wish-txt${it.done?' done':''}"><div>${esc(it.text)}</div><div class="wish-meta"><span class="wish-cat">${esc(WISH_CATS[it.cat]||'Envie')}</span><span>· ${esc(it.byName||'')}</span></div></div><button class="ibtn" data-a="delwish:${it.id}" aria-label="Supprimer">✕</button></div>`).join('')}</section>`:`<div class="duo-empty">${WISH_TAB==='done'?'Aucune envie réalisée pour l’instant.':'Ajoute tes idées de sorties, films ou défis à vivre à deux.'}</div>`;
  return `<div class="seg"><button class="${WISH_TAB==='todo'?'on':''}" data-a="wishtab:todo">À faire (${todo.length})</button><button class="${WISH_TAB==='done'?'on':''}" data-a="wishtab:done">Réalisées (${done.length})</button></div><div class="theme-grid">${cats}</div><div class="join-bar"><input id="winp" maxlength="140" placeholder="Ex : Resto surprise, ciné en plein air…"><button class="jbtn" data-a="addwish">Ajouter</button></div>${rows}`;
 }
 
@@ -3774,7 +3789,8 @@ function updateHeader(){
  const o=G.players.find(p=>p.id!==me),s=sk(G),rel=relCfg(G);
  let sub='';
  if(Date.now()<PULSE_UNTIL){
-  sub='<span class="who-sub"><span class="pdot" style="background:#e84a5f"></span>pense à toi</span>';
+  const rom=isRomanticRel(G);
+  sub=`<span class="who-sub"><span class="pdot" style="background:${rom?'#e84a5f':'var(--gold)'}"></span>${rom?'pense à toi':'te fait signe'}</span>`;
  }else if(o){
   const p=PRESENCE[o.id];
   const fresh=p&&Date.now()-(p.ts||0)<45000;
@@ -3943,7 +3959,7 @@ function mirrorSheetHtml(){
  return `<div class="sheet-bg" data-a="cancelmirror"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Le Miroir : angles morts</h2><button class="ibtn" data-a="cancelmirror" aria-label="Fermer">✕</button></div>
-  <p class="mut">Comparez comment chacun se perçoit et comment l’autre le voit (révélation simultanée 3-2-1).</p>
+  <p class="mut">Compare comment chacun se perçoit et comment l’autre le voit (révélation 3-2-1).</p>
   <div style="display:grid;gap:10px">${rows}</div>
   <button class="btn" data-a="submitmirror">Verrouiller Le Miroir</button>
  </div></div>`;
@@ -3956,7 +3972,7 @@ function filmOverlayHtml(){
  const slides=[
   {tag:seas.title,title:g.duoName||relCfg(g).label,sub:`${ent.label} · ${ent.xp} XP · Niveau ${lvl.label}`},
   {tag:'VOS CHIFFRES',title:`${g.stats.done||0} défis relevés`,sub:`Flamme max ${g.streak.best||0} j · ${seas.activeCount} jours actifs cette saison`},
-  {tag:'CITATION & MÉMOIRE',title:topMoment?.text?`“${topMoment.text}”`:(topMem?`“${topMem.q}”`:'Votre histoire s’écrit ici'),sub:topMoment?`Moment de ${topMoment.byName}`:(topMem?`${topMem.who} : ${topMem.answer}`:'Ajoutez des moments étoilés pour enrichir le film')},
+  {tag:'CITATION & MÉMOIRE',title:topMoment?.text?`“${topMoment.text}”`:(topMem?`“${topMem.q}”`:'Votre histoire s’écrit ici'),sub:topMoment?`Moment de ${topMoment.byName}`:(topMem?`${topMem.who} : ${topMem.answer}`:'Ajoute des moments étoilés pour enrichir le film')},
   {tag:'SUITE DE L’AVENTURE',title:'Prêts pour la suite ?',sub:`${skInfo.n} jours de flamme en cours · Saison ${seas.num+1} disponible`}
  ];
  const cur=slides[FILM_SLIDE]||slides[0];
@@ -4031,7 +4047,7 @@ function spaceView(){
  const tabs=[
   ['wishlist',`Envies (${g.wishlist.length})`],
   ['dates',`Dates (${g.dates.length})`],
-  ['goals',`${rel.piggyLabel==='Cagnotte sorties'?'Cagnotte':'Tirelire'} (${g.goals.length})`]
+  ['goals',`${potWord(g)==='cagnotte'?'Cagnotte':'Tirelire'} (${g.goals.length})`]
  ].map(([k,lbl])=>`<button role="tab" aria-selected="${SPACE_TAB===k}" class="nav-tab${SPACE_TAB===k?' on':''}" data-a="spacetab:${k}">${esc(lbl)}</button>`).join('');
  const body=SPACE_TAB==='dates'?datesBodyHtml(g):SPACE_TAB==='goals'?goalsBodyHtml(g):wishlistBodyHtml(g);
  const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Espace à deux</span><span style="width:54px;flex:none"></span></header>`;
@@ -4047,7 +4063,7 @@ function setupSheetHtml(){
  const body=SETUP_TAB==='exp'
   ?`<div class="exp-list">
    <button class="exp-row" data-a="startblackcard"><span class="exp-ico">${ICO.blackcard}</span><span class="exp-txt"><b>La Carte Noire</b><small>1 fois par mois · 3 min d’écoute</small></span><span class="chev">›</span></button>
-   <button class="exp-row" data-a="view:ludo"><span class="exp-ico">${ICO.ludo}</span><span class="exp-txt"><b>Ludo 2D en duo</b><small>Plateau synchronisé avec votre partenaire</small></span><span class="chev">›</span></button>
+   <button class="exp-row" data-a="view:ludo"><span class="exp-ico">${ICO.ludo}</span><span class="exp-txt"><b>Ludo 2D en duo</b><small>Plateau synchronisé en direct à deux</small></span><span class="chev">›</span></button>
   </div>`
   :`<div class="sheet-row"><span class="sheet-lbl">Ambiance (${esc(relCfg(g).label)})</span><div class="theme-grid">${thBtns}</div></div>
   <div class="sheet-row"><span class="sheet-lbl">Chrono</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${TIMERS.map(sec=>`<button class="${SETUP_CFG.timer===sec?'on':''}" data-a="settimer:${sec}">${sec?sec+'s':'Off'}</button>`).join('')}</div></div>
@@ -4076,7 +4092,7 @@ function roomSettingsSheetHtml(){
   <div class="sheet-head"><h2>Réglages</h2><button class="ibtn" data-a="cancelroomset" aria-label="Fermer">✕</button></div>
   <section class="glist">
    <button class="row" data-a="openlook"><span class="nm">Style des bulles<span class="pv">${esc(bubLbl)}</span></span><span class="chev">›</span></button>
-   <button class="row" data-a="openlimits"><span class="nm">Confort &amp; limites<span class="pv">Filtres de cartes et double accord</span></span><span class="chev">›</span></button>
+   <button class="row" data-a="openlimits"><span class="nm">Confort &amp; limites<span class="pv">${(g.relation||'couple')==='couple'?'Filtres de cartes et double accord':'Filtres photo, vocal et perso'}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="openexp"><span class="nm">Expiration du salon<span class="pv">${esc(expLbl)}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="exportbook"><span class="nm">Exporter les souvenirs<span class="pv">Document PDF local</span></span><span class="chev">›</span></button>
   </section>
@@ -4132,7 +4148,9 @@ function chat(){
  app.dataset.bubble=getBubbleStyle(g);
  if(first){
   app.dataset.m=room;app.dataset.v='chat';app.className='chat';
-  set(`<header class="top"><button class="nav-back" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="Je pense à toi" title="Je pense à toi">${ICO.heart}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div id="pin-bar"></div><div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden><input type="file" id="fquest" accept="image/*" hidden>`);
+  const rom=isRomanticRel(g);
+  const pulseLbl=rom?'Je pense à toi':'Faire signe';
+  set(`<header class="top"><button class="nav-back" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="${pulseLbl}" title="${pulseLbl}">${rom?ICO.heart:ICO.ping}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div id="pin-bar"></div><div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden><input type="file" id="fquest" accept="image/*" hidden>`);
   $('thread')?.addEventListener('scroll',updateScrollBtn,{passive:true});
  }
  if(CARD_ROOM!==room){
@@ -4154,8 +4172,8 @@ function chat(){
   if(g.ludo&&g.ludo.phase!=='over'){
    const curLp=g.ludo.players[g.ludo.turnSeat];
    const myLudoTurn=curLp?.pid===me;
-   const curLName=g.players.find(x=>x.id===curLp?.pid)?.name||curLp?.name||'Partenaire';
-   pinEl.innerHTML=`<button class="pin-strip ludo-strip" data-a="view:ludo"><span class="pin-strip-l">${ICO.ludo}<span class="pin-strip-title">Ludo 2D · ${myLudoTurn?'À toi de jouer':'Tour de '+esc(curLName)}</span></span><span class="row-act">Ouvrir ›</span></button>`;
+   const curLName=g.players.find(x=>x.id===curLp?.pid)?.name||curLp?.name||'l’autre joueur';
+   pinEl.innerHTML=`<button class="pin-strip ludo-strip${myLudoTurn?' my-turn':''}" data-a="view:ludo"><span class="pin-strip-l">${ICO.ludo}<span class="pin-strip-title">Ludo 2D · ${myLudoTurn?'À toi de jouer':'Tour de '+esc(curLName)}</span></span><span class="row-act">${myLudoTurn?'Jouer ›':'Ouvrir ›'}</span></button>`;
   }else if(pinnedDates.length){
    const topPin=pinnedDates[0];
    const extra=pinnedDates.length>1?`<span class="pin-strip-more">+${pinnedDates.length-1}</span>`:'';
@@ -4168,6 +4186,7 @@ function chat(){
  renderChatSheets();
  const starSet=new Set(g.moments.map(x=>x.id));
  const favSet=new Set((g.favorites||[]).map(x=>x.text));
+ let lastLudoIdx=-1;for(let i=g.msgs.length-1;i>=0;i--){if(g.msgs[i].k==='ludo'){lastLudoIdx=i;break}}
  const yd=prev(s.t);let last='',h='';
  if(!o)h+=`<div class="inv-strip"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${relIcon(g.relation||'couple')}<span>${esc(g.duoName||rel.label)} · Code <b>${room}</b></span></span><div class="inv-acts"><button class="row-act" data-a="copy">Copier</button><button class="row-act" data-a="shareinvite">Partager</button></div></div>`;
  g.msgs.forEach((m,idx)=>{
@@ -4300,7 +4319,16 @@ function chat(){
   }else if(m.k==='gage'){
    h+=`<div class="gage-note"><b>Gage automatique</b>${esc(m.t)}</div>`;
   }else if(m.k==='ludo'){
-   h+=`<div class="cardw"><div class="cardm${isNewCard(m.id)?' is-new':''}"><p class="eyebrow">Ludo 2D · En duo</p><p class="q">${esc(m.t||'Partie lancée')}</p><button class="btn sm" data-a="view:ludo">Ouvrir le plateau</button></div></div>`;
+   const isCurrentLudo=idx===lastLudoIdx&&g.ludo&&g.ludo.phase!=='over'&&(!m.gameId||m.gameId===g.ludo.id);
+   if(isCurrentLudo){
+    const curLp=g.ludo.players[g.ludo.turnSeat];
+    const myTurn=curLp?.pid===me;
+    const curName=g.players.find(x=>x.id===curLp?.pid)?.name||curLp?.name||otherName(g);
+    const subTxt=myTurn?'À toi de jouer':'Tour de '+curName;
+    h+=`<button type="button" class="ludo-chat-card${isNewCard(m.id)?' is-new':''}${myTurn?' my-turn':''}" data-a="view:ludo"><span class="ludo-chat-ico">${ICO.ludo}</span><span class="ludo-chat-txt"><small>Ludo 2D · En duo</small><b>${esc(subTxt)}</b></span><span class="ludo-chat-cta">${myTurn?'Jouer':'Ouvrir'} ›</span></button>`;
+   }else{
+    h+=`<div class="sysm">${esc(m.t||'Partie de Ludo 2D')}</div>`;
+   }
   }else if(m.k==='recap'){
    const sc=(m.scores||[]).map(x=>`<span><b>${x.score}</b> ${esc(x.name)}</span>`).join('<span>·</span>');
    const recapLbl=m.game==='ludo'?'Ludo 2D terminé':`Partie terminée · ${m.rounds||0} manches`;

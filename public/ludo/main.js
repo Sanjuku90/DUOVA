@@ -55,6 +55,7 @@ const savedName = (() => {
 let game = createGame({ mode: 'ai2', playerNames: [savedName || 'Vous'] });
 let busy = false;
 let rollingVisual = false;
+let rollingSpin = false;
 let rollingFace = null;
 let aiTimer = 0;
 let rollTimer = 0;
@@ -154,7 +155,6 @@ function handleRoll() {
   executeRoll();
 }
 
-let rollingSpin = false;
 function executeRoll() {
   busy = true;
   const res = rollDice(game);
@@ -226,9 +226,11 @@ function executeMove(pawnIdx) {
 
 function startNewGame(mode) {
   clearTimeout(aiTimer);
-  clearInterval(rollTimer);
+  clearTimeout(rollTimer);
   busy = false;
   rollingVisual = false;
+  rollingSpin = false;
+  rollingFace = null;
   currentMode = mode;
   els.winModal.classList.remove('open');
   els.modal.classList.remove('open');

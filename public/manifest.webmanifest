@@ -2,7 +2,7 @@
   "id": "/",
   "name": "DUOVA",
   "short_name": "DUOVA",
-  "description": "Action ou Vérité en duo, conversation privée et défis en temps réel.",
+  "description": "Salon privé à deux : messages chiffrés, Action ou Vérité, Ludo et défis en temps réel.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
