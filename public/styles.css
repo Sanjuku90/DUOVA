@@ -595,4 +595,6 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.96)}
 .urg-bar{display:flex;align-items:center;justify-content:center;gap:6px}
 .w-dots{align-items:center}
 .w-dots svg{width:13px;height:13px;color:var(--gold)}
+.streak-orb{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--gold) 10%,var(--bg));border:1px solid color-mix(in srgb,var(--gold) 24%,transparent)}
+.streak-orb svg{width:24px;height:24px}
 

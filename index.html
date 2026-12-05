@@ -3429,12 +3429,12 @@ function home(){
  }else{
   listHtml=`<section class="glist">${entries.map(([c,g])=>{
    const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
-   const rel=relCfg(g),ent=entityHealth(g);
+   const rel=relCfg(g);
    const expInfo=ROOM_EXP[c];
    const expSoon=expInfo?.ttlDays>0&&expInfo?.expiresAt&&(expInfo.expiresAt-Date.now()<=3*86400000);
    const expNote=DEL_ASK===c&&expInfo?`<p class="mut" style="padding:0 14px 8px;font-size:12px">${esc(fmtExpShort(expInfo))}</p>`:'';
    const ask=DEL_ASK===c?`<div class="confbar"><button class="btn line sm" style="flex:1" data-a="copy:${c}">Copier lien</button><button class="btn line sm" style="flex:1" data-a="leaveroom:${c}">Retirer</button><button class="btn sm" style="flex:1;background:var(--ko);color:#fff" data-a="delroom:${c}">Supprimer</button></div>${expNote}`:'';
-   const flHtml=s.n?`<span class="fl ${s.tier.cls}">${FLAME}${s.n}${s.urgent?' '+ICO.clock:''}</span>`:`<span class="rel-pill">${entitySvg(ent.type,ent.withered,0,14)} ${esc(rel.label)}</span>`;
+   const flHtml=s.n?`<span class="fl ${s.tier.cls}">${FLAME}${s.n}${s.urgent?' '+ICO.clock:''}</span>`:`<span class="rel-pill">${esc(rel.label)}</span>`;
    const titleTxt=g.duoName?(o?`${g.duoName} · ${o.name}`:g.duoName):(o?o.name:'En attente');
    const pvSub=m?esc(msgPreview(m)):(rel.label+' · Code '+c);
    const pvText=expSoon?`${pvSub} · ${esc(fmtExpShort(expInfo))}`:pvSub;
@@ -3530,15 +3530,15 @@ function statsView(){
   const mark=isFrz?ICO.shield:isOn?FLAME:isNow?'·':'';
   return `<div class="sday"><span>${lbl}</span><span class="sday-dot ${cls}" style="${isOn?'color:'+tier.color:''}">${mark}</span></div>`;
  }).join('');
- const ent=entityHealth(g),lvl=lienProgress(g),rel=relCfg(g);
+ const rel=relCfg(g);
  const streakStatus=s.ok?'Validée aujourd’hui':s.canFreeze?`Bouclier prêt · ${s.timeLeft}`:s.n>0?`Expire dans ${s.timeLeft}`:'Envoyez un message à deux';
  const heroHtml=`<section class="lien-hero">
   <div class="entity-top">
-   <div class="entity-orb${ent.withered?' withered':''}">${entitySvg(ent.type,ent.withered)}</div>
+   <div class="streak-orb" style="color:${s.n?tier.color:'var(--muted)'}">${FLAME}</div>
    <div class="entity-meta">
-    <span class="eyebrow">${esc(g.duoName||rel.label)} · ${esc(lvl.label)}</span>
-    <h3>${s.n} j de flamme</h3>
-    <span class="mut" style="font-size:12px">${esc(streakStatus)} · ${ent.withered?`En veille (${ent.days} j)`:`${ent.xp} XP · ${esc(tier.label)}`}</span>
+    <span class="eyebrow">${esc(g.duoName||rel.label)} · ${esc(tier.label)}</span>
+    <h3>${s.n?`${s.n} j de flamme`:'Flamme à allumer'}</h3>
+    <span class="mut" style="font-size:12px">${esc(streakStatus)}</span>
    </div>
    <span class="eyebrow" style="text-align:right;flex:none;display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px"><span style="display:inline-flex;align-items:center;gap:4px">${ICO.shield} ${s.freezes}/2</span><span>Max ${g.streak.best||0} j</span></span>
   </div>
@@ -3550,16 +3550,6 @@ function statsView(){
  if(!['overview','moments','history'].includes(STATS_TAB))STATS_TAB='overview';
  let tabBody='';
  if(STATS_TAB==='overview'){
-  const todayW=g.weather?.[s.t]?.[me]||'';
-  const wIco={sun:ICO.sun,cloud:ICO.cloud,rain:ICO.rain};
-  const wAlert=weatherAlert(g);
-  const wHistHtml=last7.map(dk=>{
-   const lbl=new Date(Date.parse(dk+'T12:00:00Z')).toLocaleDateString('fr-FR',{weekday:'short'}).slice(0,2);
-   const dayW=g.weather?.[dk]||{};
-   const dots=g.players.map(pl=>wIco[dayW[pl.id]]||'·').join(' ');
-   return `<div class="w-col"><span>${lbl}</span><span class="w-dots">${dots}</span></div>`;
-  }).join('');
-  const seas=seasonInfo(g);
   const nextDate=sortedDates.find(x=>x.it.pin&&x.info.diff>=0)||sortedDates.find(x=>x.info.diff>=0)||sortedDates[0];
   const nextDateRow=nextDate?`<button class="row" data-a="opendates"><span class="nm">${esc(rel.datesLabel)} · ${esc(nextDate.it.title)}<span class="pv">${esc(nextDate.info.fullDate)}</span></span><span class="date-badge${nextDate.info.cls?' '+nextDate.info.cls:''}">${esc(nextDate.info.badge)}</span></button>`:`<button class="row" data-a="opendates"><span class="nm">${esc(rel.datesLabel)}<span class="pv">Gérer vos dates importantes</span></span><span class="chev">›</span></button>`;
   const playersHtml=g.players.map(p=>{
@@ -3567,30 +3557,8 @@ function statsView(){
    return `<div class="row"><span class="av" style="width:34px;height:34px;font-size:13px">${ini(p.name)}</span><span class="nm">${esc(p.name)}<span class="pv" style="color:${done?'var(--ok)':'var(--muted)'}">${done?'Actif aujourd’hui':'En attente aujourd’hui'}</span></span><b style="font-variant-numeric:tabular-nums;font-size:13.5px">${pts} pts · ${cnt}</b></div>`;
   }).join('');
   tabBody=`<section class="glist">
-   <div class="lien-sec">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eyebrow">Météo du Lien</span><span class="mut" style="font-size:11.5px">1 tap par jour</span></div>
-    <div class="weather-row">
-     <button class="wbtn${todayW==='sun'?' on':''}" data-a="logweather:sun">${ICO.sun}<span>Au top</span></button>
-     <button class="wbtn${todayW==='cloud'?' on':''}" data-a="logweather:cloud">${ICO.cloud}<span>Mitigé</span></button>
-     <button class="wbtn${todayW==='rain'?' on':''}" data-a="logweather:rain">${ICO.rain}<span>Fragile</span></button>
-    </div>
-    <div class="w-hist">${wHistHtml}</div>
-    ${wAlert?`<p class="mut" style="color:var(--gold);font-size:12.5px">${esc(wAlert)}</p>`:''}
-   </div>
-   <div class="lien-sec">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eyebrow">${esc(seas.title)}</span><span class="rel-pill">Jour ${seas.day}/30</span></div>
-    <div class="streak-prog"><div class="streak-fill" style="width:${Math.min(100,Math.round((seas.day/30)*100))}%;background:var(--gold)"></div></div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-     <span class="mut" style="font-size:12px">${seas.activeCount} jours actifs</span>
-     <button class="row-act" data-a="openfilm">Film récap ›</button>
-    </div>
-   </div>
-   <div class="row" style="justify-content:space-between;gap:10px">
-    <div style="min-width:0"><div class="nm">Le Livre du Lien</div><span class="pv">Export PDF local de vos souvenirs</span></div>
-    <button class="row-act" data-a="exportbook">Exporter PDF</button>
-   </div>
-   ${nextDateRow}
    ${playersHtml}
+   ${nextDateRow}
   </section>`;
  }else if(STATS_TAB==='moments'){
   tabBody=g.moments.length?`<section class="glist">${g.moments.map(m=>`<div class="mom-card">
@@ -3598,10 +3566,9 @@ function statsView(){
    ${m.img?imgTag(m.img,m.id):''}${m.video?vidTag(m.video,m.id,m.dur||0):''}${m.audio?audioTag(m.id,m.dur):''}${m.text?`<p>${esc(m.text)}</p>`:''}
   </div>`).join('')}</section>`:`<div class="duo-empty">Aucun moment sauvegardé.<br>Touche l’étoile sur un message pour le garder ici.</div>`;
  }else{
-  const memBtn=g.memories.length?`<button class="btn line sm" data-a="dealmemory">Rejouer une mémoire (${g.memories.length})</button>`:'';
-  tabBody=memBtn+(g.history.length?`<section class="glist">${g.history.slice(0,20).map(h=>`<div class="row" style="align-items:flex-start"><span class="av" style="width:34px;height:34px;font-size:13px">${ini(h.name)}</span><span class="nm">${esc(h.name)} · ${h.type==='action'?'Action':h.type==='prefer'?'Tu préfères':h.type==='quiz'?'Quiz':'Vérité'}<span class="pv" style="white-space:normal">${esc(h.text)}</span></span><span style="font-size:12px;font-weight:600;flex:none;color:${h.ok?'var(--ok)':h.skip?'var(--muted)':'var(--ko)'}">${h.ok?'Validé':h.skip?'Passé':'Refusé'}</span></div>`).join('')}</section>`:`<div class="duo-empty">Aucune manche terminée pour l’instant.</div>`);
+  tabBody=g.history.length?`<section class="glist">${g.history.slice(0,20).map(h=>`<div class="row" style="align-items:flex-start"><span class="av" style="width:34px;height:34px;font-size:13px">${ini(h.name)}</span><span class="nm">${esc(h.name)} · ${h.type==='action'?'Action':h.type==='prefer'?'Tu préfères':h.type==='quiz'?'Quiz':'Vérité'}<span class="pv" style="white-space:normal">${esc(h.text)}</span></span><span style="font-size:12px;font-weight:600;flex:none;color:${h.ok?'var(--ok)':h.skip?'var(--muted)':'var(--ko)'}">${h.ok?'Validé':h.skip?'Passé':'Refusé'}</span></div>`).join('')}</section>`:`<div class="duo-empty">Aucune manche terminée pour l’instant.</div>`;
  }
- const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Notre Lien</span><span style="width:54px;flex:none"></span></header>`;
+ const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Notre duo</span><span style="width:54px;flex:none"></span></header>`;
  set(navTop+offlineBanner()+`
  ${heroHtml}
  <div class="nav-tabs" role="tablist">
@@ -3609,7 +3576,7 @@ function statsView(){
   <button role="tab" aria-selected="${STATS_TAB==='moments'}" class="nav-tab${STATS_TAB==='moments'?' on':''}" data-a="statstab:moments">Moments (${g.moments.length})</button>
   <button role="tab" aria-selected="${STATS_TAB==='history'}" class="nav-tab${STATS_TAB==='history'?' on':''}" data-a="statstab:history">Historique (${g.history.length})</button>
  </div>
- ${tabBody}${lightboxHtml()}${filmOverlayHtml()}`);
+ ${tabBody}${lightboxHtml()}`);
 }
 
 function datesBodyHtml(g){
@@ -3757,7 +3724,7 @@ function updateHeader(){
  }
  if(!sub&&G.duoName)sub=`<span class="who-sub">${esc(G.duoName)}</span>`;
  const titleName=o?o.name:(G.duoName||'En attente…');
- hd.innerHTML=`<div class="who-top"><span>${esc(titleName)}</span><button class="skp ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}" data-a="view:stats" title="${esc(s.tier.label)} · Flamme & Lien">${FLAME}${s.n}${s.tier.icon?' '+s.tier.icon:''}${s.urgent?' '+ICO.clock:''}</button></div>${sub}`;
+ hd.innerHTML=`<div class="who-top"><span>${esc(titleName)}</span><button class="skp ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}" data-a="view:stats" title="${esc(s.tier.label)} · Flamme">${FLAME}${s.n}${s.tier.icon?' '+s.tier.icon:''}${s.urgent?' '+ICO.clock:''}</button></div>${sub}`;
 }
 
 function updateScrollBtn(){
@@ -3817,16 +3784,14 @@ function syncSimulAndTimers(){
 function createSheetHtml(){
  if(!CREATE_OPEN)return '';
  const relChips=Object.entries(RELATIONS).map(([k,v])=>`<button class="rel-chip compact${CREATE_CFG.relation===k?' on':''}" data-a="setcreaterel:${k}"><b>${relIcon(k)}<span>${esc(v.label)}</span></b></button>`).join('');
- const entChips=Object.entries(ENTITY_TYPES).map(([k,v])=>`<button class="seg-ico${CREATE_CFG.entity===k?' on':''}" data-a="setcreateent:${k}">${entitySvg(k,false,0,15)}<span>${esc(k==='monstre'?'Monstre':v.label)}</span></button>`).join('');
  const ambChips=['leger','profond','fou'].map(k=>`<button class="${CREATE_CFG.ambiance===k?'on':''}" data-a="setcreateamb:${k}">${esc(AMBIANCES[k].label)}</button>`).join('');
  return `<div class="sheet-bg" data-a="cancelcreate"><div class="sheet-card sheet-scroll create-sheet" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
-  <div class="sheet-head"><h2>Créer un Lien</h2><button class="ibtn" data-a="cancelcreate" aria-label="Fermer">✕</button></div>
+  <div class="sheet-head"><h2>Nouveau duo</h2><button class="ibtn" data-a="cancelcreate" aria-label="Fermer">✕</button></div>
   <input id="cduoname" class="inp" maxlength="40" placeholder="Nom du duo (optionnel)" value="${esc(CREATE_CFG.duoName)}">
   <div class="sheet-row"><span class="sheet-lbl">Relation</span><div class="rel-grid">${relChips}</div></div>
-  <div class="sheet-row"><span class="sheet-lbl">Symbole du Lien</span><div class="seg seg3">${entChips}</div></div>
   <div class="sheet-row"><span class="sheet-lbl">Ambiance</span><div class="seg seg3">${ambChips}</div></div>
-  <button class="btn" data-a="confirmcreate">Créer l’espace privé</button>
+  <button class="btn" data-a="confirmcreate">Créer le duo</button>
  </div></div>`;
 }
 
@@ -4042,18 +4007,16 @@ function roomSettingsSheetHtml(){
  if(!ROOM_SET_OPEN||!G)return '';
  const g=ensureShape(G),o=g.players.find(p=>p.id!==me);
  const bubLbl=BUBBLE_STYLES[getBubbleStyle(g)]?.label||'Épuré';
- const rit=g.ritual||{};
- const ritLbl=rit.enabled?`Tous les jours à ${String(rit.hour??20).padStart(2,'0')}h${String(rit.minute??0).padStart(2,'0')}`:'Désactivé';
  const expLbl=ROOM_EXP[room]?fmtExpShort(ROOM_EXP[room]):'30 jours d’inactivité';
  const canInstall=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS);
  return `<div class="sheet-bg" data-a="cancelroomset"><div class="sheet-card sheet-scroll" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
-  <div class="sheet-head"><h2>Réglages du salon</h2><button class="ibtn" data-a="cancelroomset" aria-label="Fermer">✕</button></div>
+  <div class="sheet-head"><h2>Réglages</h2><button class="ibtn" data-a="cancelroomset" aria-label="Fermer">✕</button></div>
   <section class="glist">
    <button class="row" data-a="openlook"><span class="nm">Style des bulles<span class="pv">${esc(bubLbl)}</span></span><span class="chev">›</span></button>
-   <button class="row" data-a="openritual"><span class="nm">Rituel quotidien<span class="pv">${esc(ritLbl)}</span></span><span class="chev">›</span></button>
-   <button class="row" data-a="openexp"><span class="nm">Expiration du salon<span class="pv">${esc(expLbl)}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="openlimits"><span class="nm">Confort &amp; limites<span class="pv">Filtres de cartes et double accord</span></span><span class="chev">›</span></button>
+   <button class="row" data-a="openexp"><span class="nm">Expiration du salon<span class="pv">${esc(expLbl)}</span></span><span class="chev">›</span></button>
+   <button class="row" data-a="exportbook"><span class="nm">Exporter les souvenirs<span class="pv">Document PDF local</span></span><span class="chev">›</span></button>
   </section>
   <section class="glist">
    ${!o?`<button class="row" data-a="shareinvite"><span class="nm">Partager l’invitation</span><span class="chev">›</span></button>`:''}
@@ -4114,8 +4077,6 @@ function chat(){
  const pinEl=$('pin-bar');
  if(pinEl){
   const pinnedDates=sortDates(g.dates.filter(x=>x.pin),g.tz);
-  const dc=dailyCardForRoom(g),dk=s.t,dObj=g.daily?.day===dk?g.daily:{answers:{}};
-  const dAns=dObj.answers||{},myDailyDone=!!dAns[me];
   if(g.ludo&&g.ludo.phase!=='over'){
    const curLp=g.ludo.players[g.ludo.turnSeat];
    const myLudoTurn=curLp?.pid===me;
@@ -4125,13 +4086,11 @@ function chat(){
    const topPin=pinnedDates[0];
    const extra=pinnedDates.length>1?`<span class="pin-strip-more">+${pinnedDates.length-1}</span>`:'';
    pinEl.innerHTML=`<button class="pin-strip" data-a="opendates"><span class="pin-strip-l">${ICO.cal}<span class="pin-strip-title">${esc(topPin.it.title)}</span>${extra}</span><span class="pin-strip-r"><span class="pin-strip-date">${esc(topPin.info.shortDate)}</span><span class="date-badge${topPin.info.cls?' '+topPin.info.cls:''}">${esc(topPin.info.badge)}</span></span></button>`;
-  }else if(!myDailyDone){
-   pinEl.innerHTML=`<button class="ritual-strip" data-a="openritual"><span class="pin-strip-l">${ICO.sun}<span class="pin-strip-title">Carte du jour · ${esc(fmtCardText(dc.text||dc.q,g))}</span></span><span class="rel-pill">À répondre ›</span></button>`;
   }else{
    pinEl.innerHTML='';
   }
  }
- $('cmenu').innerHTML=MENU?`<div class="menu"><button data-a="view:stats">${FLAME}<span>Notre Lien</span></button><button data-a="view:space">${ICO.list}<span>Espace à deux</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes &amp; favoris</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><div class="menu-sep"></div><button data-a="openlimits">${ICO.lock}<span>Confort &amp; limites</span></button><button data-a="openroomset">${ICO.gear}<span>Réglages du salon</span></button></div>`:'';
+ $('cmenu').innerHTML=MENU?`<div class="menu"><button data-a="view:stats">${FLAME}<span>Notre duo</span></button><button data-a="view:space">${ICO.list}<span>Espace à deux</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes &amp; favoris</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><div class="menu-sep"></div><button data-a="openroomset">${ICO.gear}<span>Réglages</span></button></div>`:'';
  renderChatSheets();
  const starSet=new Set(g.moments.map(x=>x.id));
  const favSet=new Set((g.favorites||[]).map(x=>x.text));
@@ -4327,7 +4286,7 @@ function chat(){
   syncActionBtn();
  }else if(cb){
   const repHtml=REPLY?`<div class="repbar"><span>Réponse à <b>${esc(REPLY.who)}</b> : ${esc(REPLY.preview)}</span><button class="ibtn" data-a="cancelreply">✕</button></div>`:'';
-  const plusHtml=PLUS_MENU?`<div id="plus-pop" class="plus-pop"><button data-a="pickmedia">${ICO.cam} Photo ou vidéo</button><button data-a="vidstart">${ICO.video} Caméra vidéo (15s)</button><button data-a="view:capsules">${ICO.clock} Capsule temporelle</button><button data-a="dealmemory">${ICO.star} Mémoire du Lien</button></div>`:'';
+  const plusHtml=PLUS_MENU?`<div id="plus-pop" class="plus-pop"><button data-a="pickmedia">${ICO.cam} Photo ou vidéo</button><button data-a="vidstart">${ICO.video} Caméra vidéo (15s)</button></div>`:'';
   const prevMsg=curInp?.value||'';
   const hasMsg=prevMsg.trim().length>0;
   let cmpHtml='';
