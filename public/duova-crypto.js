@@ -1,0 +1,239 @@
+// Utilitaires cryptographiques E2EE, PIN (PBKDF2) et transfert chiffré — DUOVA
+'use strict';
+
+const b64uEnc = (buf) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+const b64uDec = (s) => {
+  const pad = '='.repeat((4 - (s.length % 4)) % 4);
+  const raw = atob((s + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+};
+
+const b64Enc = (buf) => {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+};
+
+const b64Dec = (s) => {
+  const raw = atob(s);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+};
+
+const randBytes = (n) => {
+  const a = new Uint8Array(n);
+  try {
+    if (window.crypto?.getRandomValues) return window.crypto.getRandomValues(a);
+  } catch {}
+  for (let i = 0; i < n; i++) a[i] = Math.floor(Math.random() * 256);
+  return a;
+};
+
+const genUuid = () => {
+  try {
+    if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
+  } catch {}
+  return ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) =>
+    (c ^ (randBytes(1)[0] & (15 >> (c / 4)))).toString(16)
+  );
+};
+
+async function deriveJoinToken(rkey) {
+  if (!rkey || !window.crypto?.subtle) return '';
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('duova-join:' + rkey));
+  return b64uEnc(d);
+}
+
+async function deriveE2eeKey(rkey) {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('duova-e2ee:' + rkey));
+  return crypto.subtle.importKey('raw', d, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+async function encryptRoomState(g, rkey) {
+  if (!rkey || !window.crypto?.subtle) return g;
+  const key = await deriveE2eeKey(rkey);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const payload = {
+    tz: g.tz,
+    msgs: g.msgs,
+    game: g.game,
+    streak: g.streak,
+    custom: g.custom,
+    seen: g.seen,
+    stats: g.stats,
+    moments: g.moments,
+    history: g.history,
+    wishlist: g.wishlist,
+    dates: g.dates,
+    goals: g.goals,
+    appearance: g.appearance,
+    ludo: g.ludo,
+    relation: g.relation,
+    duoName: g.duoName,
+    defaultAmbiance: g.defaultAmbiance,
+    piquantConsent: g.piquantConsent,
+    limits: g.limits,
+    favorites: g.favorites,
+    ritual: g.ritual,
+    daily: g.daily,
+    entity: g.entity,
+    season: g.season,
+    bets: g.bets,
+    capsules: g.capsules,
+    memories: g.memories,
+    weather: g.weather,
+    blackCard: g.blackCard,
+  };
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    new TextEncoder().encode(JSON.stringify(payload))
+  );
+  const last = [...(g.msgs || [])]
+    .reverse()
+    .find((m) =>
+      ['m', 'card', 'quiz', 'decide', 'ludo', 'mirror', 'blackcard', 'capsule', 'quest'].includes(m.k)
+    );
+  const lastKind = !last
+    ? undefined
+    : last.k === 'm'
+      ? 'm'
+      : last.k === 'card'
+        ? last.duel
+          ? 'duel'
+          : 'card'
+        : last.k === 'decide' || last.k === 'ludo'
+          ? 'card'
+          : last.k;
+  return {
+    rev: g.rev || 0,
+    players: g.players,
+    host: g.host,
+    cipher: {
+      v: 1,
+      iv: b64Enc(iv),
+      ct: b64Enc(ct),
+      ...(last
+        ? {
+            lastId: String(last.id || '').slice(0, 32),
+            lastBy: String(last.by || '').slice(0, 64),
+            lastKind,
+          }
+        : {}),
+    },
+  };
+}
+
+async function decryptRoomState(s, rkey) {
+  if (!s || !s.cipher) return s;
+  if (!rkey) throw new Error('Lien secret requis pour déchiffrer ce duo.');
+  const key = await deriveE2eeKey(rkey);
+  const pt = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: b64Dec(s.cipher.iv) },
+    key,
+    b64Dec(s.cipher.ct)
+  );
+  const dec = JSON.parse(new TextDecoder().decode(pt));
+  const raw = { rev: s.rev || 0, players: s.players || [], host: s.host, ...dec };
+  return typeof ensureShape === 'function' ? ensureShape(raw) : raw;
+}
+
+function pinHash(p) {
+  let h = 2166136261;
+  const s = 'duova:' + p;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(16);
+}
+
+async function makePinHash(p) {
+  if (!window.crypto?.subtle) return pinHash(p);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('duova:' + p), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    key,
+    256
+  );
+  const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return 'pbkdf2$' + hex(salt) + '$' + hex(bits);
+}
+
+async function checkPinHash(p, stored) {
+  if (!stored) return false;
+  if (stored.startsWith('pbkdf2$') && window.crypto?.subtle) {
+    const parts = stored.split('$');
+    if (parts.length !== 3) return false;
+    const salt = Uint8Array.from((parts[1].match(/.{2}/g) || []).map((h) => parseInt(h, 16)));
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('duova:' + p), 'PBKDF2', false, [
+      'deriveBits',
+    ]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+      key,
+      256
+    );
+    const got = [...new Uint8Array(bits)].map((x) => x.toString(16).padStart(2, '0')).join('');
+    return got === parts[2];
+  }
+  return pinHash(p) === stored;
+}
+
+async function deriveTransferAuth(pass) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode('duova-tr-auth:' + pass), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: new TextEncoder().encode('duova-tr-auth-v1'), iterations: 100000, hash: 'SHA-256' },
+    base,
+    256
+  );
+  return b64Enc(new Uint8Array(bits));
+}
+
+async function encryptTransferBundle(pass, dataObj) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode('duova-tr:' + pass), 'PBKDF2', false, [
+    'deriveKey',
+  ]);
+  const aes = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt']
+  );
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    aes,
+    new TextEncoder().encode(JSON.stringify(dataObj))
+  );
+  const auth = await deriveTransferAuth(pass);
+  return { blob: { v: 1, salt: b64Enc(salt), iv: b64Enc(iv), ct: b64Enc(ct) }, auth };
+}
+
+async function decryptTransferBundle(pass, blob) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode('duova-tr:' + pass), 'PBKDF2', false, [
+    'deriveKey',
+  ]);
+  const aes = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: b64Dec(blob.salt), iterations: 100000, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt']
+  );
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64Dec(blob.iv) }, aes, b64Dec(blob.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}

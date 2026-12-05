@@ -1,8 +1,10 @@
-const CACHE_NAME = 'duova-shell-v28';
+const CACHE_NAME = 'duova-shell-v29';
 const SHELL_ASSETS = [
   '/',
   '/styles.css',
   '/cards.js',
+  '/duova-crypto.js',
+  '/duova-export.js',
   '/liquid-glass.js',
   '/liquid-glass-boot.js',
   '/manifest.webmanifest',

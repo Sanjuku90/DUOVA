@@ -702,14 +702,53 @@ export function initLiquidGlass({
     });
   };
 
+  const hasGlassInNode = (node) =>
+    Boolean(
+      node &&
+        node.nodeType === 1 &&
+        (node.matches(combinedSelector) || node.querySelector(combinedSelector))
+    );
+
   const mo = new MutationObserver((mutations) => {
     for (const m of mutations) {
       if (m.target === svgHost || svgHost.contains(m.target)) continue;
       if (m.type === 'attributes') {
-        if (m.target !== document.documentElement && entries.has(m.target)) continue;
+        if (m.target === document.documentElement) {
+          scheduleSync();
+          return;
+        }
+        if (m.target.hasAttribute?.('data-swiping')) continue;
+        const entryState = entries.get(m.target);
+        if (entryState) {
+          if (m.attributeName === 'class' && !entryState.shapeKey) {
+            scheduleSync();
+            return;
+          }
+          continue;
+        }
+        if (
+          m.target.matches?.(combinedSelector) ||
+          (m.attributeName === 'class' && hasGlassInNode(m.target))
+        ) {
+          scheduleSync();
+          return;
+        }
+        continue;
       }
-      scheduleSync();
-      return;
+      if (m.type === 'childList') {
+        for (const n of m.addedNodes) {
+          if (hasGlassInNode(n)) {
+            scheduleSync();
+            return;
+          }
+        }
+        for (const n of m.removedNodes) {
+          if (hasGlassInNode(n)) {
+            scheduleSync();
+            return;
+          }
+        }
+      }
     }
   });
 

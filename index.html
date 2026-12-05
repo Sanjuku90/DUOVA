@@ -2,8 +2,10 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#07080b">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f2f5">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -36,6 +38,8 @@
 </div>
 <div id="toast"></div>
 <script src="/cards.js"></script>
+<script src="/duova-crypto.js"></script>
+<script src="/duova-export.js"></script>
 <script type="module" src="/ludo/duo-bridge.js"></script>
 <script type="module" src="/liquid-glass-boot.js"></script>
 <script>
@@ -59,10 +63,6 @@ const JOKERS_OPT=[1,2,3];
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=document.getElementById('app');
-const b64uEnc=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-const b64uDec=s=>{const pad='='.repeat((4-s.length%4)%4),raw=atob((s+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))};
-const b64Enc=buf=>{const bytes=new Uint8Array(buf);let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(s)};
-const b64Dec=s=>{const raw=atob(s),out=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);return out};
 const IN_FRAME=(()=>{try{return window.self!==window.top}catch{return true}})();
 const _MEM_LS=new Map();
 const _RAW_LS=(()=>{try{const s=window.localStorage,k='__duova_t';s.setItem(k,'1');s.removeItem(k);return s}catch{return null}})();
@@ -72,8 +72,6 @@ const LS={
  removeItem(k){_MEM_LS.delete(k);try{if(_RAW_LS)_RAW_LS.delete(k)}catch{}},
  keys(){try{return _RAW_LS?Object.keys(_RAW_LS):[..._MEM_LS.keys()]}catch{return [..._MEM_LS.keys()]}}
 };
-const randBytes=n=>{const a=new Uint8Array(n);try{if(window.crypto?.getRandomValues)return window.crypto.getRandomValues(a)}catch{}for(let i=0;i<n;i++)a[i]=Math.floor(Math.random()*256);return a};
-const genUuid=()=>{try{if(typeof crypto?.randomUUID==='function')return crypto.randomUUID()}catch{}return ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,c=>(c^randBytes(1)[0]&15>>c/4).toString(16))};
 let me=LS.getItem('aov_player_id');
 if(!me){me=genUuid();LS.setItem('aov_player_id',me)}
 let PSEC=LS.getItem('aov_psec');
@@ -83,43 +81,6 @@ function getRoomKey(c){return getRKeys()[c]||''}
 function setRoomKey(c,k){if(!c||!k)return;const m=getRKeys();m[c]=k;LS.setItem('aov_rkeys',JSON.stringify(m))}
 function delRoomKey(c){const m=getRKeys();delete m[c];LS.setItem('aov_rkeys',JSON.stringify(m))}
 const authHeaders=(joinTok='')=>({'X-Duova-Pid':me,'X-Duova-Secret':PSEC,...(joinTok?{'X-Duova-Join':joinTok}:{})});
-async function deriveJoinToken(rkey){
- if(!rkey||!window.crypto?.subtle)return '';
- const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('duova-join:'+rkey));
- return b64uEnc(d);
-}
-async function deriveE2eeKey(rkey){
- const d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('duova-e2ee:'+rkey));
- return crypto.subtle.importKey('raw',d,{name:'AES-GCM'},false,['encrypt','decrypt']);
-}
-async function encryptRoomState(g,rkey){
- if(!rkey||!window.crypto?.subtle)return g;
- const key=await deriveE2eeKey(rkey),iv=crypto.getRandomValues(new Uint8Array(12));
- const payload={
-  tz:g.tz,msgs:g.msgs,game:g.game,streak:g.streak,custom:g.custom,seen:g.seen,stats:g.stats,
-  moments:g.moments,history:g.history,wishlist:g.wishlist,dates:g.dates,goals:g.goals,
-  appearance:g.appearance,ludo:g.ludo,
-  relation:g.relation,duoName:g.duoName,defaultAmbiance:g.defaultAmbiance,
-  piquantConsent:g.piquantConsent,limits:g.limits,favorites:g.favorites,
-  ritual:g.ritual,daily:g.daily,entity:g.entity,season:g.season,
-  bets:g.bets,capsules:g.capsules,memories:g.memories,weather:g.weather,blackCard:g.blackCard
- };
- const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(payload)));
- const last=[...(g.msgs||[])].reverse().find(m=>['m','card','quiz','decide','ludo','mirror','blackcard','capsule','quest'].includes(m.k));
- const lastKind=!last?undefined:(last.k==='m'?'m':last.k==='card'?(last.duel?'duel':'card'):(last.k==='decide'||last.k==='ludo')?'card':last.k);
- return {
-  rev:g.rev||0,players:g.players,host:g.host,
-  cipher:{v:1,iv:b64Enc(iv),ct:b64Enc(ct),...(last?{lastId:String(last.id||'').slice(0,32),lastBy:String(last.by||'').slice(0,64),lastKind}:{})}
- };
-}
-async function decryptRoomState(s,rkey){
- if(!s||!s.cipher)return s;
- if(!rkey)throw new Error('Lien secret requis pour déchiffrer ce duo.');
- const key=await deriveE2eeKey(rkey);
- const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64Dec(s.cipher.iv)},key,b64Dec(s.cipher.ct));
- const dec=JSON.parse(new TextDecoder().decode(pt));
- return ensureShape({rev:s.rev||0,players:s.players||[],host:s.host,...dec});
-}
 
 let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'';
 let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
@@ -171,27 +132,6 @@ function getBubbleStyle(g=G){
 }
 let DISCREET_PUSH=LS.getItem('aov_discreet_push')==='1';
 let PANIC_WIPE=LS.getItem('aov_panic_wipe')==='1';
-function pinHash(p){let h=2166136261;const s='duova:'+p;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return(h>>>0).toString(16)}
-async function makePinHash(p){
- if(!window.crypto?.subtle)return pinHash(p);
- const salt=crypto.getRandomValues(new Uint8Array(16));
- const key=await crypto.subtle.importKey('raw',new TextEncoder().encode('duova:'+p),'PBKDF2',false,['deriveBits']);
- const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},key,256);
- const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
- return 'pbkdf2$'+hex(salt)+'$'+hex(bits);
-}
-async function checkPinHash(p,stored){
- if(!stored)return false;
- if(stored.startsWith('pbkdf2$')&&window.crypto?.subtle){
-  const parts=stored.split('$');if(parts.length!==3)return false;
-  const salt=Uint8Array.from((parts[1].match(/.{2}/g)||[]).map(h=>parseInt(h,16)));
-  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode('duova:'+p),'PBKDF2',false,['deriveBits']);
-  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},key,256);
-  const got=[...new Uint8Array(bits)].map(x=>x.toString(16).padStart(2,'0')).join('');
-  return got===parts[2];
- }
- return pinHash(p)===stored;
-}
 let PIN_HASH=LS.getItem('aov_pin')||'';
 let BIO_ID=LS.getItem('aov_bio_id')||'',BIO_OK=false;
 let PIN_FAILS=Number(LS.getItem('aov_pin_fail')||0),PIN_UNTIL=Number(LS.getItem('aov_pin_until')||0),PIN_TICK=null;
@@ -205,8 +145,8 @@ if(window.isSecureContext&&window.PublicKeyCredential?.isUserVerifyingPlatformAu
 }
 function syncMetaThemeColor(){
  const isDark=THEME_MODE==='dark'||(!THEME_MODE&&Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
- const meta=document.querySelector('meta[name="theme-color"]');
- if(meta)meta.setAttribute('content',DESIGN_MODE==='classic'?(isDark?'#0b0b0e':'#f5f5f7'):(isDark?'#000000':'#f1f2f5'));
+ const col=DESIGN_MODE==='classic'?(isDark?'#0b0b0e':'#f5f5f7'):(isDark?'#000000':'#f1f2f5');
+ document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',col));
 }
 function applyDesign(mode){
  DESIGN_MODE=mode==='classic'?'classic':'glass';
@@ -276,7 +216,14 @@ function clearInviteUrl(){
   if(u.searchParams.has('join')||/^\/join\//i.test(u.pathname)||u.hash)history.replaceState(null,'','/');
  }catch{}
 }
-function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3200)}
+function toast(m){
+ const t=document.getElementById('toast');
+ if(!t)return;
+ t.textContent=m;
+ t.classList.add('on');
+ clearTimeout(toast.t);
+ toast.t=setTimeout(()=>t.classList.remove('on'),3200);
+}
 function urlB64ToUint8(b64){const pad='='.repeat((4-b64.length%4)%4),s=(b64+pad).replace(/-/g,'+').replace(/_/g,'/');const raw=atob(s);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))}
 function getSw(){
  try{return 'serviceWorker' in navigator?navigator.serviceWorker:null}catch{return null}
@@ -519,195 +466,6 @@ function computeTrophies(m,players){
   {title:'Le plus courageux',winner:pickWin('brave')},
   {title:'Roi du joker',winner:pickWin('joker')}
  ];
-}
-function downloadBlob(blob,filename){
- const url=URL.createObjectURL(blob);
- const a=document.createElement('a');
- a.href=url;a.download=filename;
- document.body.appendChild(a);a.click();a.remove();
- setTimeout(()=>URL.revokeObjectURL(url),4000);
-}
-async function shareRecapPng(msgId){
- const g=G,m=g?.msgs?.find(x=>x.id===msgId&&x.k==='recap');
- if(!m)return;
- const cv=document.createElement('canvas');cv.width=900;cv.height=1160;
- const ctx=cv.getContext('2d'),rel=relCfg(g);
- const grd=ctx.createLinearGradient(0,0,0,1160);
- grd.addColorStop(0,'#16161b');grd.addColorStop(1,'#0b0b0e');
- ctx.fillStyle=grd;ctx.fillRect(0,0,900,1160);
- ctx.strokeStyle=rel.accent||'#d8b878';ctx.lineWidth=4;ctx.strokeRect(36,36,828,1088);
- ctx.fillStyle=rel.accent||'#d8b878';ctx.font='700 28px "Plus Jakarta Sans",sans-serif';ctx.textAlign='center';
- ctx.fillText('DUOVA · '+rel.label.toUpperCase(),450,118);
- ctx.fillStyle='#ffffff';ctx.font='600 54px Fraunces,Georgia,serif';
- ctx.fillText(g.duoName||'Notre Duo',450,192);
- ctx.fillStyle='rgba(255,255,255,0.68)';ctx.font='500 26px "Plus Jakarta Sans",sans-serif';
- ctx.fillText(m.t||'Partie terminée',450,256);
- const sc=m.scores||[];
- sc.forEach((s,idx)=>{
-  const bx=idx===0?110:490,bw=300;
-  ctx.fillStyle='rgba(255,255,255,0.06)';ctx.fillRect(bx,320,bw,190);
-  ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=2;ctx.strokeRect(bx,320,bw,190);
-  ctx.fillStyle=rel.accent||'#d8b878';ctx.font='700 66px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText(String(s.score||0)+' pts',bx+bw/2,425);
-  ctx.fillStyle='#ffffff';ctx.font='600 26px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText(s.name||'',bx+bw/2,475);
- });
- const trophies=m.trophies||[];
- if(trophies.length){
-  ctx.fillStyle=rel.accent||'#d8b878';ctx.font='700 22px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText('TROPHÉES DE LA PARTIE',450,600);
-  trophies.forEach((tr,i)=>{
-   const y=650+i*105;
-   ctx.fillStyle='rgba(255,255,255,0.05)';ctx.fillRect(110,y,680,82);
-   ctx.fillStyle='rgba(255,255,255,0.65)';ctx.font='500 20px "Plus Jakarta Sans",sans-serif';
-   ctx.fillText(tr.title,450,y+30);
-   ctx.fillStyle='#ffffff';ctx.font='700 28px "Plus Jakarta Sans",sans-serif';
-   ctx.fillText(tr.winner,450,y+64);
-  });
- }
- const skInfo=sk(g),lvl=lienProgress(g);
- ctx.fillStyle='rgba(255,255,255,0.6)';ctx.font='500 22px "Plus Jakarta Sans",sans-serif';
- ctx.fillText(`Niveau : ${lvl.label} · Flamme : ${skInfo.n} j · ${m.rounds||0} manches`,450,1045);
- cv.toBlob(async blob=>{
-  if(!blob)return toast('Export image impossible.');
-  const file=new File([blob],'duova-recap.png',{type:'image/png'});
-  if(navigator.canShare?.({files:[file]})){
-   try{await navigator.share({files:[file],title:'DUOVA · Récap'});return}catch(e){if(e?.name==='AbortError')return}
-  }
-  downloadBlob(blob,'duova-recap.png');
-  toast('Image récap téléchargée');
- },'image/png');
-}
-function buildPdfFromJpegs(pages){
- const enc=new TextEncoder();
- const chunks=[];let offset=0;
- const pushBytes=b=>{chunks.push(b);offset+=b.length};
- const pushStr=s=>pushBytes(enc.encode(s));
- pushStr('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
- const offsets=[0];
- const pageIds=[];
- const baseObj=3;
- pages.forEach((_,i)=>pageIds.push(baseObj+i*3));
- const obj1=`1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n`;
- offsets[1]=offset;pushStr(obj1);
- const obj2=`2 0 obj\n<< /Type /Pages /Kids [${pageIds.map(id=>id+' 0 R').join(' ')}] /Count ${pages.length} >>\nendobj\n`;
- offsets[2]=offset;pushStr(obj2);
- pages.forEach((pg,i)=>{
-  const pId=baseObj+i*3,cId=pId+1,imId=pId+2;
-  const content=`q 595 0 0 842 0 0 cm /Im0 Do Q`;
-  offsets[pId]=offset;
-  pushStr(`${pId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 ${imId} 0 R >> >> /Contents ${cId} 0 R >>\nendobj\n`);
-  offsets[cId]=offset;
-  pushStr(`${cId} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`);
-  offsets[imId]=offset;
-  pushStr(`${imId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${pg.w} /Height ${pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.bytes.length} >>\nstream\n`);
-  pushBytes(pg.bytes);
-  pushStr('\nendstream\nendobj\n');
- });
- const xrefPos=offset;
- const totalObjs=offsets.length;
- pushStr(`xref\n0 ${totalObjs}\n0000000000 65535 f \n`);
- for(let i=1;i<totalObjs;i++)pushStr(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
- pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
- const totalLen=chunks.reduce((s,c)=>s+c.length,0);
- const out=new Uint8Array(totalLen);let pos=0;
- chunks.forEach(c=>{out.set(c,pos);pos+=c.length});
- return new Blob([out],{type:'application/pdf'});
-}
-function drawWrappedText(ctx,text,x,y,maxW,lineH,maxLines=4){
- const words=String(text||'').split(/\s+/);let line='',lines=[];
- words.forEach(w=>{
-  const test=line?line+' '+w:w;
-  if(ctx.measureText(test).width>maxW&&line){lines.push(line);line=w}else line=test;
- });
- if(line)lines.push(line);
- lines.slice(0,maxLines).forEach((ln,i)=>ctx.fillText(ln,x,y+i*lineH));
- return y+Math.min(lines.length,maxLines)*lineH;
-}
-function exportBookPdf(){
- const g=ensureShape(G),rel=relCfg(g),lvl=lienProgress(g),ent=entityHealth(g),skInfo=sk(g),seas=seasonInfo(g);
- const W=1240,H=1754;
- const mkPage=(drawFn)=>{
-  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
-  const ctx=cv.getContext('2d');
-  ctx.fillStyle='#111115';ctx.fillRect(0,0,W,H);
-  ctx.strokeStyle=rel.accent||'#d8b878';ctx.lineWidth=4;ctx.strokeRect(48,48,W-96,H-96);
-  drawFn(ctx);
-  const b64=cv.toDataURL('image/jpeg',0.86).split(',')[1];
-  return{w:W,h:H,bytes:b64Dec(b64)};
- };
- const pages=[];
- pages.push(mkPage(ctx=>{
-  ctx.textAlign='center';ctx.fillStyle=rel.accent||'#d8b878';ctx.font='700 32px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText('LE LIVRE DU LIEN · DUOVA',W/2,180);
-  ctx.fillStyle='#ffffff';ctx.font='600 78px Fraunces,Georgia,serif';
-  ctx.fillText(g.duoName||'Notre Duo',W/2,360);
-  ctx.fillStyle='rgba(255,255,255,0.75)';ctx.font='500 34px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText(g.players.map(p=>p.name).join(' & '),W/2,440);
-  ctx.fillStyle=rel.accent||'#d8b878';ctx.font='600 28px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText(`${rel.label} · Niveau ${lvl.label}`,W/2,530);
-  const boxes=[
-   ['Flamme actuelle',skInfo.n+' jours'],
-   ['Record',String(g.streak.best||0)+' jours'],
-   ['Défis & Vérités',String(g.stats.done||0)],
-   [ent.label,ent.xp+' XP']
-  ];
-  boxes.forEach((b,i)=>{
-   const col=i%2,row=Math.floor(i/2),x=160+col*480,y=720+row*230;
-   ctx.fillStyle='rgba(255,255,255,0.05)';ctx.fillRect(x,y,440,180);
-   ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=2;ctx.strokeRect(x,y,440,180);
-   ctx.fillStyle=rel.accent||'#d8b878';ctx.font='700 52px "Plus Jakarta Sans",sans-serif';
-   ctx.fillText(b[1],x+220,y+96);
-   ctx.fillStyle='rgba(255,255,255,0.68)';ctx.font='500 24px "Plus Jakarta Sans",sans-serif';
-   ctx.fillText(b[0],x+220,y+146);
-  });
-  ctx.fillStyle='rgba(255,255,255,0.5)';ctx.font='500 24px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText(`${seas.title} · Édité localement le ${new Date().toLocaleDateString('fr-FR')}`,W/2,1580);
- }));
- pages.push(mkPage(ctx=>{
-  ctx.textAlign='left';ctx.fillStyle=rel.accent||'#d8b878';ctx.font='700 28px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText('NOS MEILLEURS MOMENTS & MÉMOIRES',110,145);
-  let y=220;
-  const items=[...g.moments.slice(0,5).map(m=>({tag:'Moment · '+m.byName,txt:m.text||msgPreview(m)})),...g.memories.slice(0,5).map(m=>({tag:'Mémoire · '+m.name,txt:m.q+' — '+m.answer}))].slice(0,7);
-  if(!items.length){
-   ctx.fillStyle='rgba(255,255,255,0.6)';ctx.font='500 28px "Plus Jakarta Sans",sans-serif';
-   ctx.fillText('Ajoute tes premiers moments étoilés et mémoires pour remplir cette page.',110,260);
-  }
-  items.forEach(it=>{
-   ctx.fillStyle='rgba(255,255,255,0.05)';ctx.fillRect(100,y,W-200,175);
-   ctx.fillStyle=rel.accent||'#d8b878';ctx.font='700 20px "Plus Jakarta Sans",sans-serif';
-   ctx.fillText(it.tag,130,y+42);
-   ctx.fillStyle='#ffffff';ctx.font='400 26px "Plus Jakarta Sans",sans-serif';
-   drawWrappedText(ctx,it.txt,130,y+86,W-260,36,2);
-   y+=195;
-  });
- }));
- pages.push(mkPage(ctx=>{
-  ctx.textAlign='left';ctx.fillStyle=rel.accent||'#d8b878';ctx.font='700 28px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText('DATES, ENVIES & PROJETS',110,145);
-  let y=220;
-  const lines=[
-   ...g.dates.slice(0,4).map(d=>`${d.title} (${d.date})`),
-   ...g.wishlist.slice(0,4).map(w=>`${w.done?'[x]':'[ ]'} ${w.text}`),
-   ...g.goals.slice(0,4).map(gl=>`${gl.title} : ${fmtAmt(goalCurrent(gl),gl.cur||'EUR')} / ${fmtAmt(gl.target,gl.cur||'EUR')}`)
-  ].slice(0,10);
-  if(!lines.length){
-   ctx.fillStyle='rgba(255,255,255,0.6)';ctx.font='500 28px "Plus Jakarta Sans",sans-serif';
-   ctx.fillText(`Aucune date, envie ou ${potWord(g)} enregistrée pour le moment.`,110,260);
-  }else{
-   lines.forEach(ln=>{
-    ctx.fillStyle='rgba(255,255,255,0.05)';ctx.fillRect(100,y,W-200,100);
-    ctx.fillStyle='#ffffff';ctx.font='500 26px "Plus Jakarta Sans",sans-serif';
-    drawWrappedText(ctx,ln,130,y+58,W-260,34,1);
-    y+=120;
-   });
-  }
-  ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,0.5)';ctx.font='500 22px "Plus Jakarta Sans",sans-serif';
-  ctx.fillText('Document généré à 100 % sur cet appareil · Aucun serveur impliqué',W/2,1600);
- }));
- const pdfBlob=buildPdfFromJpegs(pages);
- downloadBlob(pdfBlob,'duova-livre-du-lien.pdf');
- toast('Livre du Lien exporté en PDF');
 }
 async function api(url,opts){
  const {headers,timeoutMs=12000,...rest}=opts||{};
@@ -1468,12 +1226,6 @@ async function joinByCode(rawInput,keyArg=''){
  if(r)enter(c,r);
 }
 
-async function deriveTransferAuth(pass){
- const base=await crypto.subtle.importKey('raw',new TextEncoder().encode('duova-tr-auth:'+pass),'PBKDF2',false,['deriveBits']);
- const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode('duova-tr-auth-v1'),iterations:100000,hash:'SHA-256'},base,256);
- return b64Enc(new Uint8Array(bits));
-}
-
 const ACT={
  setname(){const n=val('nm');if(n.length<2)return toast('2 caractères minimum.');name=n.slice(0,20);ONB_NAME_DRAFT='';ONB_TAB='new';LS.setItem('aov_name',name);ACCT=false;if(PENDING_JOIN)joinByCode(PENDING_JOIN,PENDING_KEY);else loadHome()},
  async acceptinvite(){
@@ -2040,12 +1792,8 @@ const ACT={
   try{
    const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',rb=crypto.getRandomValues(new Uint8Array(6));
    const pass=[...rb].map(x=>chars[x%chars.length]).join('');
-   const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-   const base=await crypto.subtle.importKey('raw',new TextEncoder().encode('duova-tr:'+pass),'PBKDF2',false,['deriveKey']);
-   const aes=await crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:100000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt']);
-   const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},aes,new TextEncoder().encode(JSON.stringify({id:me,name,psec:PSEC,rooms:rooms(),rkeys:getRKeys()})));
-   const auth=await deriveTransferAuth(pass);
-   const d=await api('/api/transfer',{method:'POST',body:JSON.stringify({blob:{v:1,salt:b64Enc(salt),iv:b64Enc(iv),ct:b64Enc(ct)},auth})});
+   const {blob,auth}=await encryptTransferBundle(pass,{id:me,name,psec:PSEC,rooms:rooms(),rkeys:getRKeys()});
+   const d=await api('/api/transfer',{method:'POST',body:JSON.stringify({blob,auth})});
    TRANSFER_CODE=d.code+'-'+pass;render();
   }catch(e){toast(e.message||'Impossible de générer le code')}
  },
@@ -2057,10 +1805,7 @@ const ACT={
   try{
    const auth=await deriveTransferAuth(pass);
    const {blob}=await api('/api/transfer/claim',{method:'POST',body:JSON.stringify({code,auth})});
-   const base=await crypto.subtle.importKey('raw',new TextEncoder().encode('duova-tr:'+pass),'PBKDF2',false,['deriveKey']);
-   const aes=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64Dec(blob.salt),iterations:100000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
-   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64Dec(blob.iv)},aes,b64Dec(blob.ct));
-   const d=JSON.parse(new TextDecoder().decode(pt));
+   const d=await decryptTransferBundle(pass,blob);
    if(!d||typeof d.id!=='string'||typeof d.name!=='string')throw new Error('Données invalides.');
    me=d.id;name=d.name;if(d.psec)PSEC=d.psec;
    LS.setItem('aov_player_id',me);
@@ -2874,14 +2619,25 @@ async function startRec(){
 function stopRec(send){if(!REC)return;REC.send=!!send;try{if(REC.mr.state!=='inactive')REC.mr.stop()}catch{cancelRec()}}
 function cancelRec(){if(!REC)return;REC.send=false;sendPresence('online');try{if(REC.mr.state!=='inactive')REC.mr.stop()}catch{REC.stream.getTracks().forEach(t=>t.stop());clearInterval(REC_INT);REC_INT=null;REC=null;render()}}
 
-let SWIPE=null,SWIPE_SUPPRESS=0,SWIPE_BADGE=null;
+let SWIPE=null,SWIPE_SUPPRESS=0,SWIPE_BADGE=null,SHEET_DRAG=null;
 function getSwipeBadge(){
  if(!SWIPE_BADGE){SWIPE_BADGE=document.createElement('div');SWIPE_BADGE.className='swipe-badge';SWIPE_BADGE.setAttribute('aria-hidden','true');SWIPE_BADGE.innerHTML=ICO.reply;document.body.appendChild(SWIPE_BADGE)}
  return SWIPE_BADGE;
 }
 document.addEventListener('touchstart',e=>{
+ if(e.touches.length!==1)return;
+ const card=e.target.closest('.sheet-card');
+ const bg=card?.closest('.sheet-bg');
+ if(card&&bg&&!bg.classList.contains('closing')&&window.innerWidth<560){
+  const isHandle=Boolean(e.target.closest('.sheet-handle, .sheet-head'));
+  if(isHandle||(!e.target.closest('button, a, input, textarea, select, label, [role="switch"], .seg, .theme-grid, .rel-grid')&&card.scrollTop<=2)){
+   const t0=e.touches[0];
+   SHEET_DRAG={bg,card,x0:t0.clientX,y0:t0.clientY,lastY:t0.clientY,lastT:performance.now(),vy:0,dy:0,active:false,dead:false,isHandle};
+   return;
+  }
+ }
  const el=e.target.closest('#thread .b, #thread .cardm, #thread .decide-card');
- if(!el||e.target.closest('button, a, audio, video, .aplay-wave')||e.touches.length!==1)return;
+ if(!el||e.target.closest('button, a, audio, video, .aplay-wave'))return;
  const dir=el.classList.contains('me')?-1:1;
  const x0=e.touches[0].clientX;
  if(dir===1&&x0<18)return;
@@ -2890,6 +2646,35 @@ document.addEventListener('touchstart',e=>{
  SWIPE={el,id:mid,dir,x0,y0:e.touches[0].clientY,dist:0,active:false,dead:false,buzzed:false,cy:0};
 },{passive:true});
 document.addEventListener('touchmove',e=>{
+ if(SHEET_DRAG&&!SHEET_DRAG.dead&&e.touches.length===1){
+  const curX=e.touches[0].clientX,curY=e.touches[0].clientY;
+  const dx=curX-SHEET_DRAG.x0,rawDy=curY-SHEET_DRAG.y0;
+  if(!SHEET_DRAG.active){
+   if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(rawDy)){SHEET_DRAG.dead=true;return}
+   if(!SHEET_DRAG.isHandle&&rawDy<-6){SHEET_DRAG.dead=true;return}
+   if(Math.abs(rawDy)>7&&Math.abs(rawDy)>=Math.abs(dx)&&(rawDy>0||SHEET_DRAG.isHandle)){
+    SHEET_DRAG.active=true;
+    SHEET_DRAG.card.dataset.swiping='1';
+    SHEET_DRAG.card.style.transition='none';
+   }else return;
+  }
+  e.preventDefault();
+  const now=performance.now(),dt=Math.max(1,now-SHEET_DRAG.lastT);
+  const instV=(curY-SHEET_DRAG.lastY)/dt;
+  SHEET_DRAG.vy=SHEET_DRAG.vy*0.4+instV*0.6;
+  SHEET_DRAG.lastY=curY;SHEET_DRAG.lastT=now;
+  SHEET_DRAG.dy=rawDy;
+  const absO=Math.abs(rawDy),dim=140;
+  const ty=rawDy<0?-((absO*dim*0.28)/(dim+0.28*absO)):rawDy;
+  SHEET_DRAG.card.style.transform=`translateY(${ty.toFixed(1)}px)`;
+  if(rawDy>0){
+   const h=SHEET_DRAG.card.offsetHeight||320,prog=Math.min(1,rawDy/(h*0.72));
+   SHEET_DRAG.bg.style.backgroundColor=`rgba(7,8,12,${(0.44*(1-prog*0.85)).toFixed(3)})`;
+  }else{
+   SHEET_DRAG.bg.style.backgroundColor='';
+  }
+  return;
+ }
  if(!SWIPE||SWIPE.dead||e.touches.length!==1)return;
  const dx=e.touches[0].clientX-SWIPE.x0,dy=e.touches[0].clientY-SWIPE.y0;
  const signed=dx*SWIPE.dir;
@@ -2913,12 +2698,33 @@ document.addEventListener('touchmove',e=>{
  else{badge.style.right='auto';badge.style.left=Math.round(8+prog*14)+'px'}
  badge.style.top=Math.round(SWIPE.cy)+'px';
  badge.style.opacity=prog.toFixed(2);
- badge.style.transform=`translateY(-50%) scale(${(0.55+prog*0.45).toFixed(2)})`;
+ badge.style.transform=`translateY(-50%) scale(${(0.90+prog*0.10).toFixed(2)})`;
  const ready=SWIPE.dist>=48;
  badge.classList.toggle('ready',ready);
  if(ready&&!SWIPE.buzzed){SWIPE.buzzed=true;navigator.vibrate?.(10)}
 },{passive:false});
 function endSwipe(){
+ if(SHEET_DRAG){
+  const d=SHEET_DRAG;SHEET_DRAG=null;
+  if(d.active){
+   delete d.card.dataset.swiping;
+   const h=d.card.offsetHeight||320;
+   const shouldClose=d.dy>Math.min(130,h*0.34)||(d.dy>24&&d.vy>0.38);
+   const act=d.bg.dataset.a;
+   if(shouldClose&&act&&ACT[act]){
+    d.bg.classList.add('closing');
+    d.card.style.transition='transform .22s var(--ease-drawer)';
+    d.card.style.transform='translateY(104%)';
+    d.bg.style.backgroundColor='rgba(7,8,12,0)';
+    setTimeout(()=>{if(ACT[act])ACT[act]()},220);
+   }else{
+    d.card.style.transition='transform .34s var(--ease-drawer)';
+    d.card.style.transform='';
+    d.bg.style.backgroundColor='';
+    setTimeout(()=>{if(d.card.isConnected)d.card.style.transition=''},350);
+   }
+  }
+ }
  if(!SWIPE)return;
  const s=SWIPE;SWIPE=null;
  if(SWIPE_BADGE){SWIPE_BADGE.style.opacity='0';SWIPE_BADGE.classList.remove('ready')}
@@ -3254,7 +3060,7 @@ function set(html){
   void app.offsetWidth;
   app.classList.add('page-enter');
   clearTimeout(PAGE_ANIM_TO);
-  PAGE_ANIM_TO=setTimeout(()=>app.classList.remove('page-enter'),420);
+  PAGE_ANIM_TO=setTimeout(()=>app.classList.remove('page-enter'),320);
  }else if(!changed&&(!room||VIEW!=='chat')){
   app.classList.remove('page-enter');
  }
@@ -4517,7 +4323,7 @@ document.addEventListener('gesturestart',e=>e.preventDefault(),{passive:false});
 function hideSplash(fast=false){
  const sp=$('splash');if(!sp)return;
  const delay=fast?0:(LOCKED?550:950);
- setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),fast?120:440)},delay);
+ setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),fast?120:290)},delay);
 }
 window.addEventListener('error',()=>hideSplash(true));
 (()=>{try{ready=true;renderLock();if(!LOCKED){if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();

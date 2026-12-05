@@ -22,6 +22,9 @@
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.65), 0 4px 12px rgba(0, 0, 0, 0.38);
   --spring: cubic-bezier(0.22, 1.22, 0.36, 1);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 :root[data-studio="alabaster"] {
@@ -62,8 +65,23 @@ body {
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
-  user-select: none;
   position: relative;
+}
+
+.top-bar,
+.bottom-dock,
+.board-stage,
+button,
+a,
+[role="button"],
+.hud-btn,
+.roll-btn,
+.seg-btn,
+.mode-opt,
+.die-face {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 body::before {
@@ -120,8 +138,10 @@ a:focus-visible {
   transition: opacity 0.15s ease;
 }
 
-.back-link:hover {
-  opacity: 0.78;
+@media (hover: hover) and (pointer: fine) {
+  .back-link:hover {
+    opacity: 0.78;
+  }
 }
 
 .brand-sep {
@@ -201,12 +221,14 @@ a:focus-visible {
   font: 600 12.5px/1 inherit;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.16s ease, transform 0.14s var(--spring), border-color 0.16s ease;
+  transition: background-color 0.16s ease, transform 0.14s var(--ease-out), border-color 0.16s ease;
 }
 
-.hud-btn:hover {
-  background: var(--seg-on);
-  border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+@media (hover: hover) and (pointer: fine) {
+  .hud-btn:hover {
+    background: var(--seg-on);
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--border));
+  }
 }
 
 .hud-btn:active {
@@ -268,7 +290,7 @@ a:focus-visible {
   cursor: pointer;
   overflow: visible;
   box-shadow: var(--spec-top), 0 4px 12px rgba(0, 0, 0, 0.18);
-  transition: transform 0.18s var(--spring), border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.18s var(--ease-out), border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .die-face:not(:disabled) {
@@ -281,8 +303,10 @@ a:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent), 0 6px 18px color-mix(in srgb, var(--accent) 26%, transparent);
 }
 
-.die-face:hover:not(:disabled) {
-  transform: translateY(-1px);
+@media (hover: hover) and (pointer: fine) {
+  .die-face:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
 }
 
 .die-face:active:not(:disabled) {
@@ -400,11 +424,13 @@ a:focus-visible {
   cursor: pointer;
   white-space: nowrap;
   flex: none;
-  transition: opacity 0.15s ease, transform 0.14s var(--spring);
+  transition: opacity 0.15s ease, transform 0.14s var(--ease-out);
 }
 
-.roll-btn:hover:not(:disabled) {
-  opacity: 0.94;
+@media (hover: hover) and (pointer: fine) {
+  .roll-btn:hover:not(:disabled) {
+    opacity: 0.94;
+  }
 }
 
 .roll-btn:active:not(:disabled) {
@@ -558,12 +584,17 @@ a:focus-visible {
   justify-content: space-between;
   gap: 12px;
   font-family: inherit;
-  transition: border-color 0.16s ease, transform 0.14s var(--spring);
+  transition: border-color 0.16s ease, transform 0.14s var(--ease-out);
 }
 
-.mode-opt:hover,
 .mode-opt.on {
   border-color: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mode-opt:hover {
+    border-color: var(--accent);
+  }
 }
 
 .mode-opt:active {
@@ -690,11 +721,16 @@ a:focus-visible {
   transition: opacity 0.28s var(--ease);
 }
 
-:root:not([data-design="classic"]) .hud-btn:hover::after,
 :root:not([data-design="classic"]) .hud-btn.lg-lit::after,
-:root:not([data-design="classic"]) .roll-btn:hover:not(:disabled)::after,
 :root:not([data-design="classic"]) .roll-btn:not(:disabled).lg-lit::after {
   opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root:not([data-design="classic"]) .hud-btn:hover::after,
+  :root:not([data-design="classic"]) .roll-btn:hover:not(:disabled)::after {
+    opacity: 1;
+  }
 }
 
 :root[data-design="classic"] {
@@ -765,9 +801,31 @@ a:focus-visible {
   .die-cube,
   .hud-btn,
   .roll-btn,
-  .modal-backdrop,
   .modal-card {
     animation: none;
     transition: none;
+  }
+  .modal-backdrop {
+    animation: none;
+    transition: opacity 0.18s ease;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-studio="alabaster"] {
+    --panel: var(--bg-elev);
+    --panel-hi: var(--bg-elev);
+    --panel-pop: var(--bg-elev);
+    --blur: none;
+  }
+  .top-bar,
+  .bottom-dock,
+  .hud-btn,
+  .seg-group,
+  .modal-backdrop,
+  .modal-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }

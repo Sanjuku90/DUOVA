@@ -76,7 +76,7 @@ function syncThemeColor() {
   const tc = savedDesign === 'classic'
     ? (currentTheme === 'alabaster' ? '#f5f5f7' : '#0b0b0e')
     : (currentTheme === 'alabaster' ? '#f1f2f5' : '#000000');
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tc);
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', tc));
 }
 syncThemeColor();
 
@@ -337,7 +337,11 @@ if (savedDesign !== 'classic') {
 }
 
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !els.modal.classList.contains('open')) {
+  if (e.key === 'Escape' && els.modal.classList.contains('open')) {
+    els.modal.classList.remove('open');
+    return;
+  }
+  if (e.code === 'Space' && !els.modal.classList.contains('open') && !els.winModal.classList.contains('open')) {
     e.preventDefault();
     handleRoll();
   }
