@@ -71,9 +71,9 @@ const AMBIANCES = {
 };
 
 const ENTITY_TYPES = {
-  flamme: { label: 'Flamme', desc: 'Brille quand vous échangez' },
-  plante: { label: 'Plante', desc: 'Pousse au fil de vos confidences' },
-  monstre: { label: 'Petit Monstre', desc: 'Adore vos défis et fous rires' }
+  flamme: { label: 'Flamme', emoji: '🔥', desc: 'Brille quand vous échangez' },
+  plante: { label: 'Plante', emoji: '🌱', desc: 'Pousse au fil de vos confidences' },
+  monstre: { label: 'Petit Monstre', emoji: '👾', desc: 'Adore vos défis et fous rires' }
 };
 
 const SEASON_THEMES = [

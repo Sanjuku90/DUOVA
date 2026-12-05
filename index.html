@@ -439,9 +439,9 @@ function entityHealth(g=G){
  const status=withered?'Flétrie · joue ou écris pour la ranimer':tired?'Fatiguée · besoin d’un signe':'Rayonnante';
  return{type:e.type,label:ENTITY_TYPES[e.type]?.label||'Flamme',xp:e.xp||0,days,withered,tired,status};
 }
-function entitySvg(type,withered=false,lvl=0){
+function entitySvg(type,withered=false,lvl=0,size=0){
  const col=withered?'#8e8e93':'var(--gold)';
- const s=24+Math.min(10,lvl*3);
+ const s=size||(24+Math.min(10,lvl*3));
  if(type==='plante'){
   return `<svg viewBox="0 0 48 48" width="${s}" height="${s}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M24 41V20"/><path d="M24 28c-8 0-12-5-12-11 6 0 12 4 12 11z" fill="${col}" fill-opacity=".22"/><path d="M24 23c8 0 12-6 12-12-6 0-12 5-12 12z" fill="${col}" fill-opacity=".22"/><path d="M16 41h16"/></svg>`;
  }
@@ -673,9 +673,9 @@ function exportBookPdf(){
   ctx.fillText('CAPSULES, DATES & PROJETS',110,145);
   let y=220;
   const lines=[
-   ...g.dates.slice(0,4).map(d=>`📅 ${d.title} (${d.date})`),
-   ...g.capsules.slice(0,4).map(c=>`✉️ Capsule « ${c.title} » · Ouverture : ${c.unlockDate}`),
-   ...g.wishlist.slice(0,4).map(w=>`${w.done?'✓':'○'} ${w.text}`)
+   ...g.dates.slice(0,4).map(d=>`${d.title} (${d.date})`),
+   ...g.capsules.slice(0,4).map(c=>`Capsule « ${c.title} » · Ouverture : ${c.unlockDate}`),
+   ...g.wishlist.slice(0,4).map(w=>`${w.done?'[x]':'[ ]'} ${w.text}`)
   ].slice(0,10);
   if(!lines.length){
    ctx.fillStyle='rgba(255,255,255,0.6)';ctx.font='500 28px "Plus Jakarta Sans",sans-serif';
@@ -964,8 +964,8 @@ function showPulseAnim(isSelf,senderName=''){
   toast(isSelf?'Pensée envoyée':`${defOther} pense à toi`);
   return;
  }
- const hearts=Array.from({length:6},(_,i)=>`<span class="pulse-float" style="left:${20+i*12}%;animation-delay:${(i*0.09).toFixed(2)}s">${i%2?'♥':'♡'}</span>`).join('');
- const label=isSelf?'♥ Pensée envoyée':`♥ ${esc(defOther)} pense à toi`;
+ const hearts=Array.from({length:6},(_,i)=>`<span class="pulse-float" style="left:${20+i*12}%;animation-delay:${(i*0.09).toFixed(2)}s">${ICO.heart}</span>`).join('');
+ const label=isSelf?'Pensée envoyée':`${esc(defOther)} pense à toi`;
  layer.innerHTML=`<div class="pulse-ring"></div>${hearts}<div class="pulse-pill">${label}</div>`;
  clearTimeout(showPulseAnim.t);
  showPulseAnim.t=setTimeout(()=>{if($('pulse-layer'))$('pulse-layer').innerHTML=''},2400);
@@ -1160,7 +1160,7 @@ function fmtLeft(ms){
  return h>0?`${h}h${String(m).padStart(2,'0')}`:`${m} min`;
 }
 function streakTier(n){
- if(n>=100)return{cls:'t5',label:'Flamme Légendaire',next:365,base:100,color:'#28b8d5',icon:'💯'};
+ if(n>=100)return{cls:'t5',label:'Flamme Légendaire',next:365,base:100,color:'#28b8d5',icon:''};
  if(n>=30)return{cls:'t4',label:'Super Flamme',next:100,base:30,color:'#b45ef0',icon:''};
  if(n>=7)return{cls:'t3',label:'Flamme ardente',next:30,base:7,color:'#e84a3c',icon:''};
  if(n>=3)return{cls:'t2',label:'Flamme naissante',next:7,base:3,color:'#f07b3f',icon:''};
@@ -1195,16 +1195,16 @@ function credit(g,pid){
   s.best=Math.max(s.best||0,s.n);
   s.last=t;
   s.days=[...new Set([...(s.days||[]),t])].slice(-14);
-  if(usedFreeze)post(g,{k:'sys',t:`❄️ Bouclier utilisé : flamme de ${s.n} jours sauvée !`});
+  if(usedFreeze)post(g,{k:'sys',t:`Bouclier utilisé : flamme de ${s.n} jours sauvée.`});
   if(s.n>0&&s.n%7===0&&s.freezes<2){
    s.freezes+=1;
-   post(g,{k:'sys',t:`❄️ Bouclier de série gagné (${s.freezes}/2)`});
+   post(g,{k:'sys',t:`Bouclier de série gagné (${s.freezes}/2)`});
   }
   const miles=[3,7,14,30,50,100,200,365];
   if(miles.includes(s.n)){
-   post(g,{k:'sys',t:`${s.n>=100?'💯':'🔥'} Palier atteint : ${s.n} jours de flamme ensemble !`});
+   post(g,{k:'sys',t:`Palier atteint : ${s.n} jours de flamme ensemble.`});
   }else{
-   post(g,{k:'sys',t:`🔥 Flamme du jour validée · ${s.n} jour${s.n>1?'s':''}`});
+   post(g,{k:'sys',t:`Flamme du jour validée · ${s.n} jour${s.n>1?'s':''}`});
   }
  }
  addEntityXp(g,5);
@@ -1263,7 +1263,7 @@ function finish(g,ok,skip,choiceText,winnerPid=null){
  const m=g.game,t=m.turn;if(!t)return;
  const p=g.players.find(x=>x.id===(winnerPid||t.pid))||g.players[0];
  const amb=t.ambiance||m.theme||'leger';
- const kindLbl=t.duel?'Duel chrono ⚡':t.type==='action'?'Défi':t.type==='prefer'?'Tu préfères':'Question';
+ const kindLbl=t.duel?'Duel chrono':t.type==='action'?'Défi':t.type==='prefer'?'Tu préfères':'Question';
  const suffix=choiceText?` (${choiceText})`:'';
  post(g,{k:'res',ok,t:`${kindLbl} de ${p.name} : ${ok?'validé'+suffix:skip?'passé (zéro pénalité)':'refusé'}`});
  m.scores=m.scores||{};m.metrics=m.metrics||{};
@@ -1714,7 +1714,7 @@ const ACT={
    if(g.dates.length>=30)return 'Limite de 30 dates atteinte.';
    const item={id:Math.random().toString(36).slice(2,9),title,date,cat:DATE_CAT,repeat:DATE_REPEAT,pin:DATE_PIN,by:me,byName:name,ts:Date.now()};
    g.dates.unshift(item);
-   post(g,{k:'sys',t:`📅 ${title} (${info.badge})`});
+   post(g,{k:'sys',t:`Date : ${title} (${info.badge})`});
    credit(g,me);
   });
   if(r){
@@ -1748,7 +1748,7 @@ const ACT={
   const r=await mut(g=>{
    if(g.goals.length>=15)return 'Limite de 15 tirelires atteinte.';
    g.goals.unshift({id:Math.random().toString(36).slice(2,9),title,target,current:0,cat:GOAL_CAT,cur,by:me,byName:name,ts:Date.now(),contributions:[]});
-   post(g,{k:'sys',t:`💶 Nouvelle tirelire : ${title} (${fmtAmt(target,cur)})`});
+   post(g,{k:'sys',t:`Nouvelle tirelire : ${title} (${fmtAmt(target,cur)})`});
    credit(g,me);
   });
   if(r){
@@ -1780,9 +1780,9 @@ const ACT={
    goal.current=nextCur;
    reachedNow=prevCur<goal.target&&nextCur>=goal.target;
    if(reachedNow){
-    post(g,{k:'sys',t:`🎉 Tirelire « ${goal.title} » atteinte (${fmtAmt(nextCur,usedCur)} / ${fmtAmt(goal.target,usedCur)}) !`});
+    post(g,{k:'sys',t:`Tirelire « ${goal.title} » atteinte (${fmtAmt(nextCur,usedCur)} / ${fmtAmt(goal.target,usedCur)}).`});
    }else{
-    post(g,{k:'sys',t:`💶 ${name} a ajouté ${fmtAmt(amt,usedCur)} à « ${goal.title} » (${fmtAmt(nextCur,usedCur)} / ${fmtAmt(goal.target,usedCur)})`});
+    post(g,{k:'sys',t:`${name} a ajouté ${fmtAmt(amt,usedCur)} à « ${goal.title} » (${fmtAmt(nextCur,usedCur)} / ${fmtAmt(goal.target,usedCur)})`});
    }
    credit(g,me);
   });
@@ -2234,7 +2234,7 @@ const ACT={
  })},
  dueldone(){return mut(g=>{
   const t=g.game?.turn;if(!t||!t.duel||t.state!=='wait')return false;
-  finish(g,true,false,'Duel remporté ⚡',me);
+  finish(g,true,false,'Duel remporté',me);
  })},
  joker(){return mut(g=>{
   const m=g.game,t=m?.turn;if(!t||t.pid!==me||t.state!=='wait')return false;
@@ -2278,7 +2278,7 @@ const ACT={
    if(i>=0){g.favorites.splice(i,1);toast('Retiré des favoris');return}
    g.favorites.unshift({id:fid,text:msg.t,type:msg.type,ambiance:msg.theme||'leger',a:msg.a,b:msg.b,savedAt:Date.now()});
    if(g.favorites.length>60)g.favorites.length=60;
-   toast('Ajouté aux favoris ★');
+   toast('Ajouté aux favoris');
   });
  },
  delfav(id){return mut(g=>{g.favorites=g.favorites.filter(x=>x.id!==id)})},
@@ -2305,7 +2305,7 @@ const ACT={
   return mut(g=>{
    g.piquantConsent=g.piquantConsent||{};
    g.piquantConsent[me]=!g.piquantConsent[me];
-   if(isPiquantUnlocked(g))post(g,{k:'sys',t:'🌶️ Mode Piquant débloqué d’un commun accord.'});
+   if(isPiquantUnlocked(g))post(g,{k:'sys',t:'Mode Piquant débloqué d’un commun accord.'});
   });
  },
  openritual(){
@@ -2541,7 +2541,7 @@ const ACT={
    const cur=g.season||{num:1,startedAt:Date.now(),daysActive:[]};
    g.season={num:(cur.num||1)+1,startedAt:Date.now(),daysActive:[],highlights:[]};
    FILM_OPEN=false;
-   post(g,{k:'sys',t:`✨ Saison ${g.season.num} lancée : ${SEASON_THEMES[(g.season.num-1)%SEASON_THEMES.length]}.`});
+   post(g,{k:'sys',t:`Saison ${g.season.num} lancée : ${SEASON_THEMES[(g.season.num-1)%SEASON_THEMES.length]}.`});
   });
  },
  exportbook(){exportBookPdf()},
@@ -2555,7 +2555,7 @@ const ACT={
   const ok=await mut(g=>{
    g.bets.unshift({id:Math.random().toString(36).slice(2,9),title,stake,by:me,byName:name,createdAt:Date.now(),status:'open',loserPid:'',loserName:'',proofImg:''});
    if(g.bets.length>30)g.bets.length=30;
-   post(g,{k:'sys',t:`🎯 Nouveau pari : « ${title} » · Gage : ${stake}`});
+   post(g,{k:'sys',t:`Nouveau pari : « ${title} » · Gage : ${stake}`});
    credit(g,me);
   });
   if(ok){BET_FORM=false;if($('btitle'))$('btitle').value='';if($('bstake'))$('bstake').value=''}
@@ -2564,7 +2564,7 @@ const ACT={
   return mut(g=>{
    const b=g.bets.find(x=>x.id===id);if(!b||b.status!=='open')return false;
    b.status='lost';b.loserPid=me;b.loserName=name;
-   post(g,{k:'sys',t:`😬 ${name} a perdu le pari « ${b.title} » → Gage : ${b.stake}`});
+   post(g,{k:'sys',t:`${name} a perdu le pari « ${b.title} » · Gage : ${b.stake}`});
    credit(g,me);
   });
  },
@@ -2583,7 +2583,7 @@ const ACT={
    const b=g.bets.find(x=>x.id===id);if(!b||b.status!=='lost')return false;
    b.status='validated';
    addEntityXp(g,12);
-   post(g,{k:'sys',t:`✅ Gage validé pour « ${b.title} » !`});
+   post(g,{k:'sys',t:`Gage validé pour « ${b.title} ».`});
   });
  },
  delbet(id){return mut(g=>{g.bets=g.bets.filter(x=>x.id!==id)})},
@@ -3088,8 +3088,23 @@ const ICO={
  piggy:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 11c0-3.5-3-6-7-6-3.2 0-5.8 1.6-6.7 4H3v3.5h2.1c.4 1.4 1.3 2.6 2.4 3.4V19h3v-1.8c.5.1 1 .2 1.5.2.5 0 1-.1 1.5-.2V19h3v-2.8c1.5-1.1 2.5-2.9 2.5-5.2z"/><circle cx="15.5" cy="9.5" r=".8" fill="currentColor"/><path d="M10 8h4"/></svg>',
  sun:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
  moon:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
- ludo:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3.5"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>'
+ ludo:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3.5"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>',
+ shield:'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l7 3v6c0 5-3.5 9-7 11-3.5-2-7-6-7-11V5z"/></svg>',
+ cloud:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.4-8.98A6 6 0 0 1 18.2 9a4.5 4.5 0 0 1-.7 10z"/></svg>',
+ rain:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 16H7a4.5 4.5 0 0 1-.4-8.98A6 6 0 0 1 18.2 6a4.5 4.5 0 0 1-.7 10z"/><path d="M9 19l-1 3M13 19l-1 3M17 19l-1 3"/></svg>',
+ bolt:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2"/></svg>',
+ mail:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 7l9 6 9-6"/></svg>',
+ check:'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
+ blackcard:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M12 9l2.5 3-2.5 3-2.5-3z" fill="currentColor"/></svg>'
 };
+function relIcon(k){
+ if(k==='potes')return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2"/></svg>';
+ if(k==='famille')return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="3"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a3 3 0 0 1 0 5.75"/></svg>';
+ if(k==='colocs')return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>';
+ if(k==='distance')return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>';
+ if(k==='decouverte')return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>';
+ return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>';
+}
 const BTAIL='<svg class="btail" viewBox="0 0 22 22" aria-hidden="true"><path fill="currentColor" d="M0 22L16 4C16 12.5 17.8 18 21.3 20.5C21.8 20.8 21.6 21.7 20.9 21.8C15.2 22 7.5 22 0 22Z"/></svg>';
 const ini=n=>esc([...(n||'?')][0].toUpperCase());
 const fmt=ts=>new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
@@ -3419,10 +3434,9 @@ function home(){
    const expSoon=expInfo?.ttlDays>0&&expInfo?.expiresAt&&(expInfo.expiresAt-Date.now()<=3*86400000);
    const expNote=DEL_ASK===c&&expInfo?`<p class="mut" style="padding:0 14px 8px;font-size:12px">${esc(fmtExpShort(expInfo))}</p>`:'';
    const ask=DEL_ASK===c?`<div class="confbar"><button class="btn line sm" style="flex:1" data-a="copy:${c}">Copier lien</button><button class="btn line sm" style="flex:1" data-a="leaveroom:${c}">Retirer</button><button class="btn sm" style="flex:1;background:var(--ko);color:#fff" data-a="delroom:${c}">Supprimer</button></div>${expNote}`:'';
-   const entIco=ent.type==='plante'?(ent.withered?'🥀':'🌱'):ent.type==='monstre'?(ent.withered?'😴':'👾'):(ent.withered?'💨':'🔥');
-   const flHtml=s.n?`<span class="fl ${s.tier.cls}">${FLAME}${s.n}${s.urgent?' ⏳':''}</span>`:`<span class="rel-pill">${entIco} ${esc(rel.label)}</span>`;
+   const flHtml=s.n?`<span class="fl ${s.tier.cls}">${FLAME}${s.n}${s.urgent?' '+ICO.clock:''}</span>`:`<span class="rel-pill">${entitySvg(ent.type,ent.withered,0,14)} ${esc(rel.label)}</span>`;
    const titleTxt=g.duoName?(o?`${g.duoName} · ${o.name}`:g.duoName):(o?o.name:'En attente');
-   const pvSub=m?esc(msgPreview(m)):(rel.emoji+' '+rel.label+' · Code '+c);
+   const pvSub=m?esc(msgPreview(m)):(rel.label+' · Code '+c);
    const pvText=expSoon?`${pvSub} · ${esc(fmtExpShort(expInfo))}`:pvSub;
    return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}"><span class="av">${ini(g.duoName||o?.name)}</span><span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${flHtml}</button><button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du duo">${ICO.more}</button></div>${ask}</div>`;
   }).join('')}</section>`;
@@ -3437,7 +3451,7 @@ function cardsView(){
  const favList=g.favorites||[];
  let body='';
  if(CTAB==='fav'){
-  body=favList.length?`<section class="glist">${favList.map(f=>`<div class="card-item"><div style="min-width:0;flex:1"><span class="wish-cat">${esc(AMBIANCES[f.ambiance]?.label||'Carte')}</span><p style="margin-top:4px">${esc(f.text)}</p></div><div style="display:flex;gap:4px;flex:none"><button class="row-act" data-a="replayfav:${f.id}">Rejouer</button><button class="ibtn" data-a="delfav:${f.id}" aria-label="Supprimer">✕</button></div></div>`).join('')}</section>`:`<div class="duo-empty">Aucun favori pour l’instant.<br>Touche l’étoile ★ sur une carte du chat pour la garder ici.</div>`;
+  body=favList.length?`<section class="glist">${favList.map(f=>`<div class="card-item"><div style="min-width:0;flex:1"><span class="wish-cat">${esc(AMBIANCES[f.ambiance]?.label||'Carte')}</span><p style="margin-top:4px">${esc(f.text)}</p></div><div style="display:flex;gap:4px;flex:none"><button class="row-act" data-a="replayfav:${f.id}">Rejouer</button><button class="ibtn" data-a="delfav:${f.id}" aria-label="Supprimer">✕</button></div></div>`).join('')}</section>`:`<div class="duo-empty">Aucun favori pour l’instant.<br>Touche l’étoile sur une carte du chat pour la garder ici.</div>`;
  }else{
   const list=g.custom[CTAB]||[];
   const items=list.length?`<section class="glist">${list.map((txt,i)=>`<div class="card-item"><p>${esc(txt)}</p><button class="ibtn" data-a="delcard:${CTAB}|${i}" aria-label="Supprimer">✕</button></div>`).join('')}</section>`:`<div class="duo-empty">Aucun private joke (${CTAB==='action'?'Action':'Vérité'}) pour l’instant.</div>`;
@@ -3469,7 +3483,7 @@ function dateCountdownInfo(it,tz){
  }
  const diff=Math.round((Date.parse(target+'T12:00:00Z')-Date.parse(today+'T12:00:00Z'))/86400000);
  let badge='',cls='';
- if(diff===0){badge='Aujourd’hui ♥';cls='today'}
+ if(diff===0){badge='Aujourd’hui';cls='today'}
  else if(diff===1){badge='Demain'}
  else if(diff>1){badge=`dans ${diff} j`}
  else if(diff===-1){badge='Hier';cls='past'}
@@ -3513,7 +3527,7 @@ function statsView(){
   const lbl=new Date(Date.parse(dk+'T12:00:00Z')).toLocaleDateString('fr-FR',{weekday:'short'}).slice(0,2).toUpperCase();
   const isOn=daySet.has(dk)||(dk===s.t&&s.ok),isFrz=frzSet.has(dk),isNow=dk===s.t&&!isOn;
   const cls=isFrz?'frz':isOn?'on':isNow?'now':'';
-  const mark=isFrz?'❄️':isOn?'🔥':isNow?'·':'';
+  const mark=isFrz?ICO.shield:isOn?FLAME:isNow?'·':'';
   return `<div class="sday"><span>${lbl}</span><span class="sday-dot ${cls}" style="${isOn?'color:'+tier.color:''}">${mark}</span></div>`;
  }).join('');
  const ent=entityHealth(g),lvl=lienProgress(g),rel=relCfg(g);
@@ -3522,11 +3536,11 @@ function statsView(){
   <div class="entity-top">
    <div class="entity-orb${ent.withered?' withered':''}">${entitySvg(ent.type,ent.withered)}</div>
    <div class="entity-meta">
-    <span class="eyebrow">${esc(rel.emoji)} ${esc(g.duoName||rel.label)} · ${esc(lvl.label)}</span>
+    <span class="eyebrow">${esc(g.duoName||rel.label)} · ${esc(lvl.label)}</span>
     <h3>${s.n} j de flamme</h3>
     <span class="mut" style="font-size:12px">${esc(streakStatus)} · ${ent.withered?`En veille (${ent.days} j)`:`${ent.xp} XP · ${esc(tier.label)}`}</span>
    </div>
-   <span class="eyebrow" style="text-align:right;flex:none">❄️ ${s.freezes}/2<br>Max ${g.streak.best||0} j</span>
+   <span class="eyebrow" style="text-align:right;flex:none;display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px"><span style="display:inline-flex;align-items:center;gap:4px">${ICO.shield} ${s.freezes}/2</span><span>Max ${g.streak.best||0} j</span></span>
   </div>
   <div class="streak-prog"><div class="streak-fill" style="width:${pct}%;background:${tier.color}"></div></div>
   <div class="streak-days">${daysHtml}</div>
@@ -3537,12 +3551,12 @@ function statsView(){
  let tabBody='';
  if(STATS_TAB==='overview'){
   const todayW=g.weather?.[s.t]?.[me]||'';
-  const wEmoji={sun:'☀️',cloud:'⛅',rain:'🌧️'};
+  const wIco={sun:ICO.sun,cloud:ICO.cloud,rain:ICO.rain};
   const wAlert=weatherAlert(g);
   const wHistHtml=last7.map(dk=>{
    const lbl=new Date(Date.parse(dk+'T12:00:00Z')).toLocaleDateString('fr-FR',{weekday:'short'}).slice(0,2);
    const dayW=g.weather?.[dk]||{};
-   const dots=g.players.map(pl=>wEmoji[dayW[pl.id]]||'·').join(' ');
+   const dots=g.players.map(pl=>wIco[dayW[pl.id]]||'·').join(' ');
    return `<div class="w-col"><span>${lbl}</span><span class="w-dots">${dots}</span></div>`;
   }).join('');
   const seas=seasonInfo(g);
@@ -3556,12 +3570,12 @@ function statsView(){
    <div class="lien-sec">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eyebrow">Météo du Lien</span><span class="mut" style="font-size:11.5px">1 tap par jour</span></div>
     <div class="weather-row">
-     <button class="wbtn${todayW==='sun'?' on':''}" data-a="logweather:sun">☀️<span>Au top</span></button>
-     <button class="wbtn${todayW==='cloud'?' on':''}" data-a="logweather:cloud">⛅<span>Mitigé</span></button>
-     <button class="wbtn${todayW==='rain'?' on':''}" data-a="logweather:rain">🌧️<span>Fragile</span></button>
+     <button class="wbtn${todayW==='sun'?' on':''}" data-a="logweather:sun">${ICO.sun}<span>Au top</span></button>
+     <button class="wbtn${todayW==='cloud'?' on':''}" data-a="logweather:cloud">${ICO.cloud}<span>Mitigé</span></button>
+     <button class="wbtn${todayW==='rain'?' on':''}" data-a="logweather:rain">${ICO.rain}<span>Fragile</span></button>
     </div>
     <div class="w-hist">${wHistHtml}</div>
-    ${wAlert?`<p class="mut" style="color:var(--gold);font-size:12.5px">💛 ${esc(wAlert)}</p>`:''}
+    ${wAlert?`<p class="mut" style="color:var(--gold);font-size:12.5px">${esc(wAlert)}</p>`:''}
    </div>
    <div class="lien-sec">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="eyebrow">${esc(seas.title)}</span><span class="rel-pill">Jour ${seas.day}/30</span></div>
@@ -3669,7 +3683,7 @@ function goalsBodyHtml(g){
    </div>
    <div class="goal-figs">
     <div><span class="goal-cur">${fmtAmt(cur,code)}</span> <span class="goal-tgt">/ ${fmtAmt(tgt,code)}</span></div>
-    <span class="goal-pct${done?' done':''}">${done?'Objectif atteint ♥':pct+'%'}</span>
+    <span class="goal-pct${done?' done':''}">${done?'Objectif atteint':pct+'%'}</span>
    </div>
    <div class="goal-prog"><div class="goal-fill${done?' done':''}" style="width:${pct}%"></div></div>
    <div class="goal-split"><span>${done?(cur>tgt?`Bonus de +${fmtAmt(cur-tgt,code)} !`:'Prêt à en profiter ensemble !'):`Il reste ${fmtAmt(rem,code)}`}</span><span>${splitParts.join(' · ')}</span></div>
@@ -3731,7 +3745,7 @@ function updateHeader(){
  const o=G.players.find(p=>p.id!==me),s=sk(G),rel=relCfg(G);
  let sub='';
  if(Date.now()<PULSE_UNTIL){
-  sub='<span class="who-sub"><span class="pdot" style="background:#e84a5f"></span>pense à toi ♥</span>';
+  sub='<span class="who-sub"><span class="pdot" style="background:#e84a5f"></span>pense à toi</span>';
  }else if(o){
   const p=PRESENCE[o.id];
   const fresh=p&&Date.now()-(p.ts||0)<45000;
@@ -3741,9 +3755,9 @@ function updateHeader(){
    else sub='<span class="who-sub"><span class="pdot"></span>En ligne</span>';
   }
  }
- if(!sub&&G.duoName)sub=`<span class="who-sub">${esc(rel.emoji)} ${esc(G.duoName)}</span>`;
+ if(!sub&&G.duoName)sub=`<span class="who-sub">${esc(G.duoName)}</span>`;
  const titleName=o?o.name:(G.duoName||'En attente…');
- hd.innerHTML=`<div class="who-top"><span>${esc(titleName)}</span><button class="skp ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}" data-a="view:stats" title="${esc(s.tier.label)} · Flamme & Lien">${FLAME}${s.n}${s.tier.icon?' '+s.tier.icon:''}${s.urgent?' ⏳':''}</button></div>${sub}`;
+ hd.innerHTML=`<div class="who-top"><span>${esc(titleName)}</span><button class="skp ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}" data-a="view:stats" title="${esc(s.tier.label)} · Flamme & Lien">${FLAME}${s.n}${s.tier.icon?' '+s.tier.icon:''}${s.urgent?' '+ICO.clock:''}</button></div>${sub}`;
 }
 
 function updateScrollBtn(){
@@ -3802,16 +3816,16 @@ function syncSimulAndTimers(){
 
 function createSheetHtml(){
  if(!CREATE_OPEN)return '';
- const relChips=Object.entries(RELATIONS).map(([k,v])=>`<button class="rel-chip${CREATE_CFG.relation===k?' on':''}" data-a="setcreaterel:${k}"><b>${v.emoji} ${esc(v.label)}</b><small>${esc(v.desc)}</small></button>`).join('');
- const entChips=Object.entries(ENTITY_TYPES).map(([k,v])=>`<button class="tchip${CREATE_CFG.entity===k?' on':''}" data-a="setcreateent:${k}">${v.emoji} ${esc(v.label)}</button>`).join('');
- const ambChips=['leger','profond','fou'].map(k=>`<button class="tchip${CREATE_CFG.ambiance===k?' on':''}" data-a="setcreateamb:${k}">${esc(AMBIANCES[k].label)}</button>`).join('');
- return `<div class="sheet-bg" data-a="cancelcreate"><div class="sheet-card sheet-scroll" data-stop="1">
+ const relChips=Object.entries(RELATIONS).map(([k,v])=>`<button class="rel-chip compact${CREATE_CFG.relation===k?' on':''}" data-a="setcreaterel:${k}"><b>${relIcon(k)}<span>${esc(v.label)}</span></b></button>`).join('');
+ const entChips=Object.entries(ENTITY_TYPES).map(([k,v])=>`<button class="seg-ico${CREATE_CFG.entity===k?' on':''}" data-a="setcreateent:${k}">${entitySvg(k,false,0,15)}<span>${esc(k==='monstre'?'Monstre':v.label)}</span></button>`).join('');
+ const ambChips=['leger','profond','fou'].map(k=>`<button class="${CREATE_CFG.ambiance===k?'on':''}" data-a="setcreateamb:${k}">${esc(AMBIANCES[k].label)}</button>`).join('');
+ return `<div class="sheet-bg" data-a="cancelcreate"><div class="sheet-card sheet-scroll create-sheet" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Créer un Lien</h2><button class="ibtn" data-a="cancelcreate" aria-label="Fermer">✕</button></div>
-  <div class="sheet-row"><span class="sheet-lbl">Nom du duo (optionnel)</span><input id="cduoname" class="inp" maxlength="40" placeholder="Ex : Les Inséparables, Nous deux…" value="${esc(CREATE_CFG.duoName)}"></div>
-  <div class="sheet-row"><span class="sheet-lbl">Qui êtes-vous ?</span><div class="rel-grid">${relChips}</div></div>
-  <div class="sheet-row"><span class="sheet-lbl">Votre créature du Lien</span><div class="seg seg3">${entChips}</div></div>
-  <div class="sheet-row"><span class="sheet-lbl">Ambiance de départ</span><div class="seg seg3">${ambChips}</div></div>
+  <input id="cduoname" class="inp" maxlength="40" placeholder="Nom du duo (optionnel)" value="${esc(CREATE_CFG.duoName)}">
+  <div class="sheet-row"><span class="sheet-lbl">Relation</span><div class="rel-grid">${relChips}</div></div>
+  <div class="sheet-row"><span class="sheet-lbl">Symbole du Lien</span><div class="seg seg3">${entChips}</div></div>
+  <div class="sheet-row"><span class="sheet-lbl">Ambiance</span><div class="seg seg3">${ambChips}</div></div>
   <button class="btn" data-a="confirmcreate">Créer l’espace privé</button>
  </div></div>`;
 }
@@ -3825,7 +3839,7 @@ function limitsSheetHtml(){
   ['noAudio','Pas de défi vocal'],
   ['noPersonal','Pas de sujet perso']
  ].map(([k,lbl])=>`<div class="lim-row"><span>${lbl}</span><button class="ios-sw${mine[k]?' on':''}" data-a="togglelimit:${k}" role="switch" aria-checked="${!!mine[k]}"><span></span></button></div>`).join('');
- const piqBlock=isCouple?`<div class="lim-row"><div><span>🌶️ Mode Piquant (double accord)</span><p class="mut" style="font-size:11.5px">${piqOn?'Débloqué à deux':myPiq?'En attente de l’accord de '+esc(otherName(g)):'Activer pour mon côté'}</p></div><button class="ios-sw${myPiq?' on':''}" data-a="togglepiquant" role="switch" aria-checked="${myPiq}"><span></span></button></div>`:'';
+ const piqBlock=isCouple?`<div class="lim-row"><div><span>Mode Piquant (double accord)</span><p class="mut" style="font-size:11.5px">${piqOn?'Débloqué à deux':myPiq?'En attente de l’accord de '+esc(otherName(g)):'Activer pour mon côté'}</p></div><button class="ios-sw${myPiq?' on':''}" data-a="togglepiquant" role="switch" aria-checked="${myPiq}"><span></span></button></div>`:'';
  return `<div class="sheet-bg" data-a="cancellimits"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Confort & limites</h2><button class="ibtn" data-a="cancellimits" aria-label="Fermer">✕</button></div>
@@ -3943,10 +3957,10 @@ function betsBodyHtml(g){
   if(b.status==='open')acts=`<button class="btn line sm" data-a="betlose:${b.id}">J’ai perdu ce pari</button>`;
   else if(b.status==='lost'){
    if(b.loserPid===me&&!b.proofImg)acts=`<button class="btn sm" data-a="pickbetproof:${b.id}">Envoyer une preuve photo</button>`;
-   else if(b.loserPid!==me)acts=`<button class="btn sm" data-a="betvalidate:${b.id}">Valider le gage ✓</button>`;
+   else if(b.loserPid!==me)acts=`<button class="btn sm" data-a="betvalidate:${b.id}">Valider le gage</button>`;
    else acts=`<p class="mut" style="font-size:12px">En attente de validation par ${esc(otherName(g))}</p>`;
   }
-  const badge=b.status==='validated'?'Gage validé ✓':b.status==='lost'?`Perdu par ${b.loserName}`:'En cours';
+  const badge=b.status==='validated'?'Gage validé':b.status==='lost'?`Perdu par ${b.loserName}`:'En cours';
   return `<section class="bet-card">
    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
     <div style="min-width:0"><span class="wish-cat">${esc(badge)}</span><div class="goal-title" style="margin-top:2px">${esc(b.title)}</div><p class="mut" style="font-size:12.5px;margin-top:2px">Gage : ${esc(b.stake)}</p></div>
@@ -3971,12 +3985,12 @@ function capsulesBodyHtml(g){
  const list=g.capsules.length?g.capsules.map(c=>{
   const unlocked=today>=c.unlockDate,opened=!!c.openedBy?.[me];
   let body='';
-  if(!unlocked)body=`<p class="mut" style="font-size:12.5px">🔒 Verrouillée jusqu’au ${esc(c.unlockDate)} (chiffrée dans le salon)</p>`;
-  else if(!opened)body=`<button class="btn sm" data-a="opencapsule:${c.id}">Ouvrir la capsule ✉️</button>`;
+  if(!unlocked)body=`<p class="mut" style="font-size:12.5px">Verrouillée jusqu’au ${esc(c.unlockDate)} (chiffrée dans le salon)</p>`;
+  else if(!opened)body=`<button class="btn sm" data-a="opencapsule:${c.id}">Ouvrir la capsule</button>`;
   else body=`<p style="font-size:14px;line-height:1.45">${esc(c.body)}</p>`;
   return `<section class="cap-card${unlocked?'':' locked'}">
    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
-    <div style="min-width:0"><span class="cap-seal">${unlocked?'🔓 Déverrouillée':'⏳ '+esc(c.unlockDate)}</span><div class="goal-title" style="margin-top:2px">${esc(c.title)}</div><p class="mut" style="font-size:11.5px">Par ${esc(c.byName)}</p></div>
+    <div style="min-width:0"><span class="cap-seal">${unlocked?ICO.lock+' Déverrouillée':ICO.clock+' '+esc(c.unlockDate)}</span><div class="goal-title" style="margin-top:2px">${esc(c.title)}</div><p class="mut" style="font-size:11.5px">Par ${esc(c.byName)}</p></div>
     <button class="ibtn" data-a="delcapsule:${c.id}" aria-label="Supprimer">✕</button>
    </div>${body}
   </section>`;
@@ -4005,8 +4019,8 @@ function setupSheetHtml(){
  const tabSeg=`<div class="seg" role="tablist"><button role="tab" aria-selected="${SETUP_TAB==='aov'}" class="${SETUP_TAB==='aov'?'on':''}" data-a="setuptab:aov">Action ou Vérité</button><button role="tab" aria-selected="${SETUP_TAB==='exp'}" class="${SETUP_TAB==='exp'?'on':''}" data-a="setuptab:exp">Expériences</button></div>`;
  const body=SETUP_TAB==='exp'
   ?`<div class="exp-list">
-   <button class="exp-row" data-a="startblackcard"><span class="exp-ico">🖤</span><span class="exp-txt"><b>La Carte Noire</b><small>1 fois par mois · 3 min d’écoute</small></span><span class="chev">›</span></button>
-   <button class="exp-row" data-a="view:ludo"><span class="exp-ico">🎲</span><span class="exp-txt"><b>Ludo 2D en duo</b><small>Plateau synchronisé avec votre partenaire</small></span><span class="chev">›</span></button>
+   <button class="exp-row" data-a="startblackcard"><span class="exp-ico">${ICO.blackcard}</span><span class="exp-txt"><b>La Carte Noire</b><small>1 fois par mois · 3 min d’écoute</small></span><span class="chev">›</span></button>
+   <button class="exp-row" data-a="view:ludo"><span class="exp-ico">${ICO.ludo}</span><span class="exp-txt"><b>Ludo 2D en duo</b><small>Plateau synchronisé avec votre partenaire</small></span><span class="chev">›</span></button>
   </div>`
   :`<div class="sheet-row"><span class="sheet-lbl">Ambiance (${esc(relCfg(g).label)})</span><div class="theme-grid">${thBtns}</div></div>
   <div class="sheet-row"><span class="sheet-lbl">Chrono</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${TIMERS.map(sec=>`<button class="${SETUP_CFG.timer===sec?'on':''}" data-a="settimer:${sec}">${sec?sec+'s':'Off'}</button>`).join('')}</div></div>
@@ -4015,7 +4029,7 @@ function setupSheetHtml(){
    <div class="sheet-row"><span class="sheet-lbl">Jokers</span><div class="seg seg3">${JOKERS_OPT.map(n=>`<button class="${SETUP_CFG.jokers===n?'on':''}" data-a="setjokers:${n}">${n}</button>`).join('')}</div></div>
   </div>
   <button class="btn" data-a="startgame">Lancer la partie</button>
-  <button class="link" style="justify-self:center" data-a="openlimits">${isCouple&&!piqOk?'🌶️ Confort, limites & Mode Piquant ›':'Confort & limites ›'}</button>`;
+  <button class="link" style="justify-self:center" data-a="openlimits">${isCouple&&!piqOk?'Confort, limites & Mode Piquant ›':'Confort & limites ›'}</button>`;
  return `<div class="sheet-bg" data-a="cancelsetup"><div class="sheet-card sheet-scroll" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Jouer à deux</h2><button class="ibtn" data-a="cancelsetup" aria-label="Fermer">✕</button></div>
@@ -4112,7 +4126,7 @@ function chat(){
    const extra=pinnedDates.length>1?`<span class="pin-strip-more">+${pinnedDates.length-1}</span>`:'';
    pinEl.innerHTML=`<button class="pin-strip" data-a="opendates"><span class="pin-strip-l">${ICO.cal}<span class="pin-strip-title">${esc(topPin.it.title)}</span>${extra}</span><span class="pin-strip-r"><span class="pin-strip-date">${esc(topPin.info.shortDate)}</span><span class="date-badge${topPin.info.cls?' '+topPin.info.cls:''}">${esc(topPin.info.badge)}</span></span></button>`;
   }else if(!myDailyDone){
-   pinEl.innerHTML=`<button class="ritual-strip" data-a="openritual"><span class="pin-strip-l"><span>☀️</span><span class="pin-strip-title">Carte du jour · ${esc(fmtCardText(dc.text||dc.q,g))}</span></span><span class="rel-pill">À répondre ›</span></button>`;
+   pinEl.innerHTML=`<button class="ritual-strip" data-a="openritual"><span class="pin-strip-l">${ICO.sun}<span class="pin-strip-title">Carte du jour · ${esc(fmtCardText(dc.text||dc.q,g))}</span></span><span class="rel-pill">À répondre ›</span></button>`;
   }else{
    pinEl.innerHTML='';
   }
@@ -4122,7 +4136,7 @@ function chat(){
  const starSet=new Set(g.moments.map(x=>x.id));
  const favSet=new Set((g.favorites||[]).map(x=>x.text));
  const yd=prev(s.t);let last='',h='';
- if(!o)h+=`<div class="inv-strip"><span>${esc(rel.emoji)} ${esc(g.duoName||rel.label)} · Code <b>${room}</b></span><div class="inv-acts"><button class="row-act" data-a="copy">Copier</button><button class="row-act" data-a="shareinvite">Partager</button></div></div>`;
+ if(!o)h+=`<div class="inv-strip"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${relIcon(g.relation||'couple')}<span>${esc(g.duoName||rel.label)} · Code <b>${room}</b></span></span><div class="inv-acts"><button class="row-act" data-a="copy">Copier</button><button class="row-act" data-a="shareinvite">Partager</button></div></div>`;
  g.msgs.forEach((m,idx)=>{
   const d=dayKey(g.tz,new Date(m.ts));
   if(d!==last){last=d;h+=`<div class="sysm">${d===s.t?'Aujourd’hui':d===yd?'Hier':new Date(m.ts).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:g.tz})}</div>`}
@@ -4151,12 +4165,12 @@ function chat(){
    h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}"><div class="b ${m.by===me?'me':'th'}" data-a="selmsg:${m.id}">${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${BTAIL}</div>${renderReacts(m,starred)}</div>`;
   }else if(m.k==='card'){
    const w=g.players.find(p=>p.id===m.by),th=AMBIANCES[m.theme]?.label;
-   const klbl=m.duel?'Duel chrono ⚡':m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question';
+   const klbl=m.duel?'Duel chrono':m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question';
    const hint=m.type==='action'?cardHint(m.t||''):'';
    const isFav=favSet.has(m.t);
    const prefHtml=m.type==='prefer'&&m.a&&m.b?`<div class="pref-opts"><div class="pref-opt"><b>Option A</b>${esc(m.a)}</div><div class="pref-opt"><b>Option B</b>${esc(m.b)}</div></div>`:'';
    const favBtn=`<button class="ibtn${isFav?' on':''}" style="position:absolute;top:8px;right:8px" data-a="favcard:${m.id}" title="Favori" aria-label="Favori">${isFav?ICO.starOn:ICO.star}</button>`;
-   h+=`<div class="cardw"><div class="cardm" style="position:relative" data-a="selmsg:${m.id}">${favBtn}<p class="eyebrow">${klbl}${th?' · '+esc(th):''}${hint?' · '+hint:''} · ${esc(w?.name||'')}</p>${m.duel?'<span class="duel-badge" style="justify-self:center">⚡ Plus rapide gagne</span>':''}<p class="q">${m.type==='prefer'?esc(m.t):`“${esc(m.t)}”`}</p>${prefHtml}</div>${renderReacts(m,starred)}</div>`;
+   h+=`<div class="cardw"><div class="cardm" style="position:relative" data-a="selmsg:${m.id}">${favBtn}<p class="eyebrow">${klbl}${th?' · '+esc(th):''}${hint?' · '+hint:''} · ${esc(w?.name||'')}</p>${m.duel?'<span class="duel-badge" style="justify-self:center">Plus rapide gagne</span>':''}<p class="q">${m.type==='prefer'?esc(m.t):`“${esc(m.t)}”`}</p>${prefHtml}</div>${renderReacts(m,starred)}</div>`;
   }else if(m.k==='quiz'){
    if(m.mode==='know_me'){
     const subs=m.submissions||{},qs=m.questions||[];
@@ -4185,7 +4199,7 @@ function chat(){
      const p1=g.players[0],p2=g.players[1];
      const n1=g.players.find(x=>x.id===votes[p1.id])?.name||'',n2=g.players.find(x=>x.id===votes[p2.id])?.name||'';
      const match=votes[p1.id]===votes[p2.id];
-     qBody=`<div class="quiz-res"><div class="quiz-pick"><b>${esc(p1.name)}</b>${esc(n1)}</div><div class="quiz-pick"><b>${esc(p2.name)}</b>${esc(n2)}</div></div><span class="quiz-badge ${match?'match':'split'}">${match?'Accord parfait ♥':'Avis partagés'}</span>`;
+     qBody=`<div class="quiz-res"><div class="quiz-pick"><b>${esc(p1.name)}</b>${esc(n1)}</div><div class="quiz-pick"><b>${esc(p2.name)}</b>${esc(n2)}</div></div><span class="quiz-badge ${match?'match':'split'}">${match?'Accord parfait':'Avis partagés'}</span>`;
     }else{
      qBody=`<div class="quiz-wait">Carte archivée</div>`;
     }
@@ -4213,7 +4227,7 @@ function chat(){
    h+=`<div class="cardw"><div class="cardm" data-a="selmsg:${m.id}"><p class="eyebrow">Le Miroir · Angles morts</p><p class="q">Comment chacun se perçoit vs l’autre</p>${mBody}</div>${renderReacts(m,starred)}</div>`;
   }else if(m.k==='blackcard'){
    const step=m.step||0,sp=g.players[step]?.name||otherName(g);
-   const rOpts=['Merci pour ta confiance 🤍','Je te comprends','Prenons un câlin'];
+   const rOpts=['Merci pour ta confiance','Je te comprends','Prenons un moment'];
    const rList=Object.entries(m.react||{}).map(([pid,txt])=>`<span class="rel-pill">${esc(g.players.find(p=>p.id===pid)?.name||'')}: ${esc(txt)}</span>`).join('');
    let bcFoot='';
    if(step<2){
@@ -4238,10 +4252,10 @@ function chat(){
    }
    h+=`<div class="cardw"><div class="cardm"><p class="eyebrow">Quête IRL · ${esc(m.title||'Dans la vraie vie')}</p><p class="q">${esc(m.t)}</p>${qFoot}</div></div>`;
   }else if(m.k==='memory'){
-   const reacts=Object.entries(m.reactions||{}).map(([pid,st])=>`<span class="rel-pill">${esc(g.players.find(p=>p.id===pid)?.name||'')}: ${st==='same'?'Toujours vrai ✓':'Ça a évolué 🌱'}</span>`).join('');
-   h+=`<div class="cardw"><div class="mem-card"><p class="eyebrow">Archive du Lien · ${fmtDate(m.origTs||m.ts)}</p><p class="q">“${esc(m.q)}”</p><p class="mut" style="font-size:13px">${esc(m.who||'')} disait : ${esc(m.answer||'')}</p><div class="grid2"><button class="btn line sm" data-a="memreact:${m.id}|same">Toujours vrai ✓</button><button class="btn line sm" data-a="memreact:${m.id}|changed">Ça a évolué 🌱</button></div>${reacts?`<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">${reacts}</div>`:''}</div></div>`;
+   const reacts=Object.entries(m.reactions||{}).map(([pid,st])=>`<span class="rel-pill">${esc(g.players.find(p=>p.id===pid)?.name||'')}: ${st==='same'?'Toujours vrai':'Ça a évolué'}</span>`).join('');
+   h+=`<div class="cardw"><div class="mem-card"><p class="eyebrow">Archive du Lien · ${fmtDate(m.origTs||m.ts)}</p><p class="q">“${esc(m.q)}”</p><p class="mut" style="font-size:13px">${esc(m.who||'')} disait : ${esc(m.answer||'')}</p><div class="grid2"><button class="btn line sm" data-a="memreact:${m.id}|same">Toujours vrai</button><button class="btn line sm" data-a="memreact:${m.id}|changed">Ça a évolué</button></div>${reacts?`<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">${reacts}</div>`:''}</div></div>`;
   }else if(m.k==='capsule'){
-   h+=`<div class="cardw"><div class="cardm"><span class="cap-seal" style="justify-self:center">✉️ Capsule temporelle · ${esc(m.unlockDate)}</span><p class="q">${esc(m.title)}</p><button class="btn line sm" data-a="view:capsules">Voir les capsules</button></div></div>`;
+   h+=`<div class="cardw"><div class="cardm"><span class="cap-seal" style="justify-self:center">${ICO.mail} Capsule temporelle · ${esc(m.unlockDate)}</span><p class="q">${esc(m.title)}</p><button class="btn line sm" data-a="view:capsules">Voir les capsules</button></div></div>`;
   }else if(m.k==='decide'){
    const w=g.players.find(p=>p.id===m.by),isCoin=m.kind==='coin';
    const subTxt=isCoin?'Pile ou face':`${esc(m.a||'')} vs ${esc(m.b||'')}`;
@@ -4271,7 +4285,7 @@ function chat(){
 
  const m=g.game,t=m?.turn,cur=m&&g.players[m.cur],oth=g.players.find(p=>p.id!==cur?.id);let p='';
  if(s.urgent&&!s.ok&&o){
-  p+=`<div class="urg-bar">${s.canFreeze?`❄️ Bouclier prêt · Envoie un message aujourd’hui pour sauver ${s.n} j`:`⏳ Plus que ${s.timeLeft} pour sauver votre flamme de ${s.n} j`}</div>`;
+  p+=`<div class="urg-bar">${s.canFreeze?`${ICO.shield} Bouclier prêt · Envoie un message aujourd’hui pour sauver ${s.n} j`:`${ICO.clock} Plus que ${s.timeLeft} pour sauver votre flamme de ${s.n} j`}</div>`;
  }
  if(m){
   const curAmb=resolveAmbiance(m.theme,g);
@@ -4288,7 +4302,7 @@ function chat(){
    if(t.duration){p+=`<div class="tmeta"><span id="timer-val">${ICO.clock} ${t.duration}s</span><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div><div class="tbar"><div id="timer-bar" class="tfill" style="width:100%"></div></div>`}
    else{p+=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div>`}
    if(t.duel){
-    p+=`<button class="btn" data-a="dueldone">⚡ J’ai réussi le duel !</button>`;
+    p+=`<button class="btn" data-a="dueldone">J’ai réussi le duel</button>`;
     if(t.pid===me)p+=`<div class="qacts"><button class="link" data-a="pass">Passer (sans pénalité)</button><button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
    }else if(t.pid===me){
     if(t.type==='prefer'){
