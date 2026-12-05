@@ -725,6 +725,7 @@ function sanitizeRoomState(raw) {
     const allowedStyles = new Set(['classic', 'solid', 'ring', 'status', 'vip', 'unique']);
     const allowedColors = new Set(['violet', 'gold', 'ruby', 'ocean', 'emerald', 'sunset', 'slate']);
     const allowedBadges = new Set(['star', 'heart', 'flame', 'bolt', 'moon', 'diamond']);
+    const allowedAnims = new Set(['none', 'pulse', 'spin', 'float', 'shine', 'spark', 'beat']);
     const clean = {};
     for (const [pid, pr] of Object.entries(raw.profiles).slice(0, 4)) {
       if (!ID_RE.test(pid) || !pr || typeof pr !== 'object' || Array.isArray(pr)) continue;
@@ -738,6 +739,7 @@ function sanitizeRoomState(raw) {
         style: allowedStyles.has(pr.style) ? pr.style : 'classic',
         color: allowedColors.has(pr.color) ? pr.color : 'violet',
         badge: allowedBadges.has(pr.badge) ? pr.badge : 'star',
+        anim: allowedAnims.has(pr.anim) ? pr.anim : 'none',
         bio: typeof pr.bio === 'string' ? pr.bio.trim().slice(0, 60) : '',
         updatedAt: Number.isFinite(pr.updatedAt) ? Math.max(0, Math.floor(pr.updatedAt)) : 0,
       };
