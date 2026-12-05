@@ -6788,27 +6788,23 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   display:block;
   border:0;
   padding:0;
-  height:96px;
+  height:84px;
   width:100%;
   overflow:hidden;
-  background:
-    radial-gradient(circle at 28% 20%,color-mix(in srgb,var(--pav-hi) 46%,transparent),transparent 65%),
-    radial-gradient(circle at 78% 70%,color-mix(in srgb,var(--pav-c) 38%,transparent),transparent 68%),
-    var(--surface-2);
+  background:var(--surface-2);
   border-bottom:1px solid var(--line);
 }
-.pcard-banner.has-img,
-.pcard-banner.has-preset{
-  height:126px;
+.pcard-banner.has-img{
+  height:132px;
+  cursor:pointer;
 }
-.pcard-banner.has-img{cursor:pointer}
 .pcard-banner.has-img::after,
 .acct-banner.has-img::after,
 .pst-ban-cover.has-img::after{
   content:'';
   position:absolute;
   inset:0;
-  background:linear-gradient(to bottom,rgba(0,0,0,.12) 0%,transparent 38%,rgba(0,0,0,.18) 100%);
+  background:linear-gradient(to bottom,rgba(0,0,0,.1) 0%,transparent 36%,rgba(0,0,0,.18) 100%);
   pointer-events:none;
 }
 .pban-img{
@@ -6825,14 +6821,11 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 .acct-banner{
   position:relative;
   width:100%;
-  height:112px;
+  height:118px;
   border-radius:20px;
   overflow:hidden;
   border:1px solid var(--line);
-  background:
-    radial-gradient(circle at 22% 18%,color-mix(in srgb,var(--pav-hi) 38%,transparent),transparent 62%),
-    radial-gradient(circle at 82% 76%,color-mix(in srgb,var(--pav-c) 32%,transparent),transparent 66%),
-    var(--surface-2);
+  background:var(--surface-2);
 }
 .acct-hero.has-banner .acct-av-btn{
   margin-top:-48px;
@@ -6853,7 +6846,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   padding:0 10px;
   border-radius:999px;
   border:1px solid rgba(255,255,255,.28);
-  background:rgba(15,15,20,.46);
+  background:rgba(15,15,20,.5);
   color:#fff;
   font-size:11.5px;
   font-weight:600;
@@ -6863,12 +6856,17 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   cursor:pointer;
   transition:transform .14s var(--ease-out),background .14s;
 }
+.acct-banner:not(.has-img) .acct-ban-btn{
+  background:var(--card-bg);
+  color:var(--text);
+  border-color:var(--line);
+}
 .acct-ban-btn:active{transform:scale(.94)}
 
-/* Studio profil — Bannière tab preview & presets */
+/* Studio profil — Bannière tab preview & photo gallery */
 .pst-stage.mode-ban{gap:14px}
 .pst-ban-card{
-  width:min(100%,340px);
+  width:min(100%,344px);
   border-radius:20px;
   overflow:hidden;
   background:var(--card-bg);
@@ -6878,13 +6876,18 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 .pst-ban-cover{
   position:relative;
   width:100%;
-  height:108px;
+  height:116px;
   overflow:hidden;
-  background:
-    radial-gradient(circle at 26% 20%,color-mix(in srgb,var(--pav-hi) 46%,transparent),transparent 65%),
-    radial-gradient(circle at 78% 72%,color-mix(in srgb,var(--pav-c) 38%,transparent),transparent 68%),
-    var(--surface-2);
+  display:grid;
+  place-items:center;
+  background:var(--surface-2);
   border-bottom:1px solid var(--line);
+}
+.pst-ban-empty{
+  font-size:11.5px;
+  font-weight:500;
+  color:var(--muted);
+  margin-bottom:16px;
 }
 .pst-ban-tag{
   position:absolute;
@@ -6937,7 +6940,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   display:flex;
   flex-direction:column;
   gap:10px;
-  padding:4px 12px 2px;
+  padding:2px 12px 2px;
 }
 .pst-ban-presets{
   display:flex;
@@ -6949,43 +6952,79 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 .pst-ban-presets::-webkit-scrollbar{display:none}
 .pst-ban-sw{
   position:relative;
-  flex:0 0 68px;
-  height:42px;
+  flex:0 0 84px;
+  height:52px;
+  padding:0;
   border-radius:12px;
   border:2px solid transparent;
+  background:var(--surface-2);
   cursor:pointer;
+  overflow:hidden;
+  transition:transform .14s var(--ease-out),border-color .14s,box-shadow .14s;
+}
+.pst-ban-sw img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  display:block;
+}
+.pst-ban-sw:not(.none)::after{
+  content:'';
+  position:absolute;
+  inset:0;
+  background:linear-gradient(to top,rgba(0,0,0,.58) 0%,transparent 58%);
+  pointer-events:none;
+}
+.pst-ban-sw.none{
+  flex-basis:64px;
   display:flex;
-  align-items:flex-end;
+  flex-direction:column;
+  align-items:center;
   justify-content:center;
-  padding:0 4px 4px;
-  color:#fff;
+  gap:2px;
+  border-color:var(--line);
+  color:var(--muted);
+}
+.pst-ban-none-ico{
+  font-size:15px;
+  line-height:1;
+}
+.pst-ban-lbl{
+  position:absolute;
+  left:4px;
+  right:4px;
+  bottom:4px;
+  z-index:1;
   font-size:9.5px;
   font-weight:600;
-  text-shadow:0 1px 3px rgba(0,0,0,.55);
+  color:#fff;
+  text-align:center;
+  white-space:nowrap;
   overflow:hidden;
-  transition:transform .14s var(--ease-out),border-color .14s;
+  text-overflow:ellipsis;
+  text-shadow:0 1px 2px rgba(0,0,0,.6);
 }
-.pst-ban-sw.auto{
-  background:
-    radial-gradient(circle at 26% 20%,color-mix(in srgb,var(--pav-hi) 56%,transparent),transparent 70%),
-    radial-gradient(circle at 78% 72%,color-mix(in srgb,var(--pav-c) 46%,transparent),transparent 72%),
-    var(--surface-2);
-  color:var(--text);
+.pst-ban-sw.none .pst-ban-lbl{
+  position:static;
+  color:var(--muted);
   text-shadow:none;
-  border-color:var(--line);
 }
 .pst-ban-sw.on{
   border-color:var(--text);
   transform:translateY(-1px);
-  box-shadow:0 4px 12px rgba(0,0,0,.18);
+  box-shadow:0 4px 12px rgba(0,0,0,.2);
 }
 .pst-ban-sw svg{
   position:absolute;
   top:4px;
-  right:5px;
-  width:12px;
-  height:12px;
-  filter:drop-shadow(0 1px 2px rgba(0,0,0,.45));
+  right:4px;
+  z-index:2;
+  width:13px;
+  height:13px;
+  padding:1.5px;
+  border-radius:50%;
+  background:rgba(0,0,0,.55);
+  color:#fff;
 }
 .pst-ban-pos{
   display:flex;

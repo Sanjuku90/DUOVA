@@ -726,7 +726,7 @@ function sanitizeRoomState(raw) {
     const allowedColors = new Set(['violet', 'gold', 'ruby', 'ocean', 'emerald', 'sunset', 'slate']);
     const allowedBadges = new Set(['star', 'heart', 'flame', 'bolt', 'moon', 'diamond']);
     const allowedAnims = new Set(['none', 'pulse', 'shine', 'spark']);
-    const allowedBanners = new Set(['', 'obsidian', 'sunset', 'aurora', 'ocean', 'rose', 'forest', 'sand']);
+    const allowedBanners = new Set(['', 'clouds', 'tokyo', 'ocean', 'stars', 'linen', 'palms']);
     const clean = {};
     for (const [pid, pr] of Object.entries(raw.profiles).slice(0, 4)) {
       if (!ID_RE.test(pid) || !pr || typeof pr !== 'object' || Array.isArray(pr)) continue;
