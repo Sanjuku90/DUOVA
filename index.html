@@ -36,6 +36,7 @@
 </div>
 <div id="toast"></div>
 <script src="/cards.js"></script>
+<script type="module" src="/ludo/duo-bridge.js"></script>
 <script>
 const WISH_CATS={sortie:'Sortie',film:'Film',defi:'Défi',autre:'Envie'};
 const DATE_CATS={retrouvailles:'Retrouvailles',anniv:'Anniversaire',voyage:'Voyage',autre:'Date clé'};
@@ -82,12 +83,12 @@ async function deriveE2eeKey(rkey){
 async function encryptRoomState(g,rkey){
  if(!rkey||!window.crypto?.subtle)return g;
  const key=await deriveE2eeKey(rkey),iv=crypto.getRandomValues(new Uint8Array(12));
- const payload={tz:g.tz,msgs:g.msgs,game:g.game,streak:g.streak,custom:g.custom,seen:g.seen,stats:g.stats,moments:g.moments,history:g.history,wishlist:g.wishlist,dates:g.dates,goals:g.goals,appearance:g.appearance};
+ const payload={tz:g.tz,msgs:g.msgs,game:g.game,streak:g.streak,custom:g.custom,seen:g.seen,stats:g.stats,moments:g.moments,history:g.history,wishlist:g.wishlist,dates:g.dates,goals:g.goals,appearance:g.appearance,ludo:g.ludo};
  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(payload)));
- const last=[...(g.msgs||[])].reverse().find(m=>m.k==='m'||m.k==='card'||m.k==='quiz'||m.k==='decide');
+ const last=[...(g.msgs||[])].reverse().find(m=>m.k==='m'||m.k==='card'||m.k==='quiz'||m.k==='decide'||m.k==='ludo');
  return {
   rev:g.rev||0,players:g.players,host:g.host,
-  cipher:{v:1,iv:b64Enc(iv),ct:b64Enc(ct),...(last?{lastId:String(last.id||'').slice(0,32),lastBy:String(last.by||'').slice(0,64),lastKind:(last.k==='card'||last.k==='quiz'||last.k==='decide')?'card':'m'}:{})}
+  cipher:{v:1,iv:b64Enc(iv),ct:b64Enc(ct),...(last?{lastId:String(last.id||'').slice(0,32),lastBy:String(last.by||'').slice(0,64),lastKind:(last.k==='card'||last.k==='quiz'||last.k==='decide'||last.k==='ludo')?'card':'m'}:{})}
  };
 }
 async function decryptRoomState(s,rkey){
@@ -302,11 +303,13 @@ function ensureShape(g){
  g.stats=g.stats||{done:0,passed:0,refused:0,actions:0,verites:0,prefers:0,byPlayer:{}};
  g.stats.prefers=g.stats.prefers||0;
  g.stats.byPlayer=g.stats.byPlayer||{};
- g.moments=Array.isArray(g.moments)?g.moments:[];
+ const moments=Array.isArray(g.moments)?g.moments:[];
+ g.moments=moments;
  g.history=Array.isArray(g.history)?g.history:[];
  g.wishlist=Array.isArray(g.wishlist)?g.wishlist:[];
  g.dates=Array.isArray(g.dates)?g.dates:[];
  g.goals=Array.isArray(g.goals)?g.goals:[];
+ if(g.ludo&&typeof g.ludo!=='object')g.ludo=null;
  if(g.appearance&&typeof g.appearance==='object'){
   const bb=g.appearance.bubble?normBubble(g.appearance.bubble):null;
   if(bb)g.appearance={bubble:bb};
@@ -590,12 +593,14 @@ function showPulseAnim(isSelf,senderName=''){
 }
 function detach(fromPop=false){
  sendPresence('offline');
+ disposeLudoBoard();
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null};
  cancelRec();cancelVid();stopAudio();room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
  if(!fromPop&&history.state?.duovaRoom){try{history.replaceState(null,'','/')}catch{}}
  loadHome();
 }
 function enter(c,g){
+ disposeLudoBoard();
  room=c;G=ensureShape(g);VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};renderMediaPreview();
  const l=rooms();if(!l.includes(c))localStorage.setItem('aov_rooms',JSON.stringify([...l,c]));
  if(!G._compact)cacheSaveRoom(c,G);
@@ -937,6 +942,7 @@ function msgPreview(m){
  if(m.k==='card')return (m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question')+' : '+(m.t||'');
  if(m.k==='quiz')return 'Qui de nous deux ? : '+(m.t||'');
  if(m.k==='decide')return (m.kind==='coin'?'Pile ou face':'Choix rapide')+' : '+(m.res||'');
+ if(m.k==='ludo')return m.t||'Partie de Ludo 2D';
  if(m.k==='recap')return 'Fin de partie : '+(m.t||'');
  if(m.once)return m.viewed?'Média éphémère ouvert':(m.kind==='video'||m.video?'Vidéo vue unique':'Photo vue unique');
  if(m.video)return 'Capsule vidéo'+(m.dur?` (${m.dur}s)`:'');
@@ -1069,7 +1075,92 @@ const ACT={
  leave(){detach()},
  acct(){ACCT=true;SHOW_SYNC=false;TRANSFER_CODE='';render()},
  back(){ACCT=false;SHOW_SYNC=false;render()},
- view(v){VIEW=v||'chat';MENU=false;PICK_REACT=null;SEL_MSG=null;render()},
+ view(v){VIEW=v||'chat';MENU=false;SETUP=false;PICK_REACT=null;SEL_MSG=null;LUDO_RESET_ASK=false;render()},
+ ludomute(){const apiObj=window.DUOVA_LUDO;if(!apiObj)return;apiObj.setMuted(!apiObj.isMuted());render()},
+ ludoresetask(){LUDO_RESET_ASK=!LUDO_RESET_ASK;render()},
+ async ludostart(){
+  const apiObj=await ensureLudoApi();
+  if(!apiObj||!G||G.players.length<2)return toast('Ton partenaire doit d’abord rejoindre le duo.');
+  LUDO_RESET_ASK=false;
+  const ok=await mut(g=>{
+   if(g.players.length<2)return 'En attente de ton partenaire.';
+   const p0=g.players[0],p1=g.players[1];
+   const game=apiObj.createGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]});
+   g.ludo=game;
+   post(g,{k:'ludo',gameId:game.id,by:me,t:`${name} a lancé une partie de Ludo 2D`});
+   credit(g,me);
+  });
+  if(ok){LUDO_LAST_SEQ=0;LUDO_LOCAL_SEQ=-1;render()}
+ },
+ async ludoroll(){
+  const apiObj=await ensureLudoApi();
+  if(!apiObj||!G?.ludo||LUDO_BUSY)return;
+  if(G.ludo.phase!=='roll'||G.ludo.players[G.ludo.turnSeat]?.pid!==me)return;
+  let rollSeq=-1,rolledVal=null;
+  const ok=await mut(g=>{
+   if(!g.ludo||g.ludo.phase!=='roll'||g.ludo.players[g.ludo.turnSeat]?.pid!==me)return false;
+   const r=apiObj.rollDice(g.ludo);
+   if(!r.ok)return false;
+   rollSeq=g.ludo.seq;
+   rolledVal=r.value;
+   LUDO_LOCAL_SEQ=rollSeq;
+  });
+  if(ok&&rolledVal){
+   LUDO_BUSY=true;
+   LUDO_ROLLING=true;
+   LUDO_ROLL_FACE=((rolledVal+2)%6)+1;
+   apiObj.playDiceRoll();
+   render();
+   let ticks=0;
+   clearInterval(LUDO_ROLL_TIMER);
+   LUDO_ROLL_TIMER=setInterval(()=>{
+    ticks+=1;
+    LUDO_ROLL_FACE=((rolledVal+ticks)%6)+1;
+    const dEl=$('ludo-die-btn');
+    if(dEl)dEl.innerHTML=apiObj.renderDieSvg(LUDO_ROLL_FACE);
+    if(ticks>=4){
+     clearInterval(LUDO_ROLL_TIMER);
+     LUDO_ROLLING=false;
+     LUDO_BUSY=false;
+     render();
+    }
+   },90);
+  }
+ },
+ async ludomove(pawnIdx){
+  const apiObj=await ensureLudoApi();
+  if(!apiObj||!G?.ludo||LUDO_BUSY)return;
+  if(G.ludo.phase!=='move'||G.ludo.players[G.ludo.turnSeat]?.pid!==me)return;
+  let moveInfo=null;
+  const ok=await mut(g=>{
+   if(!g.ludo||g.ludo.phase!=='move'||g.ludo.players[g.ludo.turnSeat]?.pid!==me)return false;
+   const r=apiObj.applyMove(g.ludo,pawnIdx);
+   if(!r.ok)return false;
+   moveInfo=r;
+   LUDO_LOCAL_SEQ=g.ludo.seq;
+   credit(g,me);
+   if(r.gameOver){
+    const champ=g.ludo.players[g.ludo.winners[0]];
+    post(g,{k:'recap',game:'ludo',t:`${champ.name} remporte le Ludo 2D`,scores:g.ludo.players.map(pl=>({name:pl.name,score:pl.pawns.filter(s=>s===apiObj.GOAL_STEP).length}))});
+   }
+  });
+  if(ok&&moveInfo){
+   LUDO_BUSY=true;
+   const mv=ok.ludo.lastMove;
+   if(mv?.fromStep<0)apiObj.playHop(0);
+   LUDO_PENDING_ANIM=mv;
+   render();
+   const steps=mv.fromStep<0?1:Math.max(1,mv.toStep-mv.fromStep);
+   const ms=Math.min(steps*128+120,920);
+   setTimeout(()=>{
+    if(moveInfo.captures.length)apiObj.playCapture();
+    if(moveInfo.reachedGoal)apiObj.playGoal();
+    if(moveInfo.gameOver){apiObj.playWin();celebrate()}
+    LUDO_BUSY=false;
+    if(room&&VIEW==='ludo')render();
+   },ms);
+  }
+ },
  togglemenu(){MENU=!MENU;render()},
  selmsg(id){
   const now=Date.now();
@@ -2140,7 +2231,8 @@ const ICO={
  pin:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4l5 5-3.5 3.5L17 17l-4.5-4.5L7 18l-1-1 5.5-5.5L7 7l4.5.5z"/></svg>',
  piggy:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 11c0-3.5-3-6-7-6-3.2 0-5.8 1.6-6.7 4H3v3.5h2.1c.4 1.4 1.3 2.6 2.4 3.4V19h3v-1.8c.5.1 1 .2 1.5.2.5 0 1-.1 1.5-.2V19h3v-2.8c1.5-1.1 2.5-2.9 2.5-5.2z"/><circle cx="15.5" cy="9.5" r=".8" fill="currentColor"/><path d="M10 8h4"/></svg>',
  sun:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
- moon:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'
+ moon:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+ ludo:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3.5"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>'
 };
 const BTAIL='<svg class="btail" viewBox="0 0 22 22" aria-hidden="true"><path fill="currentColor" d="M0 22L16 4C16 12.5 17.8 18 21.3 20.5C21.8 20.8 21.6 21.7 20.9 21.8C15.2 22 7.5 22 0 22Z"/></svg>';
 const ini=n=>esc([...(n||'?')][0].toUpperCase());
@@ -2303,14 +2395,156 @@ function render(){
   const dismissInv=inv?`<button class="link ctr" data-a="cancelinvite">Ignorer l’invitation</button>`:'';
   return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><section class="onb-panel"><div class="seg" role="tablist"><button role="tab" aria-selected="${ONB_TAB==='new'}" class="${ONB_TAB==='new'?'on':''}" data-a="onbtab:new">Nouveau</button><button role="tab" aria-selected="${ONB_TAB==='import'}" class="${ONB_TAB==='import'?'on':''}" data-a="onbtab:import">Importer</button></div>${tabBody}</section>${dismissInv}${installCta}</div>${iosModalHtml()}`);
  }
- if(!room&&PENDING_JOIN&&!ACCT){return inviteAcceptView()}
- if(!room){resetChatViewport();return ACCT?account():home()}
+ if(!room&&PENDING_JOIN&&!ACCT){disposeLudoBoard();return inviteAcceptView()}
+ if(!room){disposeLudoBoard();resetChatViewport();return ACCT?account():home()}
+ if(VIEW!=='ludo')disposeLudoBoard();
+ if(VIEW==='ludo')return ludoView();
  if(VIEW==='cards'){resetChatViewport();return cardsView()}
  if(VIEW==='stats'){resetChatViewport();return statsView()}
  if(VIEW==='gallery'){resetChatViewport();return galleryView()}
  if(VIEW==='wishlist'){resetChatViewport();return wishlistView()}
  if(VIEW==='goals'){resetChatViewport();return goalsView()}
  chat()
+}
+
+let LUDO_BOARD=null,LUDO_HOST=null,LUDO_LAST_SEQ=-1,LUDO_LOCAL_SEQ=-1,LUDO_BUSY=false,LUDO_ROLLING=false,LUDO_ROLL_FACE=null,LUDO_ROLL_TIMER=0,LUDO_PENDING_ANIM=null,LUDO_RESET_ASK=false;
+function ensureLudoApi(){
+ if(window.DUOVA_LUDO)return Promise.resolve(window.DUOVA_LUDO);
+ return import('/ludo/duo-bridge.js').then(m=>m.DUOVA_LUDO||window.DUOVA_LUDO);
+}
+function disposeLudoBoard(){
+ clearInterval(LUDO_ROLL_TIMER);LUDO_ROLL_TIMER=0;LUDO_BUSY=false;LUDO_ROLLING=false;LUDO_PENDING_ANIM=null;LUDO_RESET_ASK=false;
+ if(LUDO_BOARD){try{LUDO_BOARD.dispose()}catch{}LUDO_BOARD=null}
+ LUDO_HOST=null;LUDO_LAST_SEQ=-1;LUDO_LOCAL_SEQ=-1;
+}
+function isDarkStudio(){
+ return THEME_MODE==='dark'||(!THEME_MODE&&window.matchMedia('(prefers-color-scheme: dark)').matches);
+}
+function ludoView(){
+ const g=ensureShape(G);
+ const apiObj=window.DUOVA_LUDO;
+ if(!apiObj){
+  ensureLudoApi().then(()=>{if(room&&VIEW==='ludo')render()}).catch(()=>{toast('Impossible de charger le plateau.')});
+ }
+ const needInit=app.dataset.m!==room||app.dataset.v!=='ludo'||!$('ludo-stage')||!$('ludo-dock');
+ if(needInit){
+  disposeLudoBoard();
+  resetChatViewport();
+  app.dataset.m=room;app.dataset.v='ludo';app.className='ludo-duo';
+  app.innerHTML=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Ludo</span><div class="top-acts"><button id="ludo-mute-btn" class="ludo-icon-btn" data-a="ludomute" aria-label="Son"></button><button id="ludo-new-btn" class="ludo-txt-btn" data-a="ludoresetask">Nouvelle</button></div></header><div id="ludo-players" class="ludo-players"></div><div class="ludo-stage-wrap"><div id="ludo-stage" class="ludo-stage" aria-label="Plateau Ludo 2D"></div></div><div id="ludo-dock" class="ludo-dock"></div>`;
+ }
+ const stage=$('ludo-stage'),pBox=$('ludo-players'),dock=$('ludo-dock'),muteBtn=$('ludo-mute-btn'),newBtn=$('ludo-new-btn');
+ if(muteBtn&&apiObj){
+  const muted=apiObj.isMuted();
+  muteBtn.setAttribute('aria-label',muted?'Activer le son':'Couper le son');
+  muteBtn.title=muted?'Son coupé':'Son activé';
+  muteBtn.innerHTML=muted?'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>':'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+ }
+ if(newBtn){
+  newBtn.style.display=g.players.length>=2&&g.ludo?'':'none';
+  newBtn.textContent=LUDO_RESET_ASK?'Annuler':'Nouvelle';
+ }
+
+ if(apiObj&&stage&&(!LUDO_BOARD||LUDO_HOST!==stage)){
+  LUDO_HOST=stage;
+  LUDO_BOARD=apiObj.createLudoBoard2D(stage,{
+   onCenterClick:()=>ACT.ludoroll(),
+   onPawnClick:(_colorIdx,pawnIdx)=>ACT.ludomove(pawnIdx)
+  });
+ }
+ if(LUDO_BOARD)LUDO_BOARD.setStudioTheme(isDarkStudio()?'obsidian':'alabaster');
+
+ const p0=g.players[0],p1=g.players[1];
+ const game=g.ludo;
+
+ const renderPips=(done)=>{
+  let h='';
+  for(let i=0;i<4;i++)h+=`<span class="ludo-pip${i<done?' done':''}"></span>`;
+  return `<span class="ludo-pips" aria-hidden="true">${h}</span>`;
+ };
+
+ if(!p1){
+  if(pBox)pBox.innerHTML=`<div class="ludo-pcard on"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0?.name||'Vous')}</span><span class="ludo-ptag">Prêt</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">Partenaire</span><span class="ludo-ptag">En attente</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
+  if(LUDO_BOARD&&apiObj)LUDO_BOARD.syncState(apiObj.createGame({mode:'duo',playerNames:[p0?.name||'Vous','Partenaire'],playerIds:[p0?.id]}),[],{canInteract:false,viewerSeatIdx:0});
+  if(dock){
+   dock.classList.remove('my-roll');
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">En attente de ton partenaire</div><div class="ludo-dsub">Partage le lien du duo pour jouer ensemble</div></div><button class="btn" data-a="copy">Copier le lien</button>`;
+  }
+  return;
+ }
+
+ if(!game||!apiObj){
+  if(pBox)pBox.innerHTML=`<div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0.name)}</span><span class="ludo-ptag">${p0.id===me?'Vous':'Ami'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p1.name)}</span><span class="ludo-ptag">${p1.id===me?'Vous':'Ami'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
+  if(LUDO_BOARD&&apiObj)LUDO_BOARD.syncState(apiObj.createGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]}),[],{canInteract:false,viewerSeatIdx:p0.id===me?0:1});
+  if(dock){
+   dock.classList.add('my-roll');
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">Ludo en duo</div><div class="ludo-dsub">Partie synchronisée avec ${esc(p0.id===me?p1.name:p0.name)}</div></div><button class="btn" data-a="ludostart"${apiObj?'':' disabled'}>Lancer</button>`;
+  }
+  return;
+ }
+
+ const mySeat=game.players.findIndex(pl=>pl.pid===me);
+ const curPlayer=game.players[game.turnSeat];
+ const isMyTurn=game.phase!=='over'&&curPlayer?.pid===me;
+ const canRoll=!LUDO_BUSY&&isMyTurn&&game.phase==='roll';
+ const canPick=!LUDO_BUSY&&isMyTurn&&game.phase==='move';
+ const legal=game.phase==='move'?apiObj.getLegalMoves(game):[];
+
+ if(pBox){
+  pBox.innerHTML=game.players.map(pl=>{
+   const done=pl.pawns.filter(s=>s===apiObj.GOAL_STEP).length;
+   const active=game.phase!=='over'&&game.turnSeat===pl.seatIdx;
+   const col=apiObj.COLORS[pl.colorIdx];
+   const liveName=g.players.find(x=>x.id===pl.pid)?.name||pl.name;
+   const roleTag=active?(pl.pid===me?'À toi de jouer':'Son tour'):(pl.pid===me?'Vous':'Ami');
+   return `<div class="ludo-pcard${active?' on':''}"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,${col.hi},${col.css} 62%,${col.rim})"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(liveName)}</span><span class="ludo-ptag">${roleTag}</span></div></div><div class="ludo-pright">${renderPips(done)}<span class="ludo-pscore">${done}/4</span></div></div>`;
+  }).join('');
+ }
+
+ let animMove=LUDO_PENDING_ANIM;
+ LUDO_PENDING_ANIM=null;
+ const curSeq=game.seq||0;
+ if(!animMove&&LUDO_LAST_SEQ!==-1&&curSeq>LUDO_LAST_SEQ&&curSeq!==LUDO_LOCAL_SEQ){
+  if(game.lastMove&&game.lastMove.seq===curSeq){
+   animMove=game.lastMove;
+   if(animMove.fromStep<0)apiObj.playHop(0);
+   setTimeout(()=>{
+    if(animMove.capturesCount>0)apiObj.playCapture();
+    if(animMove.reachedGoal)apiObj.playGoal();
+    if(animMove.gameOver){apiObj.playWin();celebrate()}
+   },460);
+  }else if(game.lastRoll&&game.lastRoll.seq===curSeq){
+   apiObj.playDiceRoll();
+  }
+ }
+ LUDO_LAST_SEQ=curSeq;
+
+ if(LUDO_BOARD){
+  LUDO_BOARD.syncState(game,isMyTurn?legal:[],{
+   canInteract:canRoll||canPick,
+   viewerSeatIdx:mySeat>=0?mySeat:null,
+   ...(animMove?{animateMove:animMove,onHopStep:i=>apiObj.playHop(i)}:{})
+  });
+ }
+
+ if(dock){
+  dock.classList.toggle('my-roll',canRoll);
+  if(LUDO_RESET_ASK){
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">Recommencer la partie ?</div><div class="ludo-dsub">Remet les 8 pions au départ pour vous deux</div></div><button class="btn line sm" data-a="ludoresetask">Annuler</button><button class="btn sm" data-a="ludostart">Relancer</button>`;
+  }else if(game.phase==='over'){
+   const champ=game.players[game.winners[0]];
+   const champName=g.players.find(x=>x.id===champ?.pid)?.name||champ?.name||'Vainqueur';
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">${esc(champName)} remporte la partie</div><div class="ludo-dsub">Terminé en ${game.turnCount} tours</div></div><button class="btn" data-a="ludostart">Rejouer</button>`;
+  }else{
+   const dieVal=LUDO_ROLLING?LUDO_ROLL_FACE:(game.dice||game.lastRoll?.value||null);
+   const dieSvg=apiObj.renderDieSvg(dieVal,{highlight:dieVal===6});
+   const curName=g.players.find(x=>x.id===curPlayer?.pid)?.name||curPlayer?.name||'Partenaire';
+   const titleTxt=isMyTurn?(game.phase==='roll'?'À toi · Lancer le dé':'À toi · Choisis un pion'):`Tour de ${curName}`;
+   const subTxt=game.lastEvent||'Touchez le dé pour jouer';
+   const actHtml=canRoll?`<button class="btn" data-a="ludoroll">Lancer</button>`:'';
+   dock.innerHTML=`<button id="ludo-die-btn" class="ludo-die${LUDO_ROLLING?' rolling':''}" data-a="ludoroll" aria-label="Lancer le dé"${canRoll?'':' disabled'}>${dieSvg}</button><div class="ludo-dinfo"><div class="ludo-dtitle">${esc(titleTxt)}</div><div class="ludo-dsub">${esc(subTxt)}</div></div>${actHtml}`;
+  }
+ }
 }
 
 function home(){
@@ -2322,7 +2556,7 @@ function home(){
   listHtml='<div class="duo-empty">Aucun duo pour l’instant.<br>Crée un espace privé ou colle un lien secret.</div>';
  }else{
   listHtml=`<section class="glist">${entries.map(([c,g])=>{
-   const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>x.k==='m'||x.k==='card'||x.k==='recap');
+   const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>x.k==='m'||x.k==='card'||x.k==='recap'||x.k==='ludo');
    const expInfo=ROOM_EXP[c];
    const expSoon=expInfo?.ttlDays>0&&expInfo?.expiresAt&&(expInfo.expiresAt-Date.now()<=3*86400000);
    const expNote=DEL_ASK===c&&expInfo?`<p class="mut" style="padding:0 14px 8px;font-size:12px">${esc(fmtExpShort(expInfo))}</p>`:'';
@@ -2643,7 +2877,8 @@ function setupSheetHtml(){
    <div class="sheet-row"><span class="sheet-lbl">Manches</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${ROUNDS.map(n=>`<button class="${SETUP_CFG.rounds===n?'on':''}" data-a="setrounds:${n}">${n?n:'∞'}</button>`).join('')}</div></div>
    <div class="sheet-row"><span class="sheet-lbl">Jokers</span><div class="seg seg3">${JOKERS_OPT.map(n=>`<button class="${SETUP_CFG.jokers===n?'on':''}" data-a="setjokers:${n}">${n}</button>`).join('')}</div></div>
   </div>
-  <button class="btn" data-a="startgame">Lancer la partie</button>
+  <button class="btn" data-a="startgame">Lancer Action ou Vérité</button>
+  <button class="btn line" data-a="view:ludo">Jouer au Ludo 2D en duo</button>
  </div></div>`;
 }
 
@@ -2684,7 +2919,7 @@ function chat(){
  app.dataset.bubble=getBubbleStyle(g);
  if(first){
   app.dataset.m=room;app.dataset.v='chat';app.className='chat';
-  set(`<header class="top"><button class="nav-back" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="Je pense à toi" title="Je pense à toi">${ICO.heart}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div id="pin-bar"></div><div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden>`);
+  set(`<header class="top"><button class="nav-back" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="Je pense à toi" title="Je pense à toi">${ICO.heart}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div id="pin-bar"></div><div id="ludo-bar" class="ludo-bar"></div><div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden>`);
   $('thread')?.addEventListener('scroll',updateScrollBtn,{passive:true});
  }
  syncChatViewport();
@@ -2698,7 +2933,16 @@ function chat(){
    pinEl.innerHTML=`<button class="pin-strip" data-a="opendates"><span class="pin-strip-l">${ICO.cal}<span class="pin-strip-title">${esc(topPin.it.title)}</span>${extra}</span><span class="pin-strip-r"><span class="pin-strip-date">${esc(topPin.info.shortDate)}</span><span class="date-badge${topPin.info.cls?' '+topPin.info.cls:''}">${esc(topPin.info.badge)}</span></span></button>`;
   }else pinEl.innerHTML='';
  }
- $('cmenu').innerHTML=MENU?`<div class="menu"><button data-a="openlook">${ICO.bubble}<span>Style des bulles</span></button><button data-a="openexp">${ICO.clock}<span>Expiration du salon</span></button><button data-a="opendates">${ICO.cal}<span>Dates & Retrouvailles</span></button><button data-a="view:goals">${ICO.piggy}<span>Tirelire projet</span></button><button data-a="view:wishlist">${ICO.list}<span>Liste d’envies</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes perso</span></button><button data-a="view:stats">${FLAME}<span>Flamme & Stats</span></button><div class="menu-sep"></div>${!o?'<button data-a="shareinvite">Partager l’invitation</button>':''}<button data-a="copy">${ICO.link}<span>Copier le lien</span></button>${!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?'<button data-a="installapp">Installer l’app</button>':''}</div>`:'';
+ const ludoBar=$('ludo-bar');
+ if(ludoBar){
+  if(g.ludo&&g.ludo.phase!=='over'){
+   const curLp=g.ludo.players[g.ludo.turnSeat];
+   const myLudoTurn=curLp?.pid===me;
+   const curLName=g.players.find(x=>x.id===curLp?.pid)?.name||curLp?.name||'Partenaire';
+   ludoBar.innerHTML=`<button class="pin-strip ludo-strip" data-a="view:ludo"><span class="pin-strip-l">${ICO.ludo}<span class="pin-strip-title">Ludo 2D · ${myLudoTurn?'À toi de jouer':'Tour de '+esc(curLName)}</span></span><span class="row-act">Ouvrir ›</span></button>`;
+  }else ludoBar.innerHTML='';
+ }
+ $('cmenu').innerHTML=MENU?`<div class="menu"><button data-a="view:ludo">${ICO.ludo}<span>Ludo 2D</span></button><button data-a="openlook">${ICO.bubble}<span>Style des bulles</span></button><button data-a="openexp">${ICO.clock}<span>Expiration du salon</span></button><button data-a="opendates">${ICO.cal}<span>Dates & Retrouvailles</span></button><button data-a="view:goals">${ICO.piggy}<span>Tirelire projet</span></button><button data-a="view:wishlist">${ICO.list}<span>Liste d’envies</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes perso</span></button><button data-a="view:stats">${FLAME}<span>Flamme & Stats</span></button><div class="menu-sep"></div>${!o?'<button data-a="shareinvite">Partager l’invitation</button>':''}<button data-a="copy">${ICO.link}<span>Copier le lien</span></button>${!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?'<button data-a="installapp">Installer l’app</button>':''}</div>`:'';
  $('lb-slot').innerHTML=lightboxHtml()||expSheetHtml()||lookSheetHtml()||setupSheetHtml();
  const starSet=new Set(g.moments.map(x=>x.id));
  const yd=prev(s.t);let last='',h='';
@@ -2756,9 +3000,12 @@ function chat(){
    h+=`<div class="cardw"><div class="decide-card" data-a="selmsg:${m.id}"><p class="eyebrow">${isCoin?'Pile ou face':'Choix rapide'} · ${esc(w?.name||'')}</p>${titleTxt}<div class="decide-res">${esc(m.res||'')}</div><div class="decide-vs">${subTxt}</div></div>${renderReacts(m,starred)}</div>`;
   }else if(m.k==='gage'){
    h+=`<div class="gage-note"><b>Gage automatique</b>${esc(m.t)}</div>`;
+  }else if(m.k==='ludo'){
+   h+=`<div class="cardw"><div class="cardm"><p class="eyebrow">Ludo 2D · En duo</p><p class="q">${esc(m.t||'Partie lancée')}</p><button class="btn sm" data-a="view:ludo">Ouvrir le plateau</button></div></div>`;
   }else if(m.k==='recap'){
    const sc=(m.scores||[]).map(x=>`<span><b>${x.score}</b> ${esc(x.name)}</span>`).join('<span>·</span>');
-   h+=`<div class="recap-card"><p class="eyebrow">Partie terminée · ${m.rounds||0} manches</p><p class="q">${esc(m.t)}</p><div class="recap-scores">${sc}</div></div>`;
+   const recapLbl=m.game==='ludo'?'Ludo 2D terminé':`Partie terminée · ${m.rounds||0} manches`;
+   h+=`<div class="recap-card"><p class="eyebrow">${recapLbl}</p><p class="q">${esc(m.t)}</p><div class="recap-scores">${sc}</div></div>`;
   }else{
    h+=`<div class="sysm${m.k==='res'?(m.ok?' ok':' ko'):''}">${esc(m.t)}</div>`;
   }

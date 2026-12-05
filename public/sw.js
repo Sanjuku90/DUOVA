@@ -1,4 +1,4 @@
-const CACHE_NAME = 'duova-shell-v19';
+const CACHE_NAME = 'duova-shell-v21';
 const SHELL_ASSETS = [
   '/',
   '/styles.css',
@@ -43,7 +43,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/ludo') || url.pathname.startsWith('/vendor/')) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(

@@ -11,6 +11,7 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
 const INDEX_HTML_PATH = path.join(__dirname, 'index.html');
+const LUDO_HTML_PATH = path.join(__dirname, 'ludo.html');
 const ROOMS_FILE = path.join(DATA_DIR, 'duova-rooms.json');
 const AUTH_FILE = path.join(DATA_DIR, 'duova-auth.json');
 const PROFILES_FILE = path.join(DATA_DIR, 'duova-profiles.json');
@@ -631,6 +632,7 @@ function sanitizeRoomState(raw) {
     dates: Array.isArray(raw.dates) ? raw.dates.slice(0, 30) : [],
     goals: Array.isArray(raw.goals) ? raw.goals.slice(0, 15) : [],
     appearance: raw.appearance && typeof raw.appearance === 'object' ? raw.appearance : undefined,
+    ludo: raw.ludo && typeof raw.ludo === 'object' && !Array.isArray(raw.ludo) ? raw.ludo : undefined,
   };
 }
 
@@ -690,6 +692,7 @@ app.use('/api', (_req, res, next) => {
 app.use(express.json({ limit: '25mb' }));
 app.use(
   express.static(path.join(__dirname, 'public'), {
+    redirect: false,
     setHeaders(res, filePath) {
       if (filePath.endsWith('.webmanifest')) {
         res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
@@ -700,15 +703,46 @@ app.use(
   })
 );
 
-function serveApp(_req, res) {
-  const nonce = crypto.randomBytes(16).toString('base64');
+function setAppCsp(res, nonce) {
   res.setHeader(
     'Content-Security-Policy',
-    `default-src 'self'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'`
+    [
+      "default-src 'self'",
+      `script-src 'self' 'nonce-${nonce}'`,
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob:",
+      "media-src 'self' data: blob:",
+      "connect-src 'self'",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+    ].join('; ')
   );
-  res.setHeader('Cache-Control', 'no-store');
+}
+
+function serveApp(_req, res) {
+  const nonce = crypto.randomBytes(16).toString('base64');
+  setAppCsp(res, nonce);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
   try {
-    const html = fs.readFileSync(INDEX_HTML_PATH, 'utf8').replace('<script>', `<script nonce="${nonce}">`);
+    const html = fs
+      .readFileSync(INDEX_HTML_PATH, 'utf8')
+      .replace('<script>', `<script nonce="${nonce}">`);
+    return res.type('html').send(html);
+  } catch {
+    return res.status(500).send('Erreur de chargement.');
+  }
+}
+
+function serveLudo(_req, res) {
+  const nonce = crypto.randomBytes(16).toString('base64');
+  setAppCsp(res, nonce);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  try {
+    const html = fs
+      .readFileSync(LUDO_HTML_PATH, 'utf8')
+      .replace('<script type="module"', `<script type="module" nonce="${nonce}"`);
     return res.type('html').send(html);
   } catch {
     return res.status(500).send('Erreur de chargement.');
@@ -1339,6 +1373,8 @@ app.use((err, _req, res, _next) => {
   return res.status(500).json({ error: 'Erreur serveur.' });
 });
 
+app.get('/ludo', serveLudo);
+app.get('/ludo/', serveLudo);
 app.get('/', serveApp);
 app.use(serveApp);
 

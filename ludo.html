@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr" data-studio="obsidian">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b0d12">
+<title>Ludo 2D — DUOVA</title>
+<meta name="description" content="Jeu de Ludo 2D minimaliste et fluide intégré à DUOVA.">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/ludo/ludo.css">
+</head>
+<body>
+<div class="studio-shell">
+  <header class="top-bar">
+    <div class="top-left">
+      <a class="back-link" href="/">‹ DUOVA</a>
+      <span class="brand-sep" aria-hidden="true"></span>
+      <span class="brand-name">Ludo</span>
+    </div>
+
+    <div id="score-strip" class="score-strip" aria-live="polite"></div>
+
+    <div class="top-actions">
+      <button id="mute-btn" class="hud-btn" type="button">Son : On</button>
+      <button id="setup-btn" class="hud-btn" type="button">Partie</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <div id="score-strip-mob" class="score-strip-mob" aria-live="polite"></div>
+    <div id="board-stage" class="board-stage" aria-label="Plateau Ludo 2D"></div>
+  </main>
+
+  <footer class="bottom-dock">
+    <div class="turn-zone">
+      <button id="die-face" class="die-face" type="button" aria-label="Lancer le dé"></button>
+      <button id="roll-btn" class="roll-btn" type="button">Lancer le dé</button>
+      <div class="status-copy">
+        <div id="status-turn" class="status-turn">À vous</div>
+        <div id="status-sub" class="status-sub">Touchez le dé ou appuyez sur Espace</div>
+      </div>
+    </div>
+
+    <div class="controls-zone">
+      <div class="seg-group" role="group" aria-label="Finition">
+        <button class="seg-btn on" type="button" data-theme="obsidian">Obsidienne</button>
+        <button class="seg-btn" type="button" data-theme="alabaster">Albâtre</button>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<div id="mode-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mode-modal-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="mode-modal-title" class="modal-title">Nouvelle partie</h2>
+      <button id="close-modal" class="hud-btn" type="button">Fermer</button>
+    </div>
+    <p class="modal-sub">Pour jouer en ligne à deux avec un ami, ouvre ton salon DUOVA et sélectionne « Ludo 2D » dans le menu.</p>
+    <div id="mode-list" class="mode-list"></div>
+  </div>
+</div>
+
+<div id="win-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="win-title">
+  <div class="modal-card">
+    <h2 id="win-title" class="modal-title">Victoire</h2>
+    <p id="win-sub" class="modal-sub"></p>
+    <button id="replay-btn" class="roll-btn" type="button">Rejouer</button>
+  </div>
+</div>
+
+<script type="module" src="/ludo/main.js"></script>
+</body>
+</html>

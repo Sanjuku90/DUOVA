@@ -1,0 +1,952 @@
+import {
+  COLORS,
+  GOAL_STEP,
+  HOME_COORDS,
+  START_TRACK_INDICES,
+  STAR_TRACK_INDICES,
+  TRACK_COORDS,
+  YARD_COORDS,
+  computeMovePath,
+  stepToGrid,
+} from './engine.js';
+
+const THEMES = {
+  obsidian: {
+    frameOuter: '#191d28',
+    frameInner: '#12151e',
+    frameBevelHi: 'rgba(255, 255, 255, 0.14)',
+    frameBevelLo: 'rgba(0, 0, 0, 0.65)',
+    brassLine: 'rgba(216, 184, 120, 0.32)',
+    well: '#0f1219',
+    tileTop: '#212634',
+    tileBot: '#1b1f2b',
+    tileAltTop: '#252b3b',
+    tileAltBot: '#1e2331',
+    tileEdgeHi: 'rgba(255, 255, 255, 0.08)',
+    tileLine: 'rgba(0, 0, 0, 0.42)',
+    yardFrame: '#161a24',
+    yardInner: '#11141c',
+    dockTop: '#0b0e14',
+    dockRim: 'rgba(255, 255, 255, 0.12)',
+    dockShadow: 'rgba(0, 0, 0, 0.72)',
+    starStroke: 'rgba(232, 214, 174, 0.78)',
+    starFill: 'rgba(216, 184, 120, 0.16)',
+    centerBg: '#12151d',
+    medallion: '#d8b878',
+    medallionDark: '#8f723c',
+    focusRing: '#f6efe0',
+    shadow: 'rgba(0, 0, 0, 0.56)',
+    plaqueBg: 'rgba(17, 20, 28, 0.92)',
+    plaqueText: '#f3efe6',
+  },
+  alabaster: {
+    frameOuter: '#ffffff',
+    frameInner: '#f7f4ec',
+    frameBevelHi: 'rgba(255, 255, 255, 0.9)',
+    frameBevelLo: 'rgba(35, 28, 18, 0.15)',
+    brassLine: 'rgba(166, 124, 55, 0.28)',
+    well: '#e9e3d6',
+    tileTop: '#ffffff',
+    tileBot: '#f7f3ea',
+    tileAltTop: '#faf6ed',
+    tileAltBot: '#efe9dc',
+    tileEdgeHi: 'rgba(255, 255, 255, 0.92)',
+    tileLine: 'rgba(42, 34, 24, 0.12)',
+    yardFrame: '#f8f5ed',
+    yardInner: '#fdfcf8',
+    dockTop: '#e6dfd1',
+    dockRim: 'rgba(42, 34, 24, 0.14)',
+    dockShadow: 'rgba(42, 34, 24, 0.18)',
+    starStroke: 'rgba(130, 96, 40, 0.72)',
+    starFill: 'rgba(166, 124, 55, 0.16)',
+    centerBg: '#fcfaf4',
+    medallion: '#a67c37',
+    medallionDark: '#785722',
+    focusRing: '#1b1814',
+    shadow: 'rgba(28, 22, 14, 0.28)',
+    plaqueBg: 'rgba(253, 252, 248, 0.95)',
+    plaqueText: '#1c1a17',
+  },
+};
+
+const START_DIRECTIONS = {
+  0: 0,
+  13: Math.PI / 2,
+  26: Math.PI,
+  39: -Math.PI / 2,
+};
+
+const HOME_DIRECTIONS = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+
+const YARD_QUADS = [
+  { col: 0, row: 0 },
+  { col: 9, row: 0 },
+  { col: 9, row: 9 },
+  { col: 0, row: 9 },
+];
+
+const PIP_LAYOUTS = {
+  1: [[16, 16]],
+  2: [[9.5, 9.5], [22.5, 22.5]],
+  3: [[9.5, 9.5], [16, 16], [22.5, 22.5]],
+  4: [[9.5, 9.5], [22.5, 9.5], [9.5, 22.5], [22.5, 22.5]],
+  5: [[9.5, 9.5], [22.5, 9.5], [16, 16], [9.5, 22.5], [22.5, 22.5]],
+  6: [[9.5, 8.5], [22.5, 8.5], [9.5, 16], [22.5, 16], [9.5, 23.5], [22.5, 23.5]],
+};
+
+export function renderDieSvg(value, { highlight = false } = {}) {
+  const pips = PIP_LAYOUTS[value];
+  if (!pips) {
+    return `<svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+      <rect x="3" y="3" width="26" height="26" rx="7" fill="none" stroke="currentColor" stroke-opacity="0.24" stroke-width="1.4"/>
+      <circle cx="11" cy="16" r="1.7" fill="currentColor" opacity="0.45"/>
+      <circle cx="16" cy="16" r="1.7" fill="currentColor" opacity="0.75"/>
+      <circle cx="21" cy="16" r="1.7" fill="currentColor" opacity="0.45"/>
+    </svg>`;
+  }
+  const dots = pips
+    .map(([x, y]) => {
+      const r = value === 1 ? 3.2 : 2.25;
+      const accent = value === 1 || (value === 6 && highlight);
+      const fill = accent ? 'var(--gold, var(--accent, #d8b878))' : 'currentColor';
+      return `<circle cx="${x}" cy="${y + 0.4}" r="${r}" fill="rgba(0,0,0,0.22)"/><circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
+    })
+    .join('');
+  return `<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+    <rect x="2.5" y="2.5" width="27" height="27" rx="7" fill="none" stroke="currentColor" stroke-opacity="${highlight ? '0.35' : '0.14'}" stroke-width="1.2"/>
+    ${dots}
+  </svg>`;
+}
+
+function hexToRgba(hex, alpha) {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function drawRoundedRect(ctx, x, y, w, h, r) {
+  const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, rad);
+  } else {
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+  }
+  ctx.closePath();
+}
+
+function drawCompassStar(ctx, cx, cy, outerR, innerR, points = 8) {
+  ctx.beginPath();
+  const total = points * 2;
+  for (let i = 0; i < total; i++) {
+    const ang = -Math.PI / 2 + (i * Math.PI) / points;
+    const r = i % 2 === 0 ? outerR : i % 4 === 2 ? outerR * 0.62 : innerR;
+    const x = cx + Math.cos(ang) * r;
+    const y = cy + Math.sin(ang) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function drawChevron(ctx, cx, cy, size, angle) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.36, -size * 0.42);
+  ctx.lineTo(size * 0.24, 0);
+  ctx.lineTo(-size * 0.36, size * 0.42);
+  ctx.stroke();
+  ctx.restore();
+}
+
+const STACK_OFFSETS = {
+  1: [[0, 0]],
+  2: [[-0.19, -0.13], [0.19, 0.13]],
+  3: [[0, -0.2], [-0.19, 0.15], [0.19, 0.15]],
+  4: [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]],
+};
+
+export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.style.display = 'block';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  canvas.style.touchAction = 'manipulation';
+  container.innerHTML = '';
+  container.appendChild(canvas);
+
+  const ctx = canvas.getContext('2d');
+  const reducedMotion = Boolean(
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  );
+
+  let themeName = 'obsidian';
+  let state = null;
+  let legalMoves = [];
+  let canInteract = false;
+  let viewerSeatIdx = null;
+  let hoveredPawnKey = null;
+
+  let width = 360;
+  let height = 360;
+  let dpr = 1;
+  let metrics = { ox: 0, oy: 0, boardSize: 360, gridOriginX: 0, gridOriginY: 0, cell: 24 };
+
+  let activeAnim = null;
+  let ripples = []; // { col, row, colorCss, startMs, durMs }
+  let hitTargets = [];
+  let rafId = 0;
+  let disposed = false;
+
+  function computeMetrics() {
+    const size = Math.max(180, Math.floor(Math.min(width, height)));
+    const pad = Math.max(10, Math.round(size * 0.038));
+    const gridSize = size - pad * 2;
+    const cell = gridSize / 15;
+    const ox = Math.round((width - size) / 2);
+    const oy = Math.round((height - size) / 2);
+    metrics = {
+      ox,
+      oy,
+      boardSize: size,
+      pad,
+      gridSize,
+      gridOriginX: ox + pad,
+      gridOriginY: oy + pad,
+      cell,
+    };
+  }
+
+  function resize() {
+    if (disposed) return;
+    const rect = container.getBoundingClientRect();
+    width = Math.max(180, rect.width || container.clientWidth || 360);
+    height = Math.max(180, rect.height || container.clientHeight || 360);
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    computeMetrics();
+    draw();
+  }
+
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+  ro?.observe(container);
+  window.addEventListener('resize', resize);
+
+  function gridToPx(col, row) {
+    return {
+      x: metrics.gridOriginX + (col + 0.5) * metrics.cell,
+      y: metrics.gridOriginY + (row + 0.5) * metrics.cell,
+    };
+  }
+
+  function spawnRipple(col, row, colorCss) {
+    if (reducedMotion) return;
+    ripples.push({ col, row, colorCss, startMs: performance.now(), durMs: 540 });
+    ensureLoop();
+  }
+
+  function setStudioTheme(next) {
+    themeName = next === 'alabaster' ? 'alabaster' : 'obsidian';
+    draw();
+  }
+
+  function syncState(nextState, nextLegal = [], opts = {}) {
+    state = nextState;
+    legalMoves = Array.isArray(nextLegal) ? nextLegal : [];
+    if (opts.canInteract !== undefined) canInteract = Boolean(opts.canInteract);
+    if (opts.viewerSeatIdx !== undefined) viewerSeatIdx = opts.viewerSeatIdx;
+
+    if (opts.animateMove) {
+      const m = opts.animateMove;
+      const points = computeMovePath(m.colorIdx, m.pawnIdx, m.fromStep, m.toStep);
+      activeAnim = {
+        colorIdx: m.colorIdx,
+        pawnIdx: m.pawnIdx,
+        points,
+        startMs: performance.now(),
+        stepMs: reducedMotion ? 45 : m.fromStep < 0 ? 220 : 122,
+        lastTickedStep: -1,
+        onHopStep: opts.onHopStep || null,
+        finishCol: points[points.length - 1][0],
+        finishRow: points[points.length - 1][1],
+        finishColor: COLORS[m.colorIdx]?.css || '#d8b878',
+        capturedOrGoal: Boolean(m.capturesCount > 0 || m.reachedGoal),
+      };
+    }
+
+    ensureLoop();
+    draw();
+  }
+
+  function ensureLoop() {
+    if (disposed || rafId) return;
+    const needsLoop =
+      Boolean(activeAnim) ||
+      ripples.length > 0 ||
+      (!reducedMotion && canInteract && legalMoves.length > 0);
+    if (!needsLoop) return;
+    const tick = () => {
+      if (disposed) return;
+      rafId = 0;
+      draw();
+      const keepGoing =
+        Boolean(activeAnim) ||
+        ripples.length > 0 ||
+        (!reducedMotion && canInteract && legalMoves.length > 0);
+      if (keepGoing) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function draw() {
+    if (disposed || !ctx) return;
+    const t = THEMES[themeName] || THEMES.obsidian;
+    const { ox, oy, boardSize, gridOriginX, gridOriginY, gridSize, cell } = metrics;
+    const now = performance.now();
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, width, height);
+
+    // 0. Architectural Tabletop Slab + Mitered Brass Trim
+    const outerR = cell * 0.92;
+    const slabGrad = ctx.createLinearGradient(ox, oy, ox + boardSize, oy + boardSize);
+    slabGrad.addColorStop(0, t.frameOuter);
+    slabGrad.addColorStop(1, t.frameInner);
+    drawRoundedRect(ctx, ox + 0.5, oy + 0.5, boardSize - 1, boardSize - 1, outerR);
+    ctx.fillStyle = slabGrad;
+    ctx.fill();
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = t.frameBevelHi;
+    ctx.stroke();
+
+    // Fine inlaid brass perimeter rule
+    const inset = Math.max(4, cell * 0.24);
+    drawRoundedRect(ctx, ox + inset, oy + inset, boardSize - inset * 2, boardSize - inset * 2, outerR * 0.72);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = t.brassLine;
+    ctx.stroke();
+
+    // Recessed grid tray
+    const wellPad = Math.max(2, cell * 0.12);
+    drawRoundedRect(
+      ctx,
+      gridOriginX - wellPad,
+      gridOriginY - wellPad,
+      gridSize + wellPad * 2,
+      gridSize + wellPad * 2,
+      cell * 0.48
+    );
+    ctx.fillStyle = t.well;
+    ctx.fill();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = t.frameBevelLo;
+    ctx.stroke();
+
+    // 1. 52-Square Outer Circuit
+    const gap = Math.max(1.2, cell * 0.068);
+    const tileR = Math.max(2.5, cell * 0.16);
+
+    for (let i = 0; i < TRACK_COORDS.length; i++) {
+      const [col, row] = TRACK_COORDS[i];
+      const tx = gridOriginX + col * cell + gap * 0.5;
+      const ty = gridOriginY + row * cell + gap * 0.5;
+      const ts = cell - gap;
+
+      const isStart = START_TRACK_INDICES.has(i);
+      const isStar = STAR_TRACK_INDICES.has(i);
+      const startColorIdx = isStart ? Math.floor(i / 13) : -1;
+
+      drawRoundedRect(ctx, tx, ty, ts, ts, tileR);
+      if (startColorIdx >= 0) {
+        const sc = COLORS[startColorIdx];
+        const gStart = ctx.createLinearGradient(tx, ty, tx, ty + ts);
+        gStart.addColorStop(0, hexToRgba(sc.css, themeName === 'obsidian' ? 0.34 : 0.24));
+        gStart.addColorStop(1, hexToRgba(sc.css, themeName === 'obsidian' ? 0.18 : 0.13));
+        ctx.fillStyle = gStart;
+        ctx.fill();
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = hexToRgba(sc.css, 0.75);
+        ctx.stroke();
+
+        // Crisp double directional chevron
+        ctx.strokeStyle = themeName === 'obsidian' ? sc.hi : sc.rim;
+        ctx.lineWidth = Math.max(1.6, cell * 0.078);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        drawChevron(ctx, tx + ts / 2, ty + ts / 2, cell * 0.36, START_DIRECTIONS[i] || 0);
+      } else {
+        const tg = ctx.createLinearGradient(tx, ty, tx, ty + ts);
+        tg.addColorStop(0, isStar ? t.tileAltTop : t.tileTop);
+        tg.addColorStop(1, isStar ? t.tileAltBot : t.tileBot);
+        ctx.fillStyle = tg;
+        ctx.fill();
+
+        // Top specular edge
+        ctx.lineWidth = 0.9;
+        ctx.strokeStyle = t.tileLine;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(tx + tileR, ty + 0.75);
+        ctx.lineTo(tx + ts - tileR, ty + 0.75);
+        ctx.strokeStyle = t.tileEdgeHi;
+        ctx.stroke();
+
+        if (isStar) {
+          ctx.fillStyle = t.starFill;
+          ctx.strokeStyle = t.starStroke;
+          ctx.lineWidth = 1;
+          drawCompassStar(ctx, tx + ts / 2, ty + ts / 2, cell * 0.27, cell * 0.1, 4);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+
+    // 2. Home Corridors (steps 51..55 per color)
+    const activeColorSet = new Set((state?.players || []).map((p) => p.colorIdx));
+    for (let c = 0; c < 4; c++) {
+      const colObj = COLORS[c];
+      const activeSeat = activeColorSet.size === 0 || activeColorSet.has(c);
+
+      for (let s = 0; s < 5; s++) {
+        const [col, row] = HOME_COORDS[c][s];
+        const tx = gridOriginX + col * cell + gap * 0.5;
+        const ty = gridOriginY + row * cell + gap * 0.5;
+        const ts = cell - gap;
+        const depthBoost = 0.03 * s;
+        const fillAlpha = activeSeat ? (themeName === 'obsidian' ? 0.24 + depthBoost : 0.17 + depthBoost) : 0.06;
+
+        drawRoundedRect(ctx, tx, ty, ts, ts, tileR);
+        ctx.fillStyle = hexToRgba(colObj.css, fillAlpha);
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = hexToRgba(colObj.css, activeSeat ? 0.52 : 0.14);
+        ctx.stroke();
+
+        if (activeSeat) {
+          ctx.strokeStyle = hexToRgba(themeName === 'obsidian' ? colObj.hi : colObj.rim, 0.55);
+          ctx.lineWidth = Math.max(1.2, cell * 0.055);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          drawChevron(ctx, tx + ts / 2, ty + ts / 2, cell * 0.22, HOME_DIRECTIONS[c]);
+        }
+      }
+    }
+
+    // 3. Center Finish Shrine (3x3 jewel facets + machined compass medallion)
+    const cx0 = gridOriginX + 6 * cell;
+    const cy0 = gridOriginY + 6 * cell;
+    const cs = cell * 3;
+    const midX = cx0 + cs / 2;
+    const midY = cy0 + cs / 2;
+
+    const tris = [
+      { c: 0, pts: [[cx0, cy0], [midX, midY], [cx0, cy0 + cs]] },
+      { c: 1, pts: [[cx0, cy0], [cx0 + cs, cy0], [midX, midY]] },
+      { c: 2, pts: [[cx0 + cs, cy0], [cx0 + cs, cy0 + cs], [midX, midY]] },
+      { c: 3, pts: [[cx0, cy0 + cs], [cx0 + cs, cy0 + cs], [midX, midY]] },
+    ];
+
+    ctx.save();
+    drawRoundedRect(ctx, cx0 + 0.5, cy0 + 0.5, cs - 1, cs - 1, cell * 0.26);
+    ctx.clip();
+    for (const tri of tris) {
+      const isPresent = activeColorSet.size === 0 || activeColorSet.has(tri.c);
+      const baseC = COLORS[tri.c];
+      const triGrad = ctx.createLinearGradient(tri.pts[0][0], tri.pts[0][1], midX, midY);
+      triGrad.addColorStop(
+        0,
+        hexToRgba(baseC.css, isPresent ? (themeName === 'obsidian' ? 0.48 : 0.36) : 0.1)
+      );
+      triGrad.addColorStop(
+        1,
+        hexToRgba(baseC.rim, isPresent ? (themeName === 'obsidian' ? 0.3 : 0.22) : 0.06)
+      );
+      ctx.beginPath();
+      ctx.moveTo(tri.pts[0][0], tri.pts[0][1]);
+      ctx.lineTo(tri.pts[1][0], tri.pts[1][1]);
+      ctx.lineTo(tri.pts[2][0], tri.pts[2][1]);
+      ctx.closePath();
+      ctx.fillStyle = triGrad;
+      ctx.fill();
+      ctx.lineWidth = 1.25;
+      ctx.strokeStyle = t.well;
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    drawRoundedRect(ctx, cx0 + 0.5, cy0 + 0.5, cs - 1, cs - 1, cell * 0.26);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = t.brassLine;
+    ctx.stroke();
+
+    // Central compass medallion
+    const medR = cell * 0.46;
+    ctx.beginPath();
+    ctx.arc(midX, midY + 1.5, medR, 0, Math.PI * 2);
+    ctx.fillStyle = t.shadow;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(midX, midY, medR, 0, Math.PI * 2);
+    ctx.fillStyle = t.centerBg;
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = t.medallion;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(midX, midY, medR * 0.78, 0, Math.PI * 2);
+    ctx.lineWidth = 0.8;
+    ctx.strokeStyle = hexToRgba(t.medallion, 0.45);
+    ctx.stroke();
+
+    ctx.fillStyle = t.medallion;
+    drawCompassStar(ctx, midX, midY, medR * 0.58, medR * 0.16, 4);
+    ctx.fill();
+
+    // 4. Four Corner Sanctuaries
+    const turnColorIdx = state && state.phase !== 'over' ? state.players[state.turnSeat]?.colorIdx : -1;
+    for (let c = 0; c < 4; c++) {
+      const quad = YARD_QUADS[c];
+      const qx = gridOriginX + quad.col * cell + gap * 0.5;
+      const qy = gridOriginY + quad.row * cell + gap * 0.5;
+      const qs = cell * 6 - gap;
+      const colObj = COLORS[c];
+      const isPresent = activeColorSet.size === 0 || activeColorSet.has(c);
+      const isTurn = turnColorIdx === c;
+
+      const yg = ctx.createLinearGradient(qx, qy, qx + qs, qy + qs);
+      yg.addColorStop(0, hexToRgba(colObj.css, isPresent ? (themeName === 'obsidian' ? 0.22 : 0.16) : 0.04));
+      yg.addColorStop(1, hexToRgba(colObj.rim, isPresent ? (themeName === 'obsidian' ? 0.12 : 0.09) : 0.02));
+
+      drawRoundedRect(ctx, qx, qy, qs, qs, cell * 0.48);
+      ctx.fillStyle = yg;
+      ctx.fill();
+      ctx.lineWidth = isTurn ? 2 : 1;
+      ctx.strokeStyle = isTurn ? colObj.css : hexToRgba(colObj.css, isPresent ? 0.38 : 0.12);
+      ctx.stroke();
+
+      // Inner framed courtyard
+      const padIn = cell * 0.68;
+      drawRoundedRect(ctx, qx + padIn, qy + padIn, qs - padIn * 2, qs - padIn * 2, cell * 0.36);
+      ctx.fillStyle = t.yardInner;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = isTurn ? hexToRgba(colObj.css, 0.55) : t.tileLine;
+      ctx.stroke();
+
+      // Center diamond emblem inside yard
+      const yMidX = qx + qs / 2;
+      const yMidY = qy + qs / 2;
+      ctx.save();
+      ctx.fillStyle = hexToRgba(colObj.css, isPresent ? 0.24 : 0.08);
+      drawCompassStar(ctx, yMidX, yMidY, cell * 0.34, cell * 0.14, 4);
+      ctx.fill();
+      ctx.restore();
+
+      // 4 machined recessed sockets
+      for (let pi = 0; pi < 4; pi++) {
+        const [dc, dr] = YARD_COORDS[c][pi];
+        const pos = gridToPx(dc, dr);
+        const dockR = cell * 0.43;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, dockR, 0, Math.PI * 2);
+        ctx.fillStyle = t.dockTop;
+        ctx.fill();
+
+        // Inner top shadow crescent for machined recess
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, dockR, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y + dockR * 0.18, dockR * 0.96, 0, Math.PI * 2);
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = t.dockShadow;
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, dockR, 0, Math.PI * 2);
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = isPresent ? hexToRgba(colObj.css, isTurn ? 0.58 : 0.36) : t.dockRim;
+        ctx.stroke();
+      }
+    }
+
+    // 4b. Impact Ripples (captures / goal arrivals)
+    if (ripples.length > 0) {
+      ripples = ripples.filter((rp) => now - rp.startMs < rp.durMs);
+      for (const rp of ripples) {
+        const p = (now - rp.startMs) / rp.durMs;
+        const pos = gridToPx(rp.col, rp.row);
+        const radius = cell * (0.38 + p * 1.15);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, radius, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1, (1 - p) * 3.2);
+        ctx.strokeStyle = hexToRgba(rp.colorCss, (1 - p) * 0.72);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 4c. Destination Ghost Preview for Hovered Legal Move (or single legal move)
+    const previewMove = (() => {
+      if (!canInteract || state?.phase !== 'move' || legalMoves.length === 0) return null;
+      const curColor = state.players[state.turnSeat]?.colorIdx;
+      if (hoveredPawnKey) {
+        const found = legalMoves.find((m) => `${curColor}:${m.pawnIdx}` === hoveredPawnKey);
+        if (found) return { ...found, colorIdx: curColor };
+      }
+      if (legalMoves.length === 1) {
+        return { ...legalMoves[0], colorIdx: curColor };
+      }
+      return null;
+    })();
+
+    if (previewMove) {
+      const [dc, dr] = stepToGrid(previewMove.colorIdx, previewMove.toStep, previewMove.pawnIdx);
+      const destPx = gridToPx(dc, dr);
+      const colCss = COLORS[previewMove.colorIdx]?.css || t.medallion;
+      const pulsePreview = reducedMotion ? 0.75 : 0.55 + 0.45 * Math.sin(now * 0.008);
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.arc(destPx.x, destPx.y, cell * 0.38, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = hexToRgba(colCss, 0.45 + 0.4 * pulsePreview);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(destPx.x, destPx.y, cell * 0.14, 0, Math.PI * 2);
+      ctx.fillStyle = hexToRgba(colCss, 0.55 + 0.35 * pulsePreview);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 5. Lathed Enamel Pawns
+    hitTargets = [];
+    if (state?.players) {
+      const legalSet = new Set(legalMoves.map((m) => `${state.players[state.turnSeat]?.colorIdx}:${m.pawnIdx}`));
+
+      let animPos = null;
+      if (activeAnim) {
+        const elapsed = now - activeAnim.startMs;
+        const segments = Math.max(1, activeAnim.points.length - 1);
+        const totalDur = segments * activeAnim.stepMs;
+        if (elapsed >= totalDur) {
+          if (activeAnim.capturedOrGoal) {
+            spawnRipple(activeAnim.finishCol, activeAnim.finishRow, activeAnim.finishColor);
+          }
+          activeAnim = null;
+        } else {
+          const exact = elapsed / activeAnim.stepMs;
+          const segIdx = Math.min(segments - 1, Math.floor(exact));
+          const frac = exact - segIdx;
+          if (segIdx !== activeAnim.lastTickedStep) {
+            activeAnim.lastTickedStep = segIdx;
+            if (segIdx > 0) activeAnim.onHopStep?.(segIdx);
+          }
+          const [c0, r0] = activeAnim.points[segIdx];
+          const [c1, r1] = activeAnim.points[segIdx + 1];
+          const ease = 0.5 - Math.cos(Math.PI * frac) / 2;
+          const col = c0 + (c1 - c0) * ease;
+          const row = r0 + (r1 - r0) * ease;
+          const arc = Math.sin(Math.PI * frac);
+          animPos = {
+            key: `${activeAnim.colorIdx}:${activeAnim.pawnIdx}`,
+            col,
+            row,
+            lift: arc * cell * 0.36,
+            scale: 1 + arc * 0.16,
+          };
+        }
+      }
+
+      const cellGroups = new Map();
+      const animatedItems = [];
+
+      for (const player of state.players) {
+        for (let pi = 0; pi < 4; pi++) {
+          const step = player.pawns[pi];
+          const key = `${player.colorIdx}:${pi}`;
+          if (animPos && animPos.key === key) {
+            animatedItems.push({ player, pawnIdx: pi, step, key, anim: animPos });
+            continue;
+          }
+          const [gc, gr] = stepToGrid(player.colorIdx, step, pi);
+          const groupId = step < 0 ? `y:${key}` : `${gc.toFixed(2)},${gr.toFixed(2)}`;
+          if (!cellGroups.has(groupId)) cellGroups.set(groupId, []);
+          cellGroups.get(groupId).push({ player, pawnIdx: pi, step, key, gc, gr });
+        }
+      }
+
+      const drawOrder = [];
+      for (const group of cellGroups.values()) {
+        const count = group.length;
+        const offsets = STACK_OFFSETS[Math.min(count, 4)] || STACK_OFFSETS[4];
+        const stackScale = count > 1 ? 0.76 : 1;
+        group.forEach((item, idx) => {
+          const off = offsets[idx % offsets.length];
+          const px = gridToPx(item.gc + off[0], item.gr + off[1]);
+          const isLegal = canInteract && legalSet.has(item.key);
+          drawOrder.push({
+            ...item,
+            x: px.x,
+            y: px.y,
+            scale: stackScale,
+            lift: 0,
+            isLegal,
+          });
+        });
+      }
+
+      for (const item of animatedItems) {
+        const px = gridToPx(item.anim.col, item.anim.row);
+        drawOrder.push({
+          ...item,
+          x: px.x,
+          y: px.y,
+          scale: item.anim.scale,
+          lift: item.anim.lift,
+          isLegal: false,
+        });
+      }
+
+      drawOrder.sort((a, b) => Number(a.isLegal || a.lift > 0) - Number(b.isLegal || b.lift > 0));
+
+      const pulse = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(now * 0.006);
+      const isMovePhase = state.phase === 'move';
+      const activeSeatColor = state.players[state.turnSeat]?.colorIdx;
+
+      for (const item of drawOrder) {
+        const colObj = COLORS[item.player.colorIdx];
+        const baseR = cell * 0.35 * item.scale;
+        const hovered = item.isLegal && hoveredPawnKey === item.key;
+        const lift = item.lift + (item.isLegal ? cell * (hovered ? 0.1 : 0.055) : 0);
+        const r = baseR * (item.isLegal ? (hovered ? 1.15 : 1.07) : 1);
+        const py = item.y - lift;
+
+        const dimNonLegal =
+          canInteract &&
+          isMovePhase &&
+          item.player.colorIdx === activeSeatColor &&
+          !item.isLegal &&
+          item.step !== GOAL_STEP;
+
+        ctx.save();
+        if (dimNonLegal) ctx.globalAlpha = 0.56;
+
+        // Soft studio cast shadow
+        ctx.beginPath();
+        ctx.ellipse(
+          item.x + lift * 0.12,
+          item.y + r * 0.22 + lift * 0.34,
+          r * (0.98 + lift * 0.015),
+          r * 0.84,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fillStyle = t.shadow;
+        ctx.fill();
+
+        // Segmented legal-move reticle
+        if (item.isLegal) {
+          const ringR = r + 3.4 + pulse * 2.2;
+          ctx.save();
+          ctx.translate(item.x, py);
+          if (!reducedMotion) ctx.rotate(now * 0.0014);
+          ctx.setLineDash([ringR * 0.52, ringR * 0.28]);
+          ctx.beginPath();
+          ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+          ctx.lineWidth = hovered ? 2.4 : 1.85;
+          ctx.strokeStyle = t.focusRing;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Brass/deep outer rim base
+        ctx.beginPath();
+        ctx.arc(item.x, py, r, 0, Math.PI * 2);
+        ctx.fillStyle = colObj.rim;
+        ctx.fill();
+
+        // Enamel sculpted dome
+        const grad = ctx.createRadialGradient(
+          item.x - r * 0.32,
+          py - r * 0.32,
+          r * 0.08,
+          item.x,
+          py,
+          r * 0.92
+        );
+        grad.addColorStop(0, colObj.hi);
+        grad.addColorStop(0.48, colObj.css);
+        grad.addColorStop(1, colObj.rim);
+        ctx.beginPath();
+        ctx.arc(item.x, py, r * 0.88, 0, Math.PI * 2);
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Specular top-left arc highlight
+        ctx.beginPath();
+        ctx.arc(item.x, py, r * 0.78, Math.PI * 1.05, Math.PI * 1.65);
+        ctx.lineWidth = Math.max(1.1, r * 0.085);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.56)';
+        ctx.stroke();
+
+        // Precision machined collar
+        ctx.beginPath();
+        ctx.arc(item.x, py, r * 0.54, 0, Math.PI * 2);
+        ctx.lineWidth = Math.max(1, r * 0.09);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.stroke();
+
+        // Center cabochon jewel (solid warm brass once at goal)
+        ctx.beginPath();
+        ctx.arc(item.x, py, r * 0.24, 0, Math.PI * 2);
+        ctx.fillStyle = item.step === GOAL_STEP ? t.medallion : 'rgba(255, 255, 255, 0.92)';
+        ctx.fill();
+
+        ctx.restore();
+
+        if (item.isLegal) {
+          hitTargets.push({
+            colorIdx: item.player.colorIdx,
+            pawnIdx: item.pawnIdx,
+            cx: item.x,
+            cy: py,
+            r: Math.max(r * 1.48, cell * 0.6),
+            key: item.key,
+          });
+        }
+      }
+    }
+
+    // Subtle engraved corner plaque for local player in Duo view
+    if (viewerSeatIdx !== null && state?.players?.[viewerSeatIdx]) {
+      const vc = state.players[viewerSeatIdx].colorIdx;
+      const quad = YARD_QUADS[vc];
+      const pw = cell * 1.72;
+      const ph = cell * 0.46;
+      const px = gridOriginX + (quad.col + 3) * cell - pw / 2;
+      const py = gridOriginY + (quad.row + (vc >= 2 ? 5.66 : 0.34)) * cell - ph / 2;
+      ctx.save();
+      drawRoundedRect(ctx, px, py, pw, ph, ph / 2);
+      ctx.fillStyle = t.plaqueBg;
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = hexToRgba(COLORS[vc].css, 0.72);
+      ctx.stroke();
+
+      ctx.font = `700 ${Math.max(8.5, Math.round(cell * 0.28))}px "Plus Jakarta Sans", system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = t.plaqueText;
+      ctx.fillText('VOUS', px + pw / 2, py + ph / 2 + 0.5);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function pointerToLocal(e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: e.clientX - rect.left,
+      y: e.clientY - rect.top,
+    };
+  }
+
+  function findHitPawn(pt) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const h of hitTargets) {
+      const d = Math.hypot(pt.x - h.cx, pt.y - h.cy);
+      if (d <= h.r && d < bestDist) {
+        best = h;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  function isCenterHit(pt) {
+    const cx = metrics.gridOriginX + 7.5 * metrics.cell;
+    const cy = metrics.gridOriginY + 7.5 * metrics.cell;
+    return Math.hypot(pt.x - cx, pt.y - cy) <= metrics.cell * 1.45;
+  }
+
+  function handlePointerMove(e) {
+    const pt = pointerToLocal(e);
+    const hit = findHitPawn(pt);
+    const nextKey = hit ? hit.key : null;
+    if (nextKey !== hoveredPawnKey) {
+      hoveredPawnKey = nextKey;
+      draw();
+    }
+    const clickableCenter = canInteract && state?.phase === 'roll' && isCenterHit(pt);
+    canvas.style.cursor = hit || clickableCenter ? 'pointer' : 'default';
+  }
+
+  function handlePointerDown(e) {
+    if (e.button && e.button !== 0) return;
+    const pt = pointerToLocal(e);
+    const hit = findHitPawn(pt);
+    if (hit) {
+      onPawnClick?.(hit.colorIdx, hit.pawnIdx);
+      return;
+    }
+    if (canInteract && state?.phase === 'roll' && isCenterHit(pt)) {
+      onCenterClick?.();
+    }
+  }
+
+  canvas.addEventListener('pointermove', handlePointerMove);
+  canvas.addEventListener('pointerleave', () => {
+    if (hoveredPawnKey !== null) {
+      hoveredPawnKey = null;
+      draw();
+    }
+    canvas.style.cursor = 'default';
+  });
+  canvas.addEventListener('pointerdown', handlePointerDown);
+
+  resize();
+
+  return {
+    syncState,
+    setStudioTheme,
+    resize,
+    dispose() {
+      disposed = true;
+      if (rafId) cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', resize);
+      canvas.removeEventListener('pointermove', handlePointerMove);
+      canvas.removeEventListener('pointerdown', handlePointerDown);
+      container.innerHTML = '';
+    },
+  };
+}

@@ -62,3 +62,17 @@ test('requête cross-origin sur /api refusée', { skip: !hasDeps }, async () => 
   const r = await fetch(`${base}/api/transfer`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: '{}' });
   assert.equal(r.status, 403);
 });
+
+test('/ludo répond 200 avec nonce CSP et modules 2D accessibles', { skip: !hasDeps }, async () => {
+  const r = await fetch(`${base}/ludo`);
+  assert.equal(r.status, 200);
+  const csp = r.headers.get('content-security-policy') || '';
+  assert.ok(/nonce-[^']+/.test(csp));
+  const body = await r.text();
+  assert.ok(body.includes('<script type="module" nonce="'));
+  assert.ok(!body.includes('importmap'));
+  const b = await fetch(`${base}/ludo/board2d.js`);
+  assert.equal(b.status, 200);
+  const d = await fetch(`${base}/ludo/duo-bridge.js`);
+  assert.equal(d.status, 200);
+});

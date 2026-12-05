@@ -1,0 +1,290 @@
+import {
+  COLORS,
+  GOAL_STEP,
+  applyMove,
+  chooseAIMove,
+  createGame,
+  getLegalMoves,
+  rollDice,
+} from './engine.js';
+import {
+  isMuted,
+  playCapture,
+  playDiceRoll,
+  playGoal,
+  playHop,
+  playWin,
+  setMuted,
+} from './audio.js';
+import { createLudoBoard2D, renderDieSvg } from './board2d.js';
+
+const MODES = [
+  { id: 'ai2', title: 'Duel contre l’IA', desc: '1v1 face-à-face · Rouge contre Or' },
+  { id: 'ai4', title: '4 joueurs avec IA', desc: 'Vous contre 3 adversaires automatiques' },
+  { id: 'local2', title: 'Duo local (2 joueurs)', desc: 'Sur le même écran · Chacun son tour' },
+  { id: 'local4', title: '4 joueurs local', desc: 'Pass & Play à quatre joueurs' },
+];
+
+const els = {
+  boardStage: document.getElementById('board-stage'),
+  scores: document.getElementById('score-strip'),
+  scoresMob: document.getElementById('score-strip-mob'),
+  dieFace: document.getElementById('die-face'),
+  rollBtn: document.getElementById('roll-btn'),
+  statusTurn: document.getElementById('status-turn'),
+  statusSub: document.getElementById('status-sub'),
+  muteBtn: document.getElementById('mute-btn'),
+  setupBtn: document.getElementById('setup-btn'),
+  modal: document.getElementById('mode-modal'),
+  modeList: document.getElementById('mode-list'),
+  closeModal: document.getElementById('close-modal'),
+  winModal: document.getElementById('win-modal'),
+  winTitle: document.getElementById('win-title'),
+  winSub: document.getElementById('win-sub'),
+  replayBtn: document.getElementById('replay-btn'),
+};
+
+const savedName = (() => {
+  try {
+    return (localStorage.getItem('aov_name') || '').trim();
+  } catch {
+    return '';
+  }
+})();
+
+let game = createGame({ mode: 'ai2', playerNames: [savedName || 'Vous'] });
+let busy = false;
+let rollingVisual = false;
+let rollingFace = null;
+let aiTimer = 0;
+let rollTimer = 0;
+let currentMode = 'ai2';
+let currentTheme = 'obsidian';
+
+const boardApi = createLudoBoard2D(els.boardStage, {
+  onCenterClick: () => handleRoll(),
+  onPawnClick: (colorIdx, pawnIdx) => handlePawnPick(colorIdx, pawnIdx),
+});
+
+function renderScores() {
+  const html = game.players
+    .map((p) => {
+      const done = p.pawns.filter((s) => s === GOAL_STEP).length;
+      const active = game.phase !== 'over' && game.turnSeat === p.seatIdx;
+      const c = COLORS[p.colorIdx];
+      return `<span class="player-item${active ? ' active' : ''}">
+        <span class="swatch" style="background:radial-gradient(circle at 32% 30%, ${c.hi}, ${c.css} 62%, ${c.rim})"></span>
+        <span>${p.name}</span>
+        <span class="player-score">${done}/4</span>
+      </span>`;
+    })
+    .join('');
+  els.scores.innerHTML = html;
+  els.scoresMob.innerHTML = html;
+}
+
+function renderHud(syncOpts = {}) {
+  renderScores();
+  const cur = game.players[game.turnSeat];
+  const canRollNow = !busy && game.phase === 'roll' && cur && !cur.isAI;
+  const canPickNow = !busy && game.phase === 'move' && cur && !cur.isAI;
+  const legal = game.phase === 'move' ? getLegalMoves(game) : [];
+
+  const shownDie = rollingVisual ? rollingFace : game.dice;
+  els.dieFace.innerHTML = renderDieSvg(shownDie, { highlight: shownDie === 6 });
+  els.dieFace.classList.toggle('rolling', rollingVisual);
+  els.dieFace.disabled = !canRollNow;
+  els.rollBtn.disabled = !canRollNow;
+
+  if (game.phase === 'over') {
+    const champ = game.players[game.winners[0]];
+    els.statusTurn.textContent = `${champ.name} gagne la partie`;
+    els.statusSub.textContent = 'Touchez « Partie » pour rejouer';
+    els.winTitle.textContent = `${champ.name} remporte le plateau`;
+    els.winSub.textContent = `Partie terminée en ${game.turnCount} tours.`;
+    els.winModal.classList.add('open');
+  } else if (cur.isAI) {
+    els.statusTurn.textContent = `Tour de ${cur.name}`;
+    els.statusSub.textContent = game.lastEvent;
+  } else if (game.phase === 'roll') {
+    els.statusTurn.textContent = `${cur.name} · Lancer le dé`;
+    els.statusSub.textContent = game.lastEvent;
+  } else {
+    els.statusTurn.textContent = `${cur.name} · Choisir un pion`;
+    els.statusSub.textContent =
+      legal.length === 1
+        ? 'Touchez le pion en surbrillance'
+        : `${legal.length} pions disponibles`;
+  }
+
+  boardApi.syncState(game, legal, { canInteract: canPickNow || canRollNow, ...syncOpts });
+}
+
+function scheduleAI() {
+  clearTimeout(aiTimer);
+  if (game.phase === 'over') return;
+  const cur = game.players[game.turnSeat];
+  if (!cur || !cur.isAI) return;
+
+  aiTimer = window.setTimeout(() => {
+    if (game.phase === 'roll') {
+      executeRoll();
+    } else if (game.phase === 'move') {
+      const idx = chooseAIMove(game);
+      if (idx !== null) executeMove(idx);
+    }
+  }, 520);
+}
+
+function handleRoll() {
+  if (busy || game.phase !== 'roll') return;
+  const cur = game.players[game.turnSeat];
+  if (!cur || cur.isAI) return;
+  executeRoll();
+}
+
+function executeRoll() {
+  busy = true;
+  const res = rollDice(game);
+  if (!res.ok) {
+    busy = false;
+    return;
+  }
+  playDiceRoll();
+  rollingVisual = true;
+  rollingFace = ((res.value + 2) % 6) + 1;
+  renderHud();
+
+  let ticks = 0;
+  clearInterval(rollTimer);
+  rollTimer = window.setInterval(() => {
+    ticks += 1;
+    rollingFace = ((res.value + ticks) % 6) + 1;
+    els.dieFace.innerHTML = renderDieSvg(rollingFace);
+    if (ticks >= 4) {
+      clearInterval(rollTimer);
+      rollingVisual = false;
+      busy = false;
+      renderHud();
+      if (game.phase === 'roll') {
+        scheduleAI();
+      } else if (game.phase === 'move' && game.players[game.turnSeat]?.isAI) {
+        scheduleAI();
+      }
+    }
+  }, 95);
+}
+
+function handlePawnPick(colorIdx, pawnIdx) {
+  if (busy || game.phase !== 'move') return;
+  const cur = game.players[game.turnSeat];
+  if (!cur || cur.isAI || cur.colorIdx !== colorIdx) return;
+  executeMove(pawnIdx);
+}
+
+function executeMove(pawnIdx) {
+  const cur = game.players[game.turnSeat];
+  const colorIdx = cur.colorIdx;
+  const res = applyMove(game, pawnIdx);
+  if (!res.ok) return;
+
+  busy = true;
+  if (res.move.enter) playHop(0);
+
+  const stepCount = res.move.fromStep < 0 ? 1 : Math.max(1, res.move.toStep - res.move.fromStep);
+  const animMs = Math.min(stepCount * 130 + 130, 960);
+
+  renderHud({
+    animateMove: {
+      colorIdx,
+      pawnIdx,
+      fromStep: res.move.fromStep,
+      toStep: res.move.toStep,
+    },
+    onHopStep: (i) => playHop(i),
+  });
+
+  window.setTimeout(() => {
+    if (res.captures.length > 0) playCapture();
+    if (res.reachedGoal) playGoal();
+    if (res.gameOver) playWin();
+    busy = false;
+    renderHud();
+    scheduleAI();
+  }, animMs);
+}
+
+function startNewGame(mode) {
+  clearTimeout(aiTimer);
+  clearInterval(rollTimer);
+  busy = false;
+  rollingVisual = false;
+  currentMode = mode;
+  els.winModal.classList.remove('open');
+  els.modal.classList.remove('open');
+  const firstLabel = mode.startsWith('ai') ? savedName || 'Vous' : savedName || 'Joueur 1';
+  game = createGame({ mode, playerNames: [firstLabel] });
+  renderModeOptions();
+  renderHud();
+  scheduleAI();
+}
+
+function renderModeOptions() {
+  els.modeList.innerHTML = MODES.map(
+    (m) => `<button class="mode-opt${currentMode === m.id ? ' on' : ''}" data-mode="${m.id}">
+      <span><b>${m.title}</b><small>${m.desc}</small></span>
+      <span>${currentMode === m.id ? 'Actif' : 'Choisir'}</span>
+    </button>`
+  ).join('');
+}
+
+els.rollBtn.addEventListener('click', handleRoll);
+els.dieFace.addEventListener('click', handleRoll);
+
+els.muteBtn.addEventListener('click', () => {
+  setMuted(!isMuted());
+  els.muteBtn.textContent = isMuted() ? 'Son : Off' : 'Son : On';
+});
+
+els.setupBtn.addEventListener('click', () => {
+  renderModeOptions();
+  els.modal.classList.add('open');
+});
+
+els.closeModal.addEventListener('click', () => els.modal.classList.remove('open'));
+els.modal.addEventListener('click', (e) => {
+  if (e.target === els.modal) els.modal.classList.remove('open');
+});
+
+els.modeList.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-mode]');
+  if (btn) startNewGame(btn.dataset.mode);
+});
+
+els.replayBtn.addEventListener('click', () => startNewGame(currentMode));
+
+document.querySelectorAll('[data-theme]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentTheme = btn.dataset.theme;
+    document.documentElement.setAttribute('data-studio', currentTheme);
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', currentTheme === 'alabaster' ? '#ece8df' : '#0b0d12');
+    document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('on', b.dataset.theme === currentTheme));
+    boardApi.setStudioTheme(currentTheme);
+  });
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !els.modal.classList.contains('open')) {
+    e.preventDefault();
+    handleRoll();
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  clearTimeout(aiTimer);
+  clearInterval(rollTimer);
+  boardApi.dispose();
+});
+
+renderModeOptions();
+renderHud();
