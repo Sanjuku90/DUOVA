@@ -3025,13 +3025,13 @@ const hdr=(s='',sm=true,rbtn='')=>`<header class="top">${sm?`<div class="brand">
 const offlineBanner=()=>navigator.onLine?'':`<div class="offbar">Hors ligne · Reconnexion automatique dès le retour du réseau</div>`;
 function iosModalHtml(){
  if(!IOS_GUIDE)return '';
- return `<div class="modal-bg" data-a="closeios"><div class="modal-card" data-stop="1"><h2>Installer DUOVA sur iPhone</h2><p class="mut">1. Touche le bouton <b>Partager</b> dans Safari.<br>2. Choisis <b>Sur l’écran d’accueil</b> puis touche <b>Ajouter</b>.</p><button class="btn sm" data-a="closeios">Compris</button></div></div>`;
+ return `<div class="modal-bg" data-sheet="ios" data-a="closeios"><div class="modal-card" data-stop="1"><h2>Installer DUOVA sur iPhone</h2><p class="mut">1. Touche le bouton <b>Partager</b> dans Safari.<br>2. Choisis <b>Sur l’écran d’accueil</b> puis touche <b>Ajouter</b>.</p><button class="btn sm" data-a="closeios">Compris</button></div></div>`;
 }
 function ephemModalHtml(){
  if(!EPHEMERAL)return '';
  const vs=safeMediaSrc(EPHEMERAL.video,'video'),is=safeMediaSrc(EPHEMERAL.img,'img');
  const media=vs?`<video class="lb-vid" controls autoplay playsinline src="${esc(vs)}" data-stop="1"></video>`:is?`<img class="lb-img" src="${esc(is)}" alt="Photo éphémère" data-stop="1">`:'';
- return `<div class="modal-bg lb" data-a="closeephem"><div class="lb-top" data-stop="1"><button class="lb-btn" data-a="closeephem" aria-label="Fermer">✕</button><div class="lb-who"><b>${esc(EPHEMERAL.byName)}</b><small>Vue unique</small></div><span class="mprev-pill" style="color:var(--gold)">1×</span></div><div class="lb-stage">${media}</div>${EPHEMERAL.t?`<div class="lb-cap-bar" data-stop="1">${esc(EPHEMERAL.t)}</div>`:'<div style="height:24px"></div>'}</div>`;
+ return `<div class="modal-bg lb" data-sheet="ephem" data-a="closeephem"><div class="lb-top" data-stop="1"><button class="lb-btn" data-a="closeephem" aria-label="Fermer">✕</button><div class="lb-who"><b>${esc(EPHEMERAL.byName)}</b><small>Vue unique</small></div><span class="mprev-pill" style="color:var(--gold)">1×</span></div><div class="lb-stage">${media}</div>${EPHEMERAL.t?`<div class="lb-cap-bar" data-stop="1">${esc(EPHEMERAL.t)}</div>`:'<div style="height:24px"></div>'}</div>`;
 }
 function lightboxHtml(){
  const ep=ephemModalHtml();if(ep)return ep;
@@ -3045,16 +3045,106 @@ function lightboxHtml(){
  const who=LIGHTBOX.byName||'DUOVA';
  const when=LIGHTBOX.ts?`${fmtDate(LIGHTBOX.ts)} · ${fmt(LIGHTBOX.ts)}`:'';
  const cap=LIGHTBOX.caption?`<div class="lb-cap-bar" data-stop="1">${esc(LIGHTBOX.caption)}</div>`:'<div style="height:20px"></div>';
- return `<div class="modal-bg lb" data-a="closelightbox"><div class="lb-top" data-stop="1"><button class="lb-btn" data-a="closelightbox" aria-label="Fermer">✕</button><div class="lb-who"><b>${esc(who)}</b>${when?`<small>${esc(when)}</small>`:''}</div><a class="lb-btn" href="${esc(src)}" download="duova-${Date.now()}.${ext}" aria-label="Enregistrer">↓</a></div><div class="lb-stage">${body}</div>${cap}</div>`;
+ return `<div class="modal-bg lb" data-sheet="lightbox" data-a="closelightbox"><div class="lb-top" data-stop="1"><button class="lb-btn" data-a="closelightbox" aria-label="Fermer">✕</button><div class="lb-who"><b>${esc(who)}</b>${when?`<small>${esc(when)}</small>`:''}</div><a class="lb-btn" href="${esc(src)}" download="duova-${Date.now()}.${ext}" aria-label="Enregistrer">↓</a></div><div class="lb-stage">${body}</div>${cap}</div>`;
+}
+function captureFieldState(root){
+ const vals={},a=document.activeElement;
+ const focusInfo=a&&root.contains(a)&&a.id?{id:a.id,s:typeof a.selectionStart==='number'?a.selectionStart:null,e:typeof a.selectionEnd==='number'?a.selectionEnd:null}:null;
+ root.querySelectorAll('input, textarea').forEach(el=>{
+  if(el.id&&el.type!=='file'&&el.type!=='hidden')vals[el.id]=el.value;
+ });
+ return{vals,focusInfo};
+}
+function restoreFieldState(root,st){
+ if(!st)return;
+ Object.entries(st.vals).forEach(([id,v])=>{
+  const el=root.querySelector('#'+CSS.escape(id))||$(id);
+  if(el&&el.type!=='file'&&el.type!=='hidden')el.value=v;
+ });
+ if(st.focusInfo?.id){
+  const f=root.querySelector('#'+CSS.escape(st.focusInfo.id))||$(st.focusInfo.id);
+  if(f){
+   try{f.focus({preventScroll:true})}catch{try{f.focus()}catch{}}
+   if(st.focusInfo.s!==null&&st.focusInfo.e!==null)try{f.setSelectionRange(st.focusInfo.s,st.focusInfo.e)}catch{}
+  }
+ }
+}
+function patchOverlayInPlace(curOv,nextOv){
+ curOv.className=nextOv.className;
+ const curCard=curOv.querySelector('.sheet-card, .modal-card');
+ const nextCard=nextOv.querySelector('.sheet-card, .modal-card');
+ if(curCard&&nextCard){
+  const st=captureFieldState(curCard);
+  const top=curCard.scrollTop;
+  if(curCard.className!==nextCard.className)curCard.className=nextCard.className;
+  if(curCard.style.cssText!==nextCard.style.cssText)curCard.style.cssText=nextCard.style.cssText;
+  if(curCard.innerHTML!==nextCard.innerHTML){
+   curCard.innerHTML=nextCard.innerHTML;
+   restoreFieldState(curCard,st);
+   curCard.scrollTop=top;
+  }
+ }else if(curOv.innerHTML!==nextOv.innerHTML){
+  const st=captureFieldState(curOv);
+  curOv.innerHTML=nextOv.innerHTML;
+  restoreFieldState(curOv,st);
+ }
+}
+function mountOverlaySlot(slot,nextHtml){
+ if(!slot)return;
+ const trimmed=(nextHtml||'').trim();
+ if(!trimmed){if(slot.innerHTML!=='')slot.innerHTML='';return}
+ const tpl=document.createElement('template');
+ tpl.innerHTML=trimmed;
+ const nextOv=tpl.content.firstElementChild;
+ const curOv=slot.firstElementChild;
+ if(curOv&&nextOv&&curOv.dataset.sheet&&curOv.dataset.sheet===nextOv.dataset.sheet){
+  patchOverlayInPlace(curOv,nextOv);
+ }else{
+  slot.innerHTML=trimmed;
+ }
 }
 let LAST_PAGE_KEY='',PAGE_ANIM_TO=0;
 function currentPageKey(){return `${room||''}:${room?VIEW:(ACCT?'acct':(name?(PENDING_JOIN?'inv':'home'):'onb'))}`}
 function set(html){
  const pk=currentPageKey(),changed=pk!==LAST_PAGE_KEY;
  LAST_PAGE_KEY=pk;
- const a=document.activeElement,aid=a&&a.id,k={};
- app.querySelectorAll('input').forEach(i=>{k[i.id]=i.value});
- app.innerHTML=html;
+ const st=captureFieldState(app);
+ const winX=window.scrollX,winY=window.scrollY;
+ const docEl=document.scrollingElement,docTop=docEl?docEl.scrollTop:0;
+ const prevMinH=app.style.minHeight;
+ if(!changed)app.style.minHeight=app.offsetHeight+'px';
+ const tpl=document.createElement('template');
+ tpl.innerHTML=html;
+ const newNodes=[...tpl.content.childNodes];
+ const keepMap=new Map();
+ if(!changed){
+  [...app.children].forEach(ch=>{if(ch.dataset?.sheet)keepMap.set(ch.dataset.sheet,ch)});
+ }
+ const matched=[];
+ newNodes.forEach(n=>{
+  const k=n.nodeType===1&&n.dataset?.sheet;
+  if(k&&keepMap.has(k))matched.push({cur:keepMap.get(k),next:n});
+ });
+ if(!matched.length){
+  app.replaceChildren(...newNodes);
+ }else{
+  const keepSet=new Set(matched.map(x=>x.cur));
+  [...app.childNodes].forEach(ch=>{if(!keepSet.has(ch))ch.remove()});
+  let anchor=null;
+  for(const n of newNodes){
+   const k=n.nodeType===1&&n.dataset?.sheet;
+   const match=k?matched.find(x=>x.next===n):null;
+   if(match){
+    patchOverlayInPlace(match.cur,match.next);
+    anchor=match.cur;
+   }else{
+    if(!anchor)app.insertBefore(n,matched[0].cur);
+    else if(anchor.nextSibling)app.insertBefore(n,anchor.nextSibling);
+    else app.appendChild(n);
+    anchor=n;
+   }
+  }
+ }
  if(changed&&(!room||VIEW!=='chat')){
   app.classList.remove('page-enter');
   void app.offsetWidth;
@@ -3064,8 +3154,13 @@ function set(html){
  }else if(!changed&&(!room||VIEW!=='chat')){
   app.classList.remove('page-enter');
  }
- app.querySelectorAll('input').forEach(i=>{if(k[i.id])i.value=k[i.id]});
- if(aid){const f=$(aid);if(f)f.focus()}
+ restoreFieldState(app,st);
+ if(!changed){
+  if(docEl)docEl.scrollTop=docTop;
+  window.scrollTo(winX,winY);
+  app.style.minHeight=prevMinH;
+  if(docEl&&Math.abs(docEl.scrollTop-docTop)>2)docEl.scrollTop=Math.min(docTop,Math.max(0,docEl.scrollHeight-window.innerHeight));
+ }
 }
 
 let FULL_VH=0,KB_TIMER=0;
@@ -3750,7 +3845,7 @@ function createSheetHtml(){
  if(!CREATE_OPEN)return '';
  const relChips=Object.entries(RELATIONS).map(([k,v])=>`<button class="rel-chip compact${CREATE_CFG.relation===k?' on':''}" data-a="setcreaterel:${k}"><b>${relIcon(k)}<span>${esc(v.label)}</span></b></button>`).join('');
  const ambChips=['leger','profond','fou'].map(k=>`<button class="${CREATE_CFG.ambiance===k?'on':''}" data-a="setcreateamb:${k}">${esc(AMBIANCES[k].label)}</button>`).join('');
- return `<div class="sheet-bg" data-a="cancelcreate"><div class="sheet-card sheet-scroll create-sheet" data-stop="1">
+ return `<div class="sheet-bg" data-sheet="create" data-a="cancelcreate"><div class="sheet-card sheet-scroll create-sheet" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Nouveau duo</h2><button class="ibtn" data-a="cancelcreate" aria-label="Fermer">✕</button></div>
   <input id="cduoname" class="inp" maxlength="40" placeholder="Nom du duo (optionnel)" value="${esc(CREATE_CFG.duoName)}">
@@ -3770,7 +3865,7 @@ function limitsSheetHtml(){
   ['noPersonal','Pas de sujet perso']
  ].map(([k,lbl])=>`<div class="lim-row"><span>${lbl}</span><button class="ios-sw${mine[k]?' on':''}" data-a="togglelimit:${k}" role="switch" aria-checked="${!!mine[k]}"><span></span></button></div>`).join('');
  const piqBlock=isCouple?`<div class="lim-row"><div><span>Mode Piquant (double accord)</span><p class="mut" style="font-size:11.5px">${piqOn?'Débloqué à deux':myPiq?'En attente de l’accord de '+esc(otherName(g)):'Activer pour mon côté'}</p></div><button class="ios-sw${myPiq?' on':''}" data-a="togglepiquant" role="switch" aria-checked="${myPiq}"><span></span></button></div>`:'';
- return `<div class="sheet-bg" data-a="cancellimits"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
+ return `<div class="sheet-bg" data-sheet="limits" data-a="cancellimits"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Confort & limites</h2><button class="ibtn" data-a="cancellimits" aria-label="Fermer">✕</button></div>
   <p class="mut">Les cartes incompatibles sont filtrées automatiquement pour votre duo. Passer reste toujours gratuit (zéro pénalité).</p>
@@ -3795,7 +3890,7 @@ function ritualSheetHtml(){
  }else{
   dailyBody=`<textarea id="daily-ans" class="txt-area" maxlength="280" placeholder="Ta réponse secrète à la carte du jour…"></textarea><button class="btn" data-a="answerdaily">Valider en secret</button>`;
  }
- return `<div class="sheet-bg" data-a="cancelritual"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
+ return `<div class="sheet-bg" data-sheet="ritual" data-a="cancelritual"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Carte du jour & Rituel</h2><button class="ibtn" data-a="cancelritual" aria-label="Fermer">✕</button></div>
   <div class="cardm"><p class="eyebrow">Carte du jour · ${esc(AMBIANCES[card.niveau]?.label||'Complicité')}</p><p class="q">“${esc(fmtCardText(card.text||card.q,g))}”</p></div>
@@ -3818,7 +3913,7 @@ function knowMeSheetHtml(){
   const gOpts=q.opts.map((o,oi)=>`<button class="knowme-opt${gPick===oi?' on':''}" data-a="pickknowme:guess|${i}|${oi}">${esc(o)}</button>`).join('');
   return `<div class="knowme-q"><b>${i+1}. ${esc(q.q)}</b><span class="eyebrow">Pour toi :</span><div class="knowme-opts">${sOpts}</div><span class="eyebrow">Tu devines pour ${esc(oth)} :</span><div class="knowme-opts">${gOpts}</div></div>`;
  }).join('');
- return `<div class="sheet-bg" data-a="cancelknowme"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
+ return `<div class="sheet-bg" data-sheet="knowme" data-a="cancelknowme"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Qui me connaît le mieux ?</h2><button class="ibtn" data-a="cancelknowme" aria-label="Fermer">✕</button></div>
   <p class="mut">Réponses secrètes et verrouillées jusqu’à ce que vous ayez tous les deux validé (révélation 3-2-1).</p>
@@ -3843,7 +3938,7 @@ function mirrorSheetHtml(){
    <div class="mirror-picks">${labels.map((l,v)=>`<button class="tchip${ov===v?' on':''}" data-a="pickmirror:other|${ax.id}|${v}">${esc(l)}</button>`).join('')}</div>
   </div>`;
  }).join('');
- return `<div class="sheet-bg" data-a="cancelmirror"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
+ return `<div class="sheet-bg" data-sheet="mirror" data-a="cancelmirror"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Le Miroir : angles morts</h2><button class="ibtn" data-a="cancelmirror" aria-label="Fermer">✕</button></div>
   <p class="mut">Compare comment chacun se perçoit et comment l’autre le voit (révélation 3-2-1).</p>
@@ -3952,7 +4047,7 @@ function setupSheetHtml(){
    <button class="exp-row" data-a="startblackcard"><span class="exp-ico">${ICO.blackcard}</span><span class="exp-txt"><b>La Carte Noire</b><small>1 fois par mois · 3 min d’écoute</small></span><span class="chev">›</span></button>
    <button class="exp-row" data-a="view:ludo"><span class="exp-ico">${ICO.ludo}</span><span class="exp-txt"><b>Ludo 2D en duo</b><small>Plateau synchronisé en direct à deux</small></span><span class="chev">›</span></button>
   </div>`
-  :`<div class="sheet-row"><span class="sheet-lbl">Ambiance (${esc(relCfg(g).label)})</span><div class="theme-grid">${thBtns}</div></div>
+  :`<div class="sheet-row"><span class="sheet-lbl">Ambiance (${esc(relCfg(g).label)})</span><div class="theme-grid cols3">${thBtns}</div></div>
   <div class="sheet-row"><span class="sheet-lbl">Chrono</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${TIMERS.map(sec=>`<button class="${SETUP_CFG.timer===sec?'on':''}" data-a="settimer:${sec}">${sec?sec+'s':'Off'}</button>`).join('')}</div></div>
   <div class="grid2">
    <div class="sheet-row"><span class="sheet-lbl">Manches</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${ROUNDS.map(n=>`<button class="${SETUP_CFG.rounds===n?'on':''}" data-a="setrounds:${n}">${n?n:'∞'}</button>`).join('')}</div></div>
@@ -3960,7 +4055,7 @@ function setupSheetHtml(){
   </div>
   <button class="btn" data-a="startgame">Lancer la partie</button>
   <button class="link" style="justify-self:center" data-a="openlimits">${isCouple&&!piqOk?'Confort, limites & Mode Piquant ›':'Confort & limites ›'}</button>`;
- return `<div class="sheet-bg" data-a="cancelsetup"><div class="sheet-card sheet-scroll" data-stop="1">
+ return `<div class="sheet-bg" data-sheet="setup" data-a="cancelsetup"><div class="sheet-card sheet-scroll" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Jouer à deux</h2><button class="ibtn" data-a="cancelsetup" aria-label="Fermer">✕</button></div>
   ${tabSeg}
@@ -3974,7 +4069,7 @@ function roomSettingsSheetHtml(){
  const bubLbl=BUBBLE_STYLES[getBubbleStyle(g)]?.label||'Épuré';
  const expLbl=ROOM_EXP[room]?fmtExpShort(ROOM_EXP[room]):'30 jours d’inactivité';
  const canInstall=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS);
- return `<div class="sheet-bg" data-a="cancelroomset"><div class="sheet-card sheet-scroll" data-stop="1">
+ return `<div class="sheet-bg" data-sheet="roomset" data-a="cancelroomset"><div class="sheet-card sheet-scroll" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Réglages</h2><button class="ibtn" data-a="cancelroomset" aria-label="Fermer">✕</button></div>
   <section class="glist">
@@ -3993,7 +4088,7 @@ function roomSettingsSheetHtml(){
 
 function renderChatSheets(){
  if(room&&VIEW==='chat'&&$('lb-slot')){
-  $('lb-slot').innerHTML=lightboxHtml()||expSheetHtml()||lookSheetHtml()||roomSettingsSheetHtml()||setupSheetHtml()||limitsSheetHtml()||ritualSheetHtml()||knowMeSheetHtml()||mirrorSheetHtml();
+  mountOverlaySlot($('lb-slot'),lightboxHtml()||expSheetHtml()||lookSheetHtml()||roomSettingsSheetHtml()||setupSheetHtml()||limitsSheetHtml()||ritualSheetHtml()||knowMeSheetHtml()||mirrorSheetHtml());
  }
 }
 
@@ -4004,7 +4099,7 @@ function expSheetHtml(){
  if(cur&&Number.isInteger(cur.ttlDays)&&cur.ttlDays>0&&!opts.includes(cur.ttlDays))opts.push(cur.ttlDays);
  const chips=opts.map(d=>`<button class="tchip${EXP_DRAFT===d?' on':''}" data-a="setexpdays:${d}">${fmtExpLabel(d)}</button>`).join('');
  const statusTxt=cur?fmtExpShort(cur):'Expire après 30 jours d’inactivité';
- return `<div class="sheet-bg" data-a="cancelexp"><div class="sheet-card" data-stop="1" style="gap:12px">
+ return `<div class="sheet-bg" data-sheet="exp" data-a="cancelexp"><div class="sheet-card" data-stop="1" style="gap:12px">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Expiration du salon</h2><button class="ibtn" data-a="cancelexp" aria-label="Fermer">✕</button></div>
   <p class="mut">${esc(statusTxt)}. Le délai se réinitialise à chaque activité dans le duo.</p>
@@ -4016,7 +4111,7 @@ function expSheetHtml(){
 function lookSheetHtml(){
  if(!LOOK_OPEN)return '';
  const bbBtns=Object.entries(BUBBLE_STYLES).map(([k,v])=>`<button class="tchip${LOOK_DRAFT===k?' on':''}" data-a="setlookbubble:${k}">${esc(v.label)}</button>`).join('');
- return `<div class="sheet-bg" data-a="cancellook"><div class="sheet-card" data-stop="1" style="gap:12px">
+ return `<div class="sheet-bg" data-sheet="look" data-a="cancellook"><div class="sheet-card" data-stop="1" style="gap:12px">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Style des bulles</h2><button class="ibtn" data-a="cancellook" aria-label="Fermer">✕</button></div>
   <div class="look-prev" data-bubble="${esc(LOOK_DRAFT)}">
@@ -4079,7 +4174,11 @@ function chat(){
    pinEl.innerHTML='';
   }
  }
- $('cmenu').innerHTML=MENU?`<div class="menu"><button data-a="view:stats">${FLAME}<span>Notre duo</span></button><button data-a="view:space">${ICO.list}<span>Espace à deux</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes &amp; favoris</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><div class="menu-sep"></div><button data-a="openroomset">${ICO.gear}<span>Réglages</span></button></div>`:'';
+ const cmenuEl=$('cmenu'),menuSig=MENU?'1':'';
+ if(cmenuEl&&cmenuEl.dataset.sig!==menuSig){
+  cmenuEl.dataset.sig=menuSig;
+  cmenuEl.innerHTML=MENU?`<div class="menu"><button data-a="view:stats">${FLAME}<span>Notre duo</span></button><button data-a="view:space">${ICO.list}<span>Espace à deux</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes &amp; favoris</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><div class="menu-sep"></div><button data-a="openroomset">${ICO.gear}<span>Réglages</span></button></div>`:'';
+ }
  renderChatSheets();
  const starSet=new Set(g.moments.map(x=>x.id));
  const favSet=new Set((g.favorites||[]).map(x=>x.text));

@@ -784,10 +784,18 @@ function verifySameOrigin(req, res, next) {
   const origin = req.get('origin');
   if (!origin) return next();
   try {
-    const originHost = new URL(origin).host.toLowerCase();
+    const originUrl = new URL(origin);
+    const originHost = originUrl.host.toLowerCase();
+    const originHostname = originUrl.hostname.toLowerCase();
     const fwdHost = /host="?([^";,\s]+)/i.exec(String(req.get('forwarded') || ''))?.[1] || '';
-    const rawHost = String(req.get('x-forwarded-host') || fwdHost || req.get('host') || '').split(',')[0].trim().toLowerCase();
+    const xFwdHost = String(req.get('x-forwarded-host') || '').split(',')[0].trim().toLowerCase();
+    const rawHost = (xFwdHost || fwdHost || String(req.get('host') || '')).split(',')[0].trim().toLowerCase();
     if (rawHost && originHost === rawHost) return next();
+    const reqProto = String(req.get('x-forwarded-proto') || req.protocol || '').split(',')[0].trim().toLowerCase();
+    const originProto = originUrl.protocol.replace(/:$/, '').toLowerCase();
+    if (xFwdHost && !xFwdHost.includes(':') && originHostname === xFwdHost && (!reqProto || originProto === reqProto)) {
+      return next();
+    }
   } catch {
     // Reject invalid Origin
   }
@@ -830,10 +838,10 @@ function setAppCsp(res, nonce) {
     'Content-Security-Policy',
     [
       "default-src 'self'",
-      `script-src 'self' 'nonce-${nonce}'`,
+      `script-src 'self' 'nonce-${nonce}' https://cdn.jsdelivr.net/npm/html2canvas-pro@2.0.4/dist/html2canvas-pro.min.js`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
-      "img-src 'self' data: blob:",
+      "img-src 'self' data: blob: https://fonts.gstatic.com",
       "media-src 'self' data: blob:",
       "connect-src 'self'",
       "object-src 'none'",
