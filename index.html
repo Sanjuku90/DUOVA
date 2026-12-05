@@ -2849,18 +2849,21 @@ function getSwipeBadge(){
 document.addEventListener('touchstart',e=>{
  const el=e.target.closest('#thread .b, #thread .cardm, #thread .decide-card');
  if(!el||e.target.closest('button, a, audio, video, .aplay-wave')||e.touches.length!==1)return;
+ const dir=el.classList.contains('me')?-1:1;
  const x0=e.touches[0].clientX;
- if(x0<18)return;
+ if(dir===1&&x0<18)return;
  const mid=(el.dataset.a||'').replace('selmsg:','');
  if(!mid)return;
- SWIPE={el,id:mid,x0,y0:e.touches[0].clientY,dx:0,active:false,dead:false,buzzed:false,cy:0};
+ SWIPE={el,id:mid,dir,x0,y0:e.touches[0].clientY,dist:0,active:false,dead:false,buzzed:false,cy:0};
 },{passive:true});
 document.addEventListener('touchmove',e=>{
  if(!SWIPE||SWIPE.dead||e.touches.length!==1)return;
  const dx=e.touches[0].clientX-SWIPE.x0,dy=e.touches[0].clientY-SWIPE.y0;
+ const signed=dx*SWIPE.dir;
  if(!SWIPE.active){
   if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){SWIPE.dead=true;return}
-  if(dx>12&&dx>Math.abs(dy)*1.4){
+  if(signed<-12&&Math.abs(dx)>Math.abs(dy)*1.4){SWIPE.dead=true;return}
+  if(signed>12&&signed>Math.abs(dy)*1.4){
    SWIPE.active=true;
    SWIPE.el.style.transition='none';
    const r=SWIPE.el.getBoundingClientRect();
@@ -2868,16 +2871,17 @@ document.addEventListener('touchmove',e=>{
   }else return;
  }
  e.preventDefault();
- SWIPE.dx=Math.max(0,dx);
- const shift=Math.min(SWIPE.dx*0.58,62);
+ SWIPE.dist=Math.max(0,signed);
+ const shift=Math.min(SWIPE.dist*0.58,62)*SWIPE.dir;
  SWIPE.el.style.transform=`translateX(${shift}px)`;
- const prog=Math.min(1,SWIPE.dx/48);
+ const prog=Math.min(1,SWIPE.dist/48);
  const badge=getSwipeBadge();
- badge.style.left=Math.round(8+prog*14)+'px';
+ if(SWIPE.dir===-1){badge.style.left='auto';badge.style.right=Math.round(8+prog*14)+'px'}
+ else{badge.style.right='auto';badge.style.left=Math.round(8+prog*14)+'px'}
  badge.style.top=Math.round(SWIPE.cy)+'px';
  badge.style.opacity=prog.toFixed(2);
  badge.style.transform=`translateY(-50%) scale(${(0.55+prog*0.45).toFixed(2)})`;
- const ready=SWIPE.dx>=48;
+ const ready=SWIPE.dist>=48;
  badge.classList.toggle('ready',ready);
  if(ready&&!SWIPE.buzzed){SWIPE.buzzed=true;navigator.vibrate?.(10)}
 },{passive:false});
@@ -2887,7 +2891,7 @@ function endSwipe(){
  if(SWIPE_BADGE){SWIPE_BADGE.style.opacity='0';SWIPE_BADGE.classList.remove('ready')}
  if(s.active){
   s.el.style.transition='';s.el.style.transform='';
-  if(s.dx>=48){SWIPE_SUPPRESS=Date.now();ACT.reply(s.id)}
+  if(s.dist>=48){SWIPE_SUPPRESS=Date.now();ACT.reply(s.id)}
  }
 }
 document.addEventListener('touchend',endSwipe,{passive:true});
