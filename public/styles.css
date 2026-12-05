@@ -3616,14 +3616,6 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   z-index:25;
 }
 
-@media (max-width:859px){
-  :root:not([data-design="classic"]) .home-acts{
-    position:sticky;
-    bottom:max(12px,env(safe-area-inset-bottom,12px));
-    z-index:20;
-  }
-}
-
 :root:not([data-design="classic"]) .top,
 :root:not([data-design="classic"]) .onb-top,
 :root:not([data-design="classic"]) main.chat>.top,
@@ -3952,92 +3944,96 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 }
 
 /* ==========================================================================
-   Design Classique (Style épuré d'origine, fidèle aux captures de référence)
+   Design Classique — Éditorial Architectural & Hairline
    ========================================================================== */
 :root[data-design="classic"]{
-  --bg:#f5f5f7;
+  --bg:#f7f6f3;
   --bg-elev:#ffffff;
   --card-bg:#ffffff;
-  --card-bg-2:#f2f2f5;
+  --card-bg-2:#f0eee9;
   --surface:#ffffff;
-  --surface-2:#f2f2f5;
+  --surface-2:#efede7;
   --glass:#ffffff;
   --glass-hi:#ffffff;
-  --seg-bg:rgba(118,118,128,.12);
+  --seg-bg:#ebe8e1;
   --seg-on:#ffffff;
-  --border:rgba(17,19,24,.08);
-  --line:rgba(17,19,24,.065);
+  --border:rgba(22,22,24,.12);
+  --line:rgba(22,22,24,.08);
   --spec-top:0 0 0 0 transparent;
   --spec-rim:0 0 0 0 transparent;
-  --blur:blur(0px);
-  --blur-soft:blur(0px);
-  --text:#14171f;
-  --muted:#6e6e73;
-  --gold:#a67c37;
-  --btn:#14171f;
+  --blur:none;
+  --blur-soft:none;
+  --text:#161618;
+  --muted:#5e5e63;
+  --gold:#94682a;
+  --btn:#161618;
   --onbtn:#ffffff;
-  --ok:#34c759;
-  --ko:#ff3b30;
-  --lift:0 12px 30px -6px rgba(17,19,24,.10),0 2px 8px rgba(17,19,24,.04);
-  --lift-sm:0 4px 16px -4px rgba(17,19,24,.06),0 1px 3px rgba(17,19,24,.03);
+  --ok:#1e7e4e;
+  --ko:#c63a32;
+  --lift:0 14px 34px -10px rgba(22,22,24,.15),0 2px 8px rgba(22,22,24,.06);
+  --lift-sm:0 1px 2px rgba(22,22,24,.04);
 }
 
 @media (prefers-color-scheme:dark){
   :root[data-design="classic"]:not([data-theme="light"]){
-    --bg:#0b0b0e;
-    --bg-elev:#16161a;
-    --card-bg:#16161a;
-    --card-bg-2:#222228;
-    --surface:#16161a;
-    --surface-2:#222228;
-    --glass:#16161a;
-    --glass-hi:#1b1b21;
-    --seg-bg:rgba(118,118,128,.24);
-    --seg-on:#2c2c34;
-    --border:rgba(255,255,255,.10);
-    --line:rgba(255,255,255,.08);
+    --bg:#101012;
+    --bg-elev:#18181b;
+    --card-bg:#17171a;
+    --card-bg-2:#202024;
+    --surface:#17171a;
+    --surface-2:#202024;
+    --glass:#17171a;
+    --glass-hi:#18181b;
+    --seg-bg:#222227;
+    --seg-on:#17171a;
+    --border:rgba(255,255,255,.115);
+    --line:rgba(255,255,255,.075);
     --spec-top:0 0 0 0 transparent;
     --spec-rim:0 0 0 0 transparent;
-    --blur:blur(0px);
-    --blur-soft:blur(0px);
-    --text:#f5f5f7;
-    --muted:#8e8e93;
-    --gold:#d8b878;
-    --btn:#f5f5f7;
-    --onbtn:#0b0b0e;
-    --ok:#30d158;
-    --ko:#ff453a;
-    --lift:0 16px 36px -6px rgba(0,0,0,.52),0 2px 10px rgba(0,0,0,.28);
-    --lift-sm:0 6px 18px -4px rgba(0,0,0,.36),0 1px 4px rgba(0,0,0,.22);
+    --blur:none;
+    --blur-soft:none;
+    --text:#f3f2ee;
+    --muted:#9d9ca3;
+    --gold:#d7b574;
+    --btn:#f3f2ee;
+    --onbtn:#101012;
+    --ok:#46b87a;
+    --ko:#ef6258;
+    --lift:0 18px 40px -10px rgba(0,0,0,.62),0 2px 10px rgba(0,0,0,.35);
+    --lift-sm:0 1px 2px rgba(0,0,0,.22);
   }
 }
 
 :root[data-design="classic"][data-theme="dark"]{
-  --bg:#0b0b0e;
-  --bg-elev:#16161a;
-  --card-bg:#16161a;
-  --card-bg-2:#222228;
-  --surface:#16161a;
-  --surface-2:#222228;
-  --glass:#16161a;
-  --glass-hi:#1b1b21;
-  --seg-bg:rgba(118,118,128,.24);
-  --seg-on:#2c2c34;
-  --border:rgba(255,255,255,.10);
-  --line:rgba(255,255,255,.08);
+  --bg:#101012;
+  --bg-elev:#18181b;
+  --card-bg:#17171a;
+  --card-bg-2:#202024;
+  --surface:#17171a;
+  --surface-2:#202024;
+  --glass:#17171a;
+  --glass-hi:#18181b;
+  --seg-bg:#222227;
+  --seg-on:#17171a;
+  --border:rgba(255,255,255,.115);
+  --line:rgba(255,255,255,.075);
   --spec-top:0 0 0 0 transparent;
   --spec-rim:0 0 0 0 transparent;
-  --blur:blur(0px);
-  --blur-soft:blur(0px);
-  --text:#f5f5f7;
-  --muted:#8e8e93;
-  --gold:#d8b878;
-  --btn:#f5f5f7;
-  --onbtn:#0b0b0e;
-  --ok:#30d158;
-  --ko:#ff453a;
-  --lift:0 16px 36px -6px rgba(0,0,0,.52),0 2px 10px rgba(0,0,0,.28);
-  --lift-sm:0 6px 18px -4px rgba(0,0,0,.36),0 1px 4px rgba(0,0,0,.22);
+  --blur:none;
+  --blur-soft:none;
+  --text:#f3f2ee;
+  --muted:#9d9ca3;
+  --gold:#d7b574;
+  --btn:#f3f2ee;
+  --onbtn:#101012;
+  --ok:#46b87a;
+  --ko:#ef6258;
+  --lift:0 18px 40px -10px rgba(0,0,0,.62),0 2px 10px rgba(0,0,0,.35);
+  --lift-sm:0 1px 2px rgba(0,0,0,.22);
+}
+
+:root[data-design="classic"] body{
+  font-family:"Plus Jakarta Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
 }
 
 :root[data-design="classic"] body::before,
@@ -4046,21 +4042,92 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   animation:none;
 }
 
+:root[data-design="classic"] h1,
+:root[data-design="classic"] h2,
+:root[data-design="classic"] .top-title,
+:root[data-design="classic"] .sheet-head h2,
+:root[data-design="classic"] .goal-title,
+:root[data-design="classic"] .entity-meta h3{
+  font-family:Fraunces,Georgia,"Times New Roman",serif;
+  font-weight:600;
+  letter-spacing:-.022em;
+}
+
+/* Architectural Flat Header with Hairline Rule */
 :root[data-design="classic"] .top,
 :root[data-design="classic"] .onb-top,
 :root[data-design="classic"] main.chat>.top,
-:root[data-design="classic"] main.ludo-duo>.top,
-:root[data-design="classic"] .pin-strip,
-:root[data-design="classic"] .ritual-strip,
-:root[data-design="classic"] .capsule,
-:root[data-design="classic"] .pill{
-  background:var(--glass-hi);
+:root[data-design="classic"] main.ludo-duo>.top{
+  background:transparent;
+  background-image:none;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:0;
+  border-bottom:1px solid var(--border);
+  border-radius:0;
+  box-shadow:none;
+  padding:4px 0 11px;
+  min-height:48px;
+}
+
+:root[data-design="classic"] main.chat>.top{
+  margin-bottom:2px;
+}
+
+:root[data-design="classic"] .top-title{
+  font-size:17.5px;
+}
+
+:root[data-design="classic"] .nav-back{
+  font-family:"Plus Jakarta Sans",-apple-system,system-ui,sans-serif;
+  font-weight:600;
+  color:var(--gold);
+  padding:0 6px 0 0;
+}
+
+:root[data-design="classic"] .ico-btn,
+:root[data-design="classic"] main.ludo-duo .ludo-icon-btn,
+:root[data-design="classic"] main.ludo-duo .ludo-txt-btn{
+  background:var(--card-bg);
   backdrop-filter:none;
   -webkit-backdrop-filter:none;
   border:1px solid var(--border);
+  border-radius:10px;
   box-shadow:var(--lift-sm);
+  transition:border-color .16s var(--ease-out),background-color .16s var(--ease-out),transform .14s var(--ease-out);
 }
 
+@media (hover:hover) and (pointer:fine){
+  :root[data-design="classic"] .ico-btn:hover,
+  :root[data-design="classic"] main.ludo-duo .ludo-icon-btn:hover,
+  :root[data-design="classic"] main.ludo-duo .ludo-txt-btn:hover{
+    border-color:color-mix(in srgb,var(--gold) 52%,var(--border));
+    background:var(--card-bg-2);
+  }
+}
+
+/* Editorial Home & Onboarding Framing */
+:root[data-design="classic"] .home-shell{
+  gap:16px;
+}
+
+:root[data-design="classic"] .home-hero{
+  padding:4px 2px 12px;
+  border-bottom:1px solid var(--line);
+  gap:6px;
+}
+
+:root[data-design="classic"] .home-hero h1{
+  font-size:clamp(30px,7vw,38px);
+  letter-spacing:-.028em;
+}
+
+:root[data-design="classic"] .onb-kicker{
+  font-family:"Plus Jakarta Sans",-apple-system,system-ui,sans-serif;
+  letter-spacing:.01em;
+}
+
+/* Strip Blur & Apply Crisp Hairline Surface System */
 :root[data-design="classic"] .onb-panel,
 :root[data-design="classic"] .home-acts,
 :root[data-design="classic"] .glist,
@@ -4069,7 +4136,6 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root[data-design="classic"] .cardm,
 :root[data-design="classic"] .decide-card,
 :root[data-design="classic"] .recap-card,
-:root[data-design="classic"] .ludo-chat-card,
 :root[data-design="classic"] .streak-card,
 :root[data-design="classic"] .stat-strip,
 :root[data-design="classic"] .date-form,
@@ -4082,98 +4148,274 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root[data-design="classic"] .mem-card,
 :root[data-design="classic"] .lien-hero,
 :root[data-design="classic"] .gage-note,
-:root[data-design="classic"] .sheet-card,
-:root[data-design="classic"] .modal-card,
-:root[data-design="classic"] .menu,
-:root[data-design="classic"] .plus-pop,
-:root[data-design="classic"] .rpick,
-:root[data-design="classic"] .repbar,
-:root[data-design="classic"] .inv-strip,
-:root[data-design="classic"] .scroll-down,
-:root[data-design="classic"] .swipe-badge,
-:root[data-design="classic"] .ludo-pcard,
-:root[data-design="classic"] .ludo-dock,
-:root[data-design="classic"] .choice-btn,
-:root[data-design="classic"] .rchip,
-:root[data-design="classic"] .recbar,
-:root[data-design="classic"] .ico-btn,
-:root[data-design="classic"] .kbtn,
-:root[data-design="classic"] #toast{
-  backdrop-filter:none;
-  -webkit-backdrop-filter:none;
-  background-image:none;
-}
-
-:root[data-design="classic"] .onb-panel,
-:root[data-design="classic"] .home-acts,
-:root[data-design="classic"] .glist,
-:root[data-design="classic"] .duo-empty,
-:root[data-design="classic"] .panel,
-:root[data-design="classic"] .cardm,
-:root[data-design="classic"] .decide-card,
-:root[data-design="classic"] .recap-card,
-:root[data-design="classic"] .streak-card,
-:root[data-design="classic"] .stat-strip,
-:root[data-design="classic"] .date-form,
-:root[data-design="classic"] .goal-form,
-:root[data-design="classic"] .goal-sum,
-:root[data-design="classic"] .goal-card,
-:root[data-design="classic"] .entity-card,
-:root[data-design="classic"] .cap-card,
-:root[data-design="classic"] .bet-card,
-:root[data-design="classic"] .mem-card,
-:root[data-design="classic"] .lien-hero,
 :root[data-design="classic"] .ludo-chat-card,
 :root[data-design="classic"] .ludo-pcard,
 :root[data-design="classic"] .ludo-dock{
-  background:var(--glass-hi);
+  background:var(--card-bg);
+  background-image:none;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:1px solid var(--border);
+  border-radius:14px;
   box-shadow:var(--lift-sm);
 }
 
-:root[data-design="classic"] .ico-btn,
-:root[data-design="classic"] main.ludo-duo .ludo-icon-btn,
-:root[data-design="classic"] main.ludo-duo .ludo-txt-btn{
-  background:var(--surface-2);
-  border-color:var(--border);
-  box-shadow:none;
+:root[data-design="classic"] .home-acts{
+  padding:16px;
+  gap:10px;
 }
 
+:root[data-design="classic"] .onb-panel{
+  padding:22px;
+}
+
+:root[data-design="classic"] .av{
+  border-radius:11px;
+  background:var(--card-bg-2);
+  border:1px solid var(--border);
+  box-shadow:none;
+  font-family:Fraunces,Georgia,serif;
+  font-weight:600;
+}
+
+:root[data-design="classic"] .onb-inviter .av,
+:root[data-design="classic"] .onb-field .av.on{
+  background:color-mix(in srgb,var(--gold) 12%,var(--card-bg));
+  border-color:color-mix(in srgb,var(--gold) 45%,var(--border));
+  color:var(--gold);
+}
+
+/* Crisp Architectural Controls, Buttons & Inputs */
 :root[data-design="classic"] .btn{
-  box-shadow:0 4px 12px rgba(0,0,0,.12);
+  border-radius:10px;
+  font-family:"Plus Jakarta Sans",-apple-system,system-ui,sans-serif;
+  font-weight:600;
+  letter-spacing:-.005em;
+  box-shadow:none;
+  transition:transform .15s var(--ease-out),background-color .16s var(--ease-out),border-color .16s var(--ease-out),opacity .16s ease;
+}
+
+@media (hover:hover) and (pointer:fine){
+  :root[data-design="classic"] .btn:hover:not(:disabled){
+    opacity:.9;
+  }
+  :root[data-design="classic"] .btn.line:hover:not(:disabled){
+    background:var(--card-bg-2);
+    border-color:color-mix(in srgb,var(--gold) 52%,var(--border));
+    opacity:1;
+  }
+}
+
+:root[data-design="classic"] .btn:active:not(:disabled){
+  transform:scale(.98);
 }
 
 :root[data-design="classic"] .btn.line{
-  background:var(--glass-hi);
+  background:var(--card-bg);
   backdrop-filter:none;
   -webkit-backdrop-filter:none;
-  border-color:var(--border);
-  box-shadow:var(--lift-sm);
+  border:1px solid var(--border);
+  color:var(--text);
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .inp,
+:root[data-design="classic"] .date-inp,
+:root[data-design="classic"] .txt-area{
+  border-radius:10px;
+  background:var(--bg);
+  border:1px solid var(--border);
+  box-shadow:none;
+  font-family:"Plus Jakarta Sans",-apple-system,system-ui,sans-serif;
+}
+
+:root[data-design="classic"] .inp:focus,
+:root[data-design="classic"] .date-inp:focus,
+:root[data-design="classic"] .txt-area:focus{
+  background:var(--card-bg);
+  border-color:var(--gold);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 14%,transparent);
 }
 
 :root[data-design="classic"] .join-bar{
-  background:var(--surface-2);
+  border-radius:12px;
+  background:var(--bg);
+  border:1px solid var(--border);
   box-shadow:none;
+  padding:4px 4px 4px 13px;
+}
+
+:root[data-design="classic"] .join-bar:focus-within{
+  background:var(--card-bg);
+  border-color:var(--gold);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 14%,transparent);
 }
 
 :root[data-design="classic"] .join-bar .jbtn{
-  background:var(--glass-hi);
-  box-shadow:0 1px 3px rgba(0,0,0,.06);
+  border-radius:8px;
+  background:var(--card-bg);
+  border:1px solid var(--border);
+  box-shadow:var(--lift-sm);
+  font-family:"Plus Jakarta Sans",-apple-system,system-ui,sans-serif;
+}
+
+@media (hover:hover) and (pointer:fine){
+  :root[data-design="classic"] .join-bar .jbtn:hover{
+    border-color:color-mix(in srgb,var(--gold) 50%,var(--border));
+    background:var(--card-bg-2);
+  }
+}
+
+:root[data-design="classic"] .seg{
+  border-radius:10px;
+  padding:3px;
+  background:var(--seg-bg);
+  border:1px solid var(--line);
+}
+
+:root[data-design="classic"] .seg button{
+  border-radius:7px;
+  font-family:"Plus Jakarta Sans",-apple-system,system-ui,sans-serif;
+}
+
+:root[data-design="classic"] .seg button.on{
+  background:var(--seg-on);
+  border:1px solid var(--border);
+  box-shadow:var(--lift-sm);
+}
+
+:root[data-design="classic"] .tchip,
+:root[data-design="classic"] .pref-opt,
+:root[data-design="classic"] .quiz-pick,
+:root[data-design="classic"] .quiz-wait,
+:root[data-design="classic"] .mirror-row,
+:root[data-design="classic"] .exp-list,
+:root[data-design="classic"] .goal-chip{
+  border-radius:10px;
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .tchip.on{
+  border-color:var(--gold);
+  background:color-mix(in srgb,var(--gold) 11%,var(--card-bg));
+  color:var(--gold);
+}
+
+:root[data-design="classic"] .rel-chip{
+  border-radius:10px;
+}
+
+:root[data-design="classic"] .rel-chip.on{
+  border-width:1.5px;
+  border-color:var(--gold);
+  background:color-mix(in srgb,var(--gold) 10%,var(--card-bg));
+}
+
+:root[data-design="classic"] .exp-ico,
+:root[data-design="classic"] .ludo-chat-ico,
+:root[data-design="classic"] .streak-orb{
+  border-radius:10px;
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .ludo-chat-cta,
+:root[data-design="classic"] .rel-pill,
+:root[data-design="classic"] .quiz-badge{
+  border-radius:8px;
+}
+
+/* Grounded Chat Surfaces, Bubbles & Calm Editorial Cards */
+:root[data-design="classic"] .pin-strip,
+:root[data-design="classic"] .ritual-strip,
+:root[data-design="classic"] .inv-strip{
+  background:var(--card-bg);
+  background-image:none;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:1px solid var(--border);
+  border-radius:10px;
+  box-shadow:none;
+}
+
+:root[data-design="classic"] main.chat>.cmp-wrap{
+  padding-top:8px;
+  border-top:1px solid var(--line);
+}
+
+:root[data-design="classic"] .capsule{
+  border-radius:12px;
+  background:var(--card-bg);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:1px solid var(--border);
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .capsule:focus-within{
+  border-color:var(--gold);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 14%,transparent);
+}
+
+:root[data-design="classic"] .pill{
+  border-radius:10px;
+  background:var(--card-bg);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:1px solid var(--border);
+  box-shadow:none;
+}
+
+@media (hover:hover) and (pointer:fine){
+  :root[data-design="classic"] .pill:hover{
+    background:var(--card-bg-2);
+    border-color:color-mix(in srgb,var(--gold) 50%,var(--border));
+  }
 }
 
 :root[data-design="classic"] .send{
-  box-shadow:0 2px 8px rgba(0,0,0,.15);
+  border-radius:9px;
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .recbar,
+:root[data-design="classic"] .repbar{
+  border-radius:12px;
+  background:var(--card-bg);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  box-shadow:none;
 }
 
 :root[data-design="classic"] .choice-btn{
-  background:var(--surface-2);
+  border-radius:10px;
+  background:var(--card-bg);
+  background-image:none;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:1px solid var(--border);
   box-shadow:none;
+  padding:11px 12px;
+}
+
+:root[data-design="classic"] .choice-btn::before{
+  width:16px;
+  height:1.5px;
+  border-radius:0;
 }
 
 @media (hover:hover) and (pointer:fine){
   :root[data-design="classic"] .choice-btn:hover{
     transform:translateY(-1px);
-    border-color:color-mix(in srgb,var(--gold) 50%,var(--border));
+    background:var(--card-bg-2);
+    border-color:var(--gold);
   }
+}
+
+:root[data-design="classic"] .cardm::before{
+  width:32px;
+  height:1.5px;
+  border-radius:0;
+  opacity:.85;
 }
 
 :root[data-design="classic"] .cardm.live,
@@ -4204,38 +4446,118 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 }
 
 :root[data-design="classic"] .cardm.live{
-  border-color:color-mix(in srgb,var(--gold) 44%,var(--border));
+  border-color:var(--gold);
+  background:color-mix(in srgb,var(--gold) 4%,var(--card-bg));
 }
 
 :root[data-design="classic"] .b.me{
   background:var(--btn);
-  box-shadow:0 2px 8px rgba(0,0,0,.09);
+  box-shadow:none;
 }
 
 :root[data-design="classic"] .b.th{
-  background:var(--glass-hi);
-  backdrop-filter:none;
-  -webkit-backdrop-filter:none;
-  box-shadow:var(--lift-sm);
+  background:var(--card-bg);
+  border:1px solid var(--border);
+  box-shadow:none;
 }
 
-:root[data-design="classic"] .seg{
-  border-radius:12px;
+:root[data-design="classic"] [data-bubble="virgule"] .b.th{
   border:0;
 }
 
-:root[data-design="classic"] .seg button{
+:root[data-design="classic"] .rchip{
+  background:var(--card-bg);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .rchip.on{
+  border-color:var(--gold);
+  background:color-mix(in srgb,var(--gold) 11%,var(--card-bg));
+}
+
+/* Overlays, Popovers, Sheets & Ludo Integrated View */
+:root[data-design="classic"] .menu,
+:root[data-design="classic"] .plus-pop,
+:root[data-design="classic"] .rpick,
+:root[data-design="classic"] .scroll-down,
+:root[data-design="classic"] .swipe-badge,
+:root[data-design="classic"] #toast{
+  background:var(--bg-elev);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:1px solid var(--border);
+  box-shadow:var(--lift);
+}
+
+:root[data-design="classic"] .menu,
+:root[data-design="classic"] .plus-pop{
+  border-radius:14px;
+}
+
+:root[data-design="classic"] .menu button,
+:root[data-design="classic"] .plus-pop button{
   border-radius:9px;
 }
 
-:root[data-design="classic"] .seg button.on{
-  box-shadow:0 2px 6px rgba(0,0,0,.09);
+:root[data-design="classic"] .scroll-down,
+:root[data-design="classic"] #toast{
+  border-radius:10px;
 }
 
-:root[data-design="classic"] .rel-chip.on{
-  border-width:1.5px;
+:root[data-design="classic"] .sheet-card,
+:root[data-design="classic"] .modal-card{
+  background:var(--bg-elev);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border-color:var(--border);
+  box-shadow:var(--lift);
+}
+
+:root[data-design="classic"] .sheet-card{
+  border-radius:18px 18px 0 0;
+}
+
+@media (min-width:560px){
+  :root[data-design="classic"] .sheet-card{
+    border-radius:16px;
+  }
+}
+
+:root[data-design="classic"] .modal-card{
+  border-radius:16px;
+}
+
+:root[data-design="classic"] .kbtn{
+  background:var(--card-bg);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:1px solid var(--border);
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .kbtn.ghost{
+  background:transparent;
+  border-color:transparent;
+}
+
+:root[data-design="classic"] .ludo-stage{
+  border-radius:18px;
+  border:1px solid var(--border);
+  box-shadow:var(--lift);
+}
+
+:root[data-design="classic"] .ludo-die{
+  border-radius:10px;
+  background:var(--bg);
+  box-shadow:none;
+}
+
+:root[data-design="classic"] .ludo-pcard.on{
   border-color:var(--gold);
-  background:color-mix(in srgb,var(--gold) 12%,var(--surface));
+  background:color-mix(in srgb,var(--gold) 6%,var(--card-bg));
+  box-shadow:none;
 }
 
 :root[data-design="classic"] #thread{
@@ -4243,14 +4565,8 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   mask-image:none;
 }
 
-:root[data-design="classic"] .splash{
-  background:var(--bg);
-}
-
-:root[data-design="classic"] main.ludo-duo{
-  background:var(--bg);
-}
-
+:root[data-design="classic"] .splash,
+:root[data-design="classic"] main.ludo-duo,
 :root[data-design="classic"] .lock-overlay{
   background:var(--bg);
   backdrop-filter:none;
@@ -4258,15 +4574,16 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 }
 
 :root[data-design="classic"] .sheet-bg,
-:root[data-design="classic"] .modal-bg{
-  backdrop-filter:blur(6px);
-  -webkit-backdrop-filter:blur(6px);
+:root[data-design="classic"] .modal-bg:not(.lb){
+  background:rgba(12,12,14,.46);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
 }
 
 :root[data-design="classic"] .priv-blur{
-  background:color-mix(in srgb,var(--bg) 88%,transparent);
-  backdrop-filter:blur(18px);
-  -webkit-backdrop-filter:blur(18px);
+  background:color-mix(in srgb,var(--bg) 92%,transparent);
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
 }
 
 @media (prefers-reduced-motion:reduce){

@@ -74,7 +74,7 @@ let currentTheme = 'obsidian';
 
 function syncThemeColor() {
   const tc = savedDesign === 'classic'
-    ? (currentTheme === 'alabaster' ? '#f5f5f7' : '#0b0b0e')
+    ? (currentTheme === 'alabaster' ? '#f7f6f3' : '#101012')
     : (currentTheme === 'alabaster' ? '#f1f2f5' : '#000000');
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', tc));
 }
