@@ -5,6 +5,7 @@ const SHELL_ASSETS = [
   '/cards.js',
   '/duova-crypto.js',
   '/duova-export.js',
+  '/duova-native.js',
   '/duova-telemetry.js',
   '/liquid-glass.js',
   '/liquid-glass-boot.js',

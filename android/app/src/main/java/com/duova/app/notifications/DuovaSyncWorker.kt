@@ -30,7 +30,7 @@ class DuovaSyncWorker(
         val discreet = prefs.isDiscreetPush()
 
         for (code in rooms) {
-            if (DuovaLiveState.activeRoomCode == code) continue
+            if (DuovaLiveState.shouldSuppressRoomNotification(code)) continue
             try {
                 val rkey = prefs.getRoomKey(code)
                 val tok = if (rkey.isNotBlank()) DuovaCrypto.deriveJoinToken(rkey) else ""

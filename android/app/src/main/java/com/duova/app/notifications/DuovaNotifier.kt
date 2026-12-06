@@ -19,6 +19,13 @@ import com.duova.app.R
 object DuovaLiveState {
     @Volatile
     var activeRoomCode: String? = null
+
+    @Volatile
+    var isAppForeground: Boolean = false
+
+    fun shouldSuppressRoomNotification(roomCode: String): Boolean {
+        return isAppForeground && roomCode.isNotBlank() && activeRoomCode == roomCode
+    }
 }
 
 object DuovaNotifier {
@@ -84,7 +91,7 @@ object DuovaNotifier {
         val cleanTitle = title.ifBlank { "DUOVA" }
         val cleanBody = body.ifBlank { "Nouveau message" }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notif_flame)
+            .setSmallIcon(R.drawable.ic_notif_duova)
             .setContentTitle(cleanTitle)
             .setContentText(cleanBody)
             .setStyle(NotificationCompat.BigTextStyle().bigText(cleanBody))
@@ -119,7 +126,7 @@ object DuovaNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(context, CHANNEL_SERVICE_ID)
-            .setSmallIcon(R.drawable.ic_notif_flame)
+            .setSmallIcon(R.drawable.ic_notif_duova)
             .setContentTitle(context.getString(R.string.app_name))
             .setContentText(context.getString(R.string.notif_live_service_text))
             .setOngoing(true)

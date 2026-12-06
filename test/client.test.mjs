@@ -89,6 +89,8 @@ test('application native Android Kotlin + notifications FCM/SSE + workflow APK p
   const fcmKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaFirebaseMessagingService.kt'), 'utf8');
   const liveKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaLiveService.kt'), 'utf8');
   const regKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaPushRegistrar.kt'), 'utf8');
+  const mainKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/MainActivity.kt'), 'utf8');
+  const nativeJs = fs.readFileSync(path.join(root, 'public/duova-native.js'), 'utf8');
   const serverFcm = fs.readFileSync(path.join(root, 'server/fcm.mjs'), 'utf8');
 
   assert.ok(workflow.includes('gradle assembleRelease'));
@@ -96,11 +98,13 @@ test('application native Android Kotlin + notifications FCM/SSE + workflow APK p
   assert.ok(workflow.includes('DUOVA.apk'));
   assert.ok(gradleApp.includes('applicationId = "com.duova.app"'));
   assert.ok(gradleApp.includes('firebase-messaging-ktx'));
+  assert.ok(gradleApp.includes('syncDuovaAssets'));
   assert.ok(cryptoKt.includes('duova-join:'));
   assert.ok(cryptoKt.includes('duova-e2ee:'));
   assert.ok(cryptoKt.includes('AES/GCM/NoPadding'));
   assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
   assert.ok(manifest.includes('android.permission.RECORD_AUDIO'));
+  assert.ok(manifest.includes('android.permission.CAMERA'));
   assert.ok(manifest.includes('DuovaFirebaseMessagingService'));
   assert.ok(manifest.includes('DuovaLiveService'));
   assert.ok(apiKt.includes('/fcm'));
@@ -109,6 +113,9 @@ test('application native Android Kotlin + notifications FCM/SSE + workflow APK p
   assert.ok(fcmKt.includes('onMessageReceived'));
   assert.ok(liveKt.includes('FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING'));
   assert.ok(regKt.includes('FirebaseMessaging'));
+  assert.ok(mainKt.includes('addJavascriptInterface(DuovaJsBridge(), "DuovaNative")'));
+  assert.ok(mainKt.includes('duova/index.html'));
+  assert.ok(nativeJs.includes('window.DuovaNative'));
   assert.ok(serverFcm.includes('fcm.googleapis.com/v1/projects/'));
 });
 

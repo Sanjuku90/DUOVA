@@ -60,6 +60,7 @@
 <script type="module" src="/pool/duo-bridge.js"></script>
 <script type="module" src="/liquid-glass-boot.js"></script>
 <script src="/duova-telemetry.js"></script>
+<script src="/duova-native.js"></script>
 <script>
 const WISH_CATS={sortie:'Sortie',film:'Film',defi:'Défi',autre:'Envie'};
 const DATE_CATS={retrouvailles:'Retrouvailles',anniv:'Anniversaire',voyage:'Voyage',autre:'Date clé'};
@@ -400,7 +401,7 @@ let PIN_FAILS=Number(LS.getItem('aov_pin_fail')||0),PIN_UNTIL=Number(LS.getItem(
 let LOCKED=!!PIN_HASH,PIN_ENTRY='',PIN_ERR=false,HIDDEN_AT=0,BIO_BUSY=false,PICKING_MEDIA=false,SHARING=false,PICK_TO=null;
 let PRESENCE={};
 let AUD={id:null,el:null,playing:false,cur:0,dur:0,seekRatio:null,rate:1};
-let PWA_PROMPT=null,PWA_INSTALLED=Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches||window.navigator?.standalone===true);
+let PWA_PROMPT=null,PWA_INSTALLED=Boolean(window.DuovaNative||window.matchMedia?.('(display-mode: standalone)')?.matches||window.navigator?.standalone===true);
 const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'');
 if(window.isSecureContext&&window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable){
  PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(ok=>{BIO_OK=!!ok;if(ready){renderLock();if(ACCT&&!room)render()}}).catch(()=>{});
@@ -409,6 +410,7 @@ function syncMetaThemeColor(){
  const isDark=THEME_MODE==='dark'||(!THEME_MODE&&Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
  const col=DESIGN_MODE==='classic'?(isDark?'#0f0e0d':'#f4f1ec'):(isDark?'#000000':'#f1f2f5');
  document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',col));
+ if(window.DuovaNative?.setSystemTheme)try{window.DuovaNative.setSystemTheme(isDark,col)}catch{}
 }
 function applyDesign(mode){
  DESIGN_MODE=mode==='classic'?'classic':'glass';
@@ -488,6 +490,7 @@ function toast(m){
 }
 function urlB64ToUint8(b64){const pad='='.repeat((4-b64.length%4)%4),s=(b64+pad).replace(/-/g,'+').replace(/_/g,'/');const raw=atob(s);return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))}
 function getSw(){
+ if(window.DuovaNative)return null;
  try{return 'serviceWorker' in navigator?navigator.serviceWorker:null}catch{return null}
 }
 const IS_PREVIEW=IN_FRAME||/^ais-(dev|pre)-/.test(location.hostname||'');
@@ -509,6 +512,9 @@ async function ensureSwReg(timeoutMs=6000){
  ]);
 }
 async function syncPushSubscriptions(silent=true){
+ if(window.DuovaNative?.syncPushNow){
+  try{return Boolean(window.DuovaNative.syncPushNow())}catch{return false}
+ }
  const sw=getSw();
  if(IN_FRAME){
   if(!silent)toast('Ouvre DUOVA dans un onglet pour activer le push.');
@@ -1197,6 +1203,7 @@ function showPulseAnim(isSelf,senderName=''){
 }
 function detach(fromPop=false){
  sendPresence('offline');
+ if(window.DuovaNative?.setActiveRoom)try{window.DuovaNative.setActiveRoom('')}catch{}
  disposeLudoBoard();
  disposePoolBoard();
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);clearInterval(SIMUL_INT);clearInterval(BC_INT);TIMER_INT=null;PRES_INT=null;SIMUL_INT=null;BC_INT=null};
@@ -1210,6 +1217,7 @@ function enter(c,g){
  disposeLudoBoard();
  disposePoolBoard();
  room=c;G=ensureShape(g);applyRelAccent(G);
+ if(window.DuovaNative?.setActiveRoom)try{window.DuovaNative.setActiveRoom(c)}catch{}
  VIEW='chat';SETUP=false;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2};
  LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
@@ -2636,7 +2644,7 @@ const ACT={
    TRANSFER_CODE=d.code+'-'+pass;window.DUOVA_TELEMETRY?.track('transfer_gen',{},'auth','info');render();
   }catch(e){toast(e.message||'Impossible de générer le code')}
  },
- copytransfer(){if(!TRANSFER_CODE)return;navigator.clipboard?.writeText(TRANSFER_CODE).then(()=>toast('Code de transfert copié')).catch(()=>toast('Code : '+TRANSFER_CODE))},
+ copytransfer(){if(!TRANSFER_CODE)return;if(window.DuovaNative?.copyText){try{window.DuovaNative.copyText(TRANSFER_CODE);return toast('Code de transfert copié')}catch{}}navigator.clipboard?.writeText(TRANSFER_CODE).then(()=>toast('Code de transfert copié')).catch(()=>toast('Code : '+TRANSFER_CODE))},
  async usetransfer(){
   const raw=val('tcode').toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(!/^[A-Z0-9]{12}$/.test(raw))return toast('Entre le code chiffré à 12 caractères.');
@@ -2740,6 +2748,7 @@ const ACT={
  copy(cArg){
   const c=cArg||room;if(!c)return;
   const l=inviteUrl(c);MENU=false;DEL_ASK=null;render();
+  if(window.DuovaNative?.copyText){try{window.DuovaNative.copyText(l);return toast('Lien copié')}catch{}}
   const fallback=()=>{
    try{
     const ta=document.createElement('textarea');ta.value=l;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:-9999px;opacity:0';
@@ -6121,8 +6130,42 @@ function hideSplash(fast=false){
  const delay=fast?0:(LOCKED?550:950);
  setTimeout(()=>{sp.classList.add('out');setTimeout(()=>sp.remove(),fast?120:290)},delay);
 }
+window.__duovaAndroidBack=()=>{
+ if(LOCKED)return 'exit';
+ if(PENDING_MEDIA){ACT.clearmedia();return 'handled'}
+ if(EPHEMERAL){EPHEMERAL=null;render();return 'handled'}
+ if(LIGHTBOX){LIGHTBOX=null;render();return 'handled'}
+ if(CREATE_OPEN){ACT.cancelcreate();return 'handled'}
+ if(LIMITS_OPEN){ACT.cancellimits();return 'handled'}
+ if(RITUAL_OPEN){ACT.cancelritual();return 'handled'}
+ if(KNOWME_ID){ACT.cancelknowme();return 'handled'}
+ if(MIRROR_ID){ACT.cancelmirror();return 'handled'}
+ if(QUEST_ID){QUEST_ID=null;render();return 'handled'}
+ if(FILM_OPEN){ACT.cancelfilm();return 'handled'}
+ if(LOOK_OPEN){ACT.cancellook();return 'handled'}
+ if(PROF_OPEN){ACT.cancelprofile();return 'handled'}
+ if(PROF_VIEW_ID){ACT.closeprofcard();return 'handled'}
+ if(PROF_INFO_OPEN){ACT.cancelprofinfo();return 'handled'}
+ if(EXP_OPEN){ACT.cancelexp();return 'handled'}
+ if(ROOM_SET_OPEN){ACT.cancelroomset();return 'handled'}
+ if(SETUP){SETUP=false;render();return 'handled'}
+ if(PLUS_MENU){PLUS_MENU=false;render();return 'handled'}
+ if(MENU){MENU=false;render();return 'handled'}
+ if(SEL_MSG||PICK_REACT){SEL_MSG=null;PICK_REACT=null;render();return 'handled'}
+ if(ACCT){ACT.back();return 'handled'}
+ if(room&&VIEW!=='chat'){ACT.view('chat');return 'handled'}
+ if(room){detach();return 'handled'}
+ return 'exit';
+};
+window.__duovaOpenRoom=code=>{
+ const c=String(code||'').trim().toUpperCase();
+ if(!/^[A-Z0-9]{5}$/.test(c)||LOCKED||!name)return;
+ if(room===c){syncRoom(c);return}
+ ACT.open(c);
+};
+window.__duovaResyncFromNative=()=>{if(ready&&!LOCKED)resyncActive()};
 window.addEventListener('error',()=>hideSplash(true));
-(()=>{try{ready=true;renderLock();if(!LOCKED){if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
+(()=>{try{ready=true;renderLock();if(!LOCKED){const natRoom=window.DuovaNative?.consumePendingRoom?.();if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else if(natRoom)ACT.open(natRoom);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
 </script>
 </body>
 </html>

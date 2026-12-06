@@ -2,6 +2,10 @@
 'use strict';
 
 function downloadBlob(blob, filename) {
+  if (typeof window.DUOVA_NATIVE_DOWNLOAD === 'function') {
+    window.DUOVA_NATIVE_DOWNLOAD(blob, filename);
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

@@ -1,164 +1,796 @@
 package com.duova.app
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.provider.MediaStore
+import android.util.Base64
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.viewModels
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.duova.app.ui.ChatScreen
-import com.duova.app.ui.DuovaTheme
-import com.duova.app.ui.DuovaViewModel
-import com.duova.app.ui.HomeScreen
-import com.duova.app.ui.OnboardingScreen
-import com.duova.app.ui.PinLockScreen
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.duova.app.notifications.DuovaLiveService
+import com.duova.app.notifications.DuovaLiveState
+import com.duova.app.notifications.DuovaNotifier
+import com.duova.app.notifications.DuovaPushRegistrar
+import com.duova.app.notifications.DuovaSyncWorker
+import com.duova.app.store.DuovaPrefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 class MainActivity : ComponentActivity() {
-    private val vm: DuovaViewModel by viewModels()
+    private lateinit var prefs: DuovaPrefs
+    private lateinit var rootLayout: FrameLayout
+    private lateinit var webView: WebView
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val notifPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) {
-        vm.refreshNotificationStatus()
-    }
+    private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
+    private var pendingCameraOutputUri: Uri? = null
+    private var pendingWebPermissionRequest: PermissionRequest? = null
+    @Volatile
+    private var pendingOpenRoom: String? = null
+    private var lastSyncSignature: String = ""
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        requestNotificationsIfNeeded()
-        handleIntent(intent)
-
-        setContent {
-            DuovaTheme {
-                val ui by vm.ui.collectAsState()
-                val snackbarHostState = remember { SnackbarHostState() }
-
-                LaunchedEffect(ui.toast) {
-                    val msg = ui.toast
-                    if (!msg.isNullOrBlank()) {
-                        snackbarHostState.showSnackbar(msg)
-                        vm.consumeToast()
-                    }
-                }
-
-                Box(modifier = Modifier.fillMaxSize()) {
-                    when {
-                        ui.isLocked -> PinLockScreen(
-                            onVerifyPin = { vm.unlockWithPin(it) }
-                        )
-                        ui.playerName.isBlank() -> OnboardingScreen(
-                            busy = ui.busy,
-                            onCreateProfile = { vm.savePlayerName(it) },
-                            onImportTransfer = { vm.claimTransferCode(it) }
-                        )
-                        ui.activeRoomCode != null -> ChatScreen(
-                            ui = ui,
-                            onBack = { vm.leaveRoom() },
-                            onSendText = { vm.sendTextMessage(it) },
-                            onSendPhoto = { uri, cap, once -> vm.sendPhotoUri(uri, cap, once) },
-                            onSendVoice = { dataUrl, dur -> vm.sendVoiceDataUrl(dataUrl, dur) },
-                            onOpenOncePhoto = { vm.openOncePhoto(it) },
-                            onCloseEphemeral = { vm.closeEphemeralViewer() },
-                            onTypingChanged = { vm.notifyTyping(it) },
-                            onRecordingChanged = { vm.notifyRecording(it) },
-                            onSendPulse = { vm.sendPulse() },
-                            onSetReply = { vm.setReplyTarget(it) },
-                            onClearReply = { vm.clearReplyTarget() },
-                            onToggleReaction = { id, emoji -> vm.toggleReaction(id, emoji) },
-                            onDeleteMessage = { vm.deleteMessage(it) },
-                            onDeleteRoom = { vm.deleteActiveRoom() },
-                            inviteUrl = vm.getInviteUrl(ui.activeRoomCode!!),
-                            onShowToast = { vm.showToast(it) }
-                        )
-                        else -> HomeScreen(
-                            ui = ui,
-                            onRefresh = { vm.loadHome() },
-                            onOpenRoom = { vm.openRoom(it) },
-                            onCreateRoom = { name, rel -> vm.createRoom(name, rel) },
-                            onJoinInvite = { vm.joinByInvite(it) },
-                            onUpdateName = { vm.savePlayerName(it) },
-                            onGenerateTransfer = { vm.generateTransferCode() },
-                            onImportTransfer = { vm.claimTransferCode(it) },
-                            onSetPin = { vm.setPin(it) },
-                            onClearPin = { vm.clearPin() },
-                            onLockNow = { vm.lockNow() },
-                            onToggleDiscreet = { vm.toggleDiscreetPush(it) },
-                            onToggleNotifications = { vm.toggleNotifications(it) },
-                            onToggleLiveService = { vm.toggleLiveService(it) },
-                            onTestNotification = { vm.sendTestNotification() },
-                            onRequestNotifPermission = { requestNotificationsIfNeeded() },
-                            onSaveServerUrl = { vm.saveServerUrl(it) },
-                            onShowToast = { vm.showToast(it) }
-                        )
-                    }
-
-                    SnackbarHost(
-                        hostState = snackbarHostState,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .imePadding()
-                            .padding(bottom = 72.dp)
-                    )
+    private val backCallback = object : OnBackPressedCallback(true) {
+        override fun handleOnBackPressed() {
+            if (!::webView.isInitialized) {
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+                return
+            }
+            webView.evaluateJavascript(
+                "(function(){try{return window.__duovaAndroidBack?String(window.__duovaAndroidBack()):'none'}catch(e){return 'none'}})()"
+            ) { result ->
+                val state = result?.trim()?.trim('"')
+                if (state == "handled") return@evaluateJavascript
+                if (webView.canGoBack()) {
+                    webView.goBack()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
                 }
             }
         }
     }
 
+    private val notifPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            prefs.setNotificationsEnabled(true)
+            DuovaNotifier.ensureChannel(applicationContext)
+            DuovaPushRegistrar.syncToken(applicationContext)
+            DuovaSyncWorker.schedule(applicationContext)
+            DuovaLiveService.syncState(applicationContext)
+        }
+        val status = if (granted || DuovaNotifier.hasNotificationPermission(applicationContext)) {
+            "granted"
+        } else {
+            "denied"
+        }
+        if (::webView.isInitialized) {
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.__duovaResolveNotifPermission&&window.__duovaResolveNotifPermission('$status')",
+                    null
+                )
+            }
+        }
+    }
+
+    private val mediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val req = pendingWebPermissionRequest
+        pendingWebPermissionRequest = null
+        if (req != null) {
+            val allGranted = results.values.all { it }
+            if (allGranted) {
+                req.grant(req.resources)
+            } else {
+                req.deny()
+            }
+        }
+    }
+
+    private val fileChooserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val callback = pendingFileCallback
+        pendingFileCallback = null
+        val camUri = pendingCameraOutputUri
+        pendingCameraOutputUri = null
+        if (callback == null) return@registerForActivityResult
+
+        if (result.resultCode != RESULT_OK) {
+            callback.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+
+        val data = result.data
+        val uris = mutableListOf<Uri>()
+        val clip = data?.clipData
+        if (clip != null && clip.itemCount > 0) {
+            for (i in 0 until clip.itemCount) {
+                clip.getItemAt(i)?.uri?.let { uris.add(it) }
+            }
+        } else if (data?.data != null) {
+            uris.add(data.data!!)
+        } else if (camUri != null) {
+            uris.add(camUri)
+        }
+        callback.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = DuovaPrefs(applicationContext)
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+        applySystemColors(isDark = true, bgColor = Color.parseColor("#0A0A0B"))
+
+        rootLayout = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#0A0A0B"))
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        webView = WebView(this).apply {
+            setBackgroundColor(Color.parseColor("#0A0A0B"))
+            overScrollMode = WebView.OVER_SCROLL_NEVER
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                databaseEnabled = true
+                mediaPlaybackRequiresUserGesture = false
+                allowFileAccess = false
+                allowContentAccess = true
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                useWideViewPort = true
+                loadWithOverviewMode = true
+                setSupportZoom(true)
+                builtInZoomControls = false
+                displayZoomControls = false
+                textZoom = 100
+            }
+            addJavascriptInterface(DuovaJsBridge(), "DuovaNative")
+            webViewClient = DuovaWebViewClient()
+            webChromeClient = DuovaWebChromeClient()
+            setDownloadListener { url, _, _, mimeType, _ ->
+                handleWebDownload(url, mimeType)
+            }
+        }
+
+        rootLayout.addView(
+            webView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        setContentView(rootLayout)
+        onBackPressedDispatcher.addCallback(this, backCallback)
+
+        val initialUrl = resolveIntentUrl(intent) ?: "${prefs.getServerUrl()}/"
+        extractPendingRoom(intent)?.let { pendingOpenRoom = it }
+        webView.loadUrl(initialUrl)
+
+        requestNotificationsOnLaunchIfNeeded()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleIntent(intent)
+        setIntent(intent)
+        val url = resolveIntentUrl(intent)
+        val roomCode = extractPendingRoom(intent)
+        if (!url.isNullOrBlank()) {
+            webView.loadUrl(url)
+            return
+        }
+        if (!roomCode.isNullOrBlank()) {
+            pendingOpenRoom = roomCode
+            val escaped = JSONObject.quote(roomCode)
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.__duovaOpenRoom&&window.__duovaOpenRoom($escaped)",
+                    null
+                )
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        vm.refreshNotificationStatus()
+        backCallback.isEnabled = true
+        DuovaLiveState.isAppForeground = true
+        if (::webView.isInitialized) {
+            webView.onResume()
+            webView.evaluateJavascript(
+                "window.__duovaResyncFromNative&&window.__duovaResyncFromNative()",
+                null
+            )
+        }
+        DuovaPushRegistrar.syncToken(applicationContext)
     }
 
-    override fun onStop() {
-        super.onStop()
-        vm.lockNow()
+    override fun onPause() {
+        DuovaLiveState.isAppForeground = false
+        if (::webView.isInitialized) {
+            webView.onPause()
+        }
+        super.onPause()
     }
 
-    private fun handleIntent(intent: Intent?) {
-        val roomExtra = intent?.getStringExtra("room_code")?.trim()
-        if (!roomExtra.isNullOrBlank()) {
-            vm.openRoom(roomExtra.uppercase())
+    override fun onDestroy() {
+        pendingFileCallback?.onReceiveValue(null)
+        pendingFileCallback = null
+        pendingWebPermissionRequest?.deny()
+        pendingWebPermissionRequest = null
+        if (::webView.isInitialized) {
+            rootLayout.removeAllViews()
+            webView.destroy()
+        }
+        ioScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun extractPendingRoom(intent: Intent?): String? {
+        val raw = intent?.getStringExtra("room_code")?.trim()?.uppercase().orEmpty()
+        return if (Regex("^[A-Z0-9]{5}$").matches(raw)) raw else null
+    }
+
+    private fun resolveIntentUrl(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        val serverBase = prefs.getServerUrl().trimEnd('/')
+        val serverHost = Uri.parse(serverBase).host.orEmpty()
+        if (data.scheme.equals("duova", ignoreCase = true) && data.host.equals("join", ignoreCase = true)) {
+            val code = data.getQueryParameter("code")?.trim()?.uppercase().orEmpty()
+            val key = data.fragment?.trim().orEmpty()
+            return when {
+                code.isNotBlank() && key.isNotBlank() -> "$serverBase/#$code.$key"
+                code.isNotBlank() -> "$serverBase/?join=$code"
+                else -> "$serverBase/"
+            }
+        }
+        if (data.scheme.equals("https", ignoreCase = true) && data.host.equals(serverHost, ignoreCase = true)) {
+            return data.toString()
+        }
+        return null
+    }
+
+    private fun requestNotificationsOnLaunchIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !DuovaNotifier.hasNotificationPermission(this)
+        ) {
+            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun applySystemColors(isDark: Boolean, bgColor: Int) {
+        @Suppress("DEPRECATION")
+        window.statusBarColor = bgColor
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = bgColor
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !isDark
+        controller.isAppearanceLightNavigationBars = !isDark
+        if (::rootLayout.isInitialized) {
+            rootLayout.setBackgroundColor(bgColor)
+        }
+        if (::webView.isInitialized) {
+            webView.setBackgroundColor(bgColor)
+        }
+    }
+
+    private fun handleWebDownload(url: String, mimeType: String?) {
+        if (url.startsWith("data:", ignoreCase = true)) {
+            val comma = url.indexOf(',')
+            if (comma > 0) {
+                val header = url.substring(5, comma)
+                val mime = header.substringBefore(';').ifBlank { mimeType ?: "application/octet-stream" }
+                val ext = when {
+                    mime.contains("pdf") -> "pdf"
+                    mime.contains("png") -> "png"
+                    mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
+                    else -> "bin"
+                }
+                shareBase64File(url.substring(comma + 1), "duova-export.$ext", mime, "DUOVA")
+            }
             return
         }
-        val uriData = intent?.data?.toString()
-        if (!uriData.isNullOrBlank() && ("join=" in uriData || "code=" in uriData)) {
-            vm.joinByInvite(uriData)
+        openExternalUrl(url)
+    }
+
+    private fun shareBase64File(base64Raw: String, fileName: String, mimeType: String, title: String) {
+        try {
+            val cleanB64 = base64Raw.substringAfter(",", base64Raw).trim()
+            val bytes = Base64.decode(cleanB64, Base64.DEFAULT)
+            val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "duova-export" }
+            val outFile = File(cacheDir, safeName)
+            FileOutputStream(outFile).use { it.write(bytes) }
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", outFile)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType.ifBlank { "*/*" }
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(shareIntent, title.ifBlank { "Partager" }))
+        } catch (_: Exception) {
         }
     }
 
-    private fun requestNotificationsIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    private fun openExternalUrl(url: String) {
+        try {
+            val uri = Uri.parse(url)
+            if (uri.scheme == "https" || uri.scheme == "http") {
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private inner class DuovaWebViewClient : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+            val uri = request?.url ?: return false
+            val serverHost = Uri.parse(prefs.getServerUrl()).host.orEmpty()
+            if (uri.scheme.equals("duova", ignoreCase = true)) {
+                val target = resolveIntentUrl(Intent(Intent.ACTION_VIEW, uri))
+                if (!target.isNullOrBlank()) view?.loadUrl(target)
+                return true
+            }
+            if ((uri.scheme == "https" || uri.scheme == "http") &&
+                uri.host.equals(serverHost, ignoreCase = true)
+            ) {
+                return false
+            }
+            openExternalUrl(uri.toString())
+            return true
+        }
+
+        override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+            val req = request ?: return null
+            if (!req.method.equals("GET", ignoreCase = true) && !req.method.equals("HEAD", ignoreCase = true)) {
+                return null
+            }
+            val uri = req.url ?: return null
+            val serverHost = Uri.parse(prefs.getServerUrl()).host ?: "duova.onrender.com"
+            if (!uri.scheme.equals("https", ignoreCase = true) ||
+                !uri.host.equals(serverHost, ignoreCase = true)
+            ) {
+                return null
+            }
+
+            val path = uri.path ?: "/"
+            if (path.startsWith("/api/") || path == "/healthz" || path.startsWith("/_duova-studio")) {
+                return null
+            }
+
+            if (path == "/sw.js") {
+                val headers = mapOf(
+                    "Cache-Control" to "no-store",
+                    "Access-Control-Allow-Origin" to "*"
+                )
+                return WebResourceResponse(
+                    "application/javascript",
+                    "utf-8",
+                    200,
+                    "OK",
+                    headers,
+                    ByteArrayInputStream("/* DUOVA native Android container */".toByteArray(Charsets.UTF_8))
+                )
+            }
+
+            val assetPath = resolveAssetPath(path) ?: return null
+            return try {
+                val stream = assets.open(assetPath)
+                val mime = mimeTypeFor(assetPath)
+                val encoding = if (isTextMime(mime)) "utf-8" else null
+                val headers = mapOf(
+                    "Cache-Control" to "no-store",
+                    "Access-Control-Allow-Origin" to "*"
+                )
+                WebResourceResponse(mime, encoding, 200, "OK", headers, stream)
+            } catch (_: IOException) {
+                null
+            }
+        }
+
+        private fun resolveAssetPath(rawPath: String): String? {
+            val path = rawPath.ifBlank { "/" }
+            return when {
+                path == "/" || path == "/index.html" || path.startsWith("/join/") -> "duova/index.html"
+                path == "/ludo" || path == "/ludo/" || path == "/ludo.html" -> "duova/ludo.html"
+                path == "/pool" || path == "/pool/" || path == "/pool.html" -> "duova/pool.html"
+                else -> {
+                    val clean = path.trimStart('/')
+                    if (clean.isBlank() || clean.split('/').any { it == ".." || it.isBlank() }) {
+                        null
+                    } else {
+                        "duova/public/$clean"
+                    }
+                }
+            }
+        }
+
+        private fun mimeTypeFor(path: String): String {
+            val lower = path.lowercase()
+            return when {
+                lower.endsWith(".html") -> "text/html"
+                lower.endsWith(".css") -> "text/css"
+                lower.endsWith(".js") || lower.endsWith(".mjs") -> "application/javascript"
+                lower.endsWith(".json") || lower.endsWith(".webmanifest") -> "application/json"
+                lower.endsWith(".svg") -> "image/svg+xml"
+                lower.endsWith(".png") -> "image/png"
+                lower.endsWith(".jpg") || lower.endsWith(".jpeg") -> "image/jpeg"
+                lower.endsWith(".webp") -> "image/webp"
+                lower.endsWith(".woff2") -> "font/woff2"
+                lower.endsWith(".woff") -> "font/woff"
+                lower.endsWith(".mp3") -> "audio/mpeg"
+                lower.endsWith(".wav") -> "audio/wav"
+                else -> "application/octet-stream"
+            }
+        }
+
+        private fun isTextMime(mime: String): Boolean {
+            return mime.startsWith("text/") ||
+                mime == "application/javascript" ||
+                mime == "application/json" ||
+                mime == "image/svg+xml"
+        }
+    }
+
+    private inner class DuovaWebChromeClient : WebChromeClient() {
+        override fun onPermissionRequest(request: PermissionRequest?) {
+            val req = request ?: return
+            val needed = mutableListOf<String>()
+            for (res in req.resources) {
+                when (res) {
+                    PermissionRequest.RESOURCE_AUDIO_CAPTURE -> needed.add(Manifest.permission.RECORD_AUDIO)
+                    PermissionRequest.RESOURCE_VIDEO_CAPTURE -> needed.add(Manifest.permission.CAMERA)
+                }
+            }
+            if (needed.isEmpty()) {
+                req.grant(req.resources)
+                return
+            }
+            val missing = needed.filter {
+                ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing.isEmpty()) {
+                req.grant(req.resources)
+            } else {
+                pendingWebPermissionRequest?.deny()
+                pendingWebPermissionRequest = req
+                mediaPermissionLauncher.launch(missing.toTypedArray())
+            }
+        }
+
+        override fun onShowFileChooser(
+            webView: WebView?,
+            filePathCallback: ValueCallback<Array<Uri>>?,
+            fileChooserParams: FileChooserParams?
+        ): Boolean {
+            pendingFileCallback?.onReceiveValue(null)
+            pendingFileCallback = filePathCallback
+            pendingCameraOutputUri = null
+
+            val accepts = fileChooserParams?.acceptTypes
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                .orEmpty()
+            val wantsVideo = accepts.any { it.startsWith("video/") }
+            val wantsImage = accepts.isEmpty() || accepts.any { it.startsWith("image/") }
+
+            if (fileChooserParams?.isCaptureEnabled == true &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                try {
+                    val camFile = File(cacheDir, "cam_${System.currentTimeMillis()}.jpg")
+                    val camUri = FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "${packageName}.fileprovider",
+                        camFile
+                    )
+                    pendingCameraOutputUri = camUri
+                    val captureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                        putExtra(MediaStore.EXTRA_OUTPUT, camUri)
+                        addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    fileChooserLauncher.launch(captureIntent)
+                    return true
+                } catch (_: Exception) {
+                    pendingCameraOutputUri = null
+                }
+            }
+
+            val getContent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = when {
+                    wantsImage && wantsVideo -> "*/*"
+                    wantsVideo -> "video/*"
+                    wantsImage -> "image/*"
+                    else -> "*/*"
+                }
+                if (accepts.isNotEmpty() && accepts.any { it.contains("/") }) {
+                    putExtra(Intent.EXTRA_MIME_TYPES, accepts.toTypedArray())
+                }
+            }
+
+            return try {
+                fileChooserLauncher.launch(Intent.createChooser(getContent, "Choisir un média"))
+                true
+            } catch (_: Exception) {
+                pendingFileCallback?.onReceiveValue(null)
+                pendingFileCallback = null
+                false
+            }
+        }
+    }
+
+    private inner class DuovaJsBridge {
+        @JavascriptInterface
+        fun getBootstrapStateJson(): String {
+            val rkeysObj = JSONObject()
+            val roomsArr = JSONArray()
+            for (code in prefs.getRooms()) {
+                roomsArr.put(code)
+                val rk = prefs.getRoomKey(code)
+                if (rk.isNotBlank()) rkeysObj.put(code, rk)
+            }
+            return JSONObject()
+                .put("isAndroidApp", true)
+                .put("pid", prefs.getPlayerId())
+                .put("psec", prefs.getPlayerSecret())
+                .put("name", prefs.getName())
+                .put("rooms", roomsArr)
+                .put("rkeys", rkeysObj)
+                .put("discreet", prefs.isDiscreetPush())
+                .put("fcmAvailable", DuovaPushRegistrar.isFcmAvailable(applicationContext))
+                .put("notifPermission", getNotificationPermission())
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun consumePendingRoom(): String {
+            val room = pendingOpenRoom.orEmpty()
+            pendingOpenRoom = null
+            return room
+        }
+
+        @JavascriptInterface
+        fun syncState(jsonStr: String) {
+            try {
+                val obj = JSONObject(jsonStr)
+                val pid = obj.optString("pid").trim()
+                val psec = obj.optString("psec").trim()
+                val name = obj.optString("name").trim()
+                val discreet = obj.optBoolean("discreet", prefs.isDiscreetPush())
+
+                if (pid.isNotBlank() && psec.length >= 24) {
+                    prefs.setCredentials(pid, psec)
+                }
+                if (name.isNotBlank()) {
+                    prefs.setName(name)
+                }
+                prefs.setDiscreetPush(discreet)
+
+                val incomingRooms = mutableListOf<String>()
+                val roomsArr = obj.optJSONArray("rooms")
+                if (roomsArr != null) {
+                    for (i in 0 until roomsArr.length()) {
+                        val code = roomsArr.optString(i).trim().uppercase()
+                        if (Regex("^[A-Z0-9]{5}$").matches(code) && code !in incomingRooms) {
+                            incomingRooms.add(code)
+                        }
+                    }
+                    val existing = prefs.getRooms()
+                    for (oldCode in existing) {
+                        if (oldCode !in incomingRooms) {
+                            prefs.forgetRoom(oldCode)
+                        }
+                    }
+                    for (code in incomingRooms.reversed()) {
+                        prefs.rememberRoom(code)
+                    }
+                }
+
+                val rkeys = obj.optJSONObject("rkeys")
+                if (rkeys != null) {
+                    val keysIter = rkeys.keys()
+                    while (keysIter.hasNext()) {
+                        val code = keysIter.next().trim().uppercase()
+                        val rk = rkeys.optString(code).trim()
+                        if (Regex("^[A-Z0-9]{5}$").matches(code) && rk.isNotBlank()) {
+                            prefs.setRoomKey(code, rk)
+                        }
+                    }
+                }
+
+                val sig = "$pid|${incomingRooms.joinToString(",")}|$discreet"
+                if (sig != lastSyncSignature) {
+                    lastSyncSignature = sig
+                    ioScope.launch {
+                        DuovaPushRegistrar.syncToken(applicationContext)
+                        DuovaSyncWorker.schedule(applicationContext)
+                        DuovaLiveService.syncState(applicationContext)
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        @JavascriptInterface
+        fun setActiveRoom(code: String) {
+            val clean = code.trim().uppercase()
+            DuovaLiveState.activeRoomCode = clean.ifBlank { null }
+        }
+
+        @JavascriptInterface
+        fun getNotificationPermission(): String {
+            return if (DuovaNotifier.hasNotificationPermission(applicationContext) &&
+                prefs.isNotificationsEnabled()
+            ) {
+                "granted"
+            } else {
+                "default"
+            }
+        }
+
+        @JavascriptInterface
+        fun requestNotificationPermission() {
+            prefs.setNotificationsEnabled(true)
+            DuovaNotifier.ensureChannel(applicationContext)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !DuovaNotifier.hasNotificationPermission(applicationContext)
+            ) {
+                runOnUiThread {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                return
+            }
+            DuovaPushRegistrar.syncToken(applicationContext)
+            DuovaSyncWorker.schedule(applicationContext)
+            DuovaLiveService.syncState(applicationContext)
+            runOnUiThread {
+                webView.evaluateJavascript(
+                    "window.__duovaResolveNotifPermission&&window.__duovaResolveNotifPermission('granted')",
+                    null
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun syncPushNow(): Boolean {
+            prefs.setNotificationsEnabled(true)
+            DuovaNotifier.ensureChannel(applicationContext)
+            DuovaPushRegistrar.syncToken(applicationContext)
+            DuovaSyncWorker.schedule(applicationContext)
+            DuovaLiveService.syncState(applicationContext)
+            return DuovaNotifier.hasNotificationPermission(applicationContext)
+        }
+
+        @JavascriptInterface
+        fun showNotification(title: String, body: String, roomCode: String) {
+            DuovaNotifier.showMessageNotification(
+                context = applicationContext,
+                roomCode = roomCode.trim().uppercase().ifBlank { "DUOVA" },
+                title = title,
+                body = body
+            )
+        }
+
+        @JavascriptInterface
+        fun showTestNotification() {
+            DuovaNotifier.showMessageNotification(
+                context = applicationContext,
+                roomCode = DuovaLiveState.activeRoomCode ?: "DUOVA",
+                title = "DUOVA",
+                body = "Les notifications fonctionnent bien."
+            )
+        }
+
+        @JavascriptInterface
+        fun setSystemTheme(isDark: Boolean, bgHex: String) {
+            val parsed = try {
+                Color.parseColor(bgHex.trim())
+            } catch (_: Exception) {
+                if (isDark) Color.parseColor("#000000") else Color.parseColor("#F1F2F5")
+            }
+            runOnUiThread {
+                applySystemColors(isDark = isDark, bgColor = parsed)
+            }
+        }
+
+        @JavascriptInterface
+        fun shareText(title: String, text: String, url: String) {
+            val body = listOf(text.trim(), url.trim()).filter { it.isNotBlank() }.joinToString("\n")
+            if (body.isBlank()) return
+            runOnUiThread {
+                try {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, title.ifBlank { "DUOVA" })
+                        putExtra(Intent.EXTRA_TEXT, body)
+                    }
+                    startActivity(Intent.createChooser(intent, title.ifBlank { "Partager" }))
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun shareFile(base64Data: String, fileName: String, mimeType: String, title: String) {
+            runOnUiThread {
+                shareBase64File(base64Data, fileName, mimeType, title)
+            }
+        }
+
+        @JavascriptInterface
+        fun copyText(text: String) {
+            runOnUiThread {
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("DUOVA", text))
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun vibrate(ms: Long) {
+            try {
+                val dur = ms.coerceIn(10L, 120L)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                    vm.defaultVibrator.vibrate(
+                        VibrationEffect.createOneShot(dur, VibrationEffect.DEFAULT_AMPLITUDE)
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                    v.vibrate(VibrationEffect.createOneShot(dur, VibrationEffect.DEFAULT_AMPLITUDE))
+                }
+            } catch (_: Exception) {
             }
         }
     }

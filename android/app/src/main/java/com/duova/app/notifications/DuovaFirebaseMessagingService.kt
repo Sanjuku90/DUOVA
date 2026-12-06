@@ -42,7 +42,7 @@ class DuovaFirebaseMessagingService : FirebaseMessagingService() {
         val discreet = prefs.isDiscreetPush()
 
         if (senderId.isNotBlank() && senderId == prefs.getPlayerId()) return
-        if (roomCode.isNotBlank() && DuovaLiveState.activeRoomCode == roomCode) return
+        if (roomCode.isNotBlank() && DuovaLiveState.shouldSuppressRoomNotification(roomCode)) return
         if (roomCode.isNotBlank() && msgId.isNotBlank() && prefs.getLastNotifiedMsgId(roomCode) == msgId) {
             return
         }

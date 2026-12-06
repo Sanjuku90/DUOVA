@@ -7,6 +7,10 @@ on:
       - master
     paths:
       - 'android/**'
+      - 'index.html'
+      - 'ludo.html'
+      - 'pool.html'
+      - 'public/**'
       - '.github/workflows/android-apk.yml'
   release:
     types:

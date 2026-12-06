@@ -113,7 +113,7 @@ class DuovaLiveService : Service() {
     }
 
     private fun handleEvent(code: String, ev: SseEvent, prefs: DuovaPrefs) {
-        if (DuovaLiveState.activeRoomCode == code) return
+        if (DuovaLiveState.shouldSuppressRoomNotification(code)) return
         val myId = prefs.getPlayerId()
         val discreet = prefs.isDiscreetPush()
 
