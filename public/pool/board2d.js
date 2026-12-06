@@ -54,36 +54,48 @@ export const FELT_THEMES = {
 
 const STUDIO_THEMES = {
   obsidian: {
-    railOuter: '#1b1613',
-    railInner: '#2c211b',
-    railHi: 'rgba(255, 255, 255, 0.12)',
-    railShadow: 'rgba(0, 0, 0, 0.65)',
-    brass: '#d8b878',
-    brassDark: '#7a5d29',
-    diamond: '#e8d4a2',
-    pocketWell: '#07080b',
-    pocketRim: '#221c18',
-    aimValid: 'rgba(248, 245, 238, 0.90)',
-    aimFoul: 'rgba(240, 90, 82, 0.92)',
-    aimObject: 'rgba(232, 200, 132, 0.88)',
-    aimCueDeflect: 'rgba(255, 255, 255, 0.44)',
+    railOuter: '#22140f',
+    railMid: '#3a2219',
+    railInner: '#4e2f22',
+    railGrain: 'rgba(12, 6, 4, 0.28)',
+    railHi: 'rgba(255, 238, 214, 0.17)',
+    railShadow: 'rgba(0, 0, 0, 0.72)',
+    brass: '#e2c588',
+    brassMid: '#b59049',
+    brassDark: '#694e20',
+    plateHi: '#d4d8df',
+    plateMid: '#8a919e',
+    plateDark: '#474c56',
+    diamond: '#f6ebd0',
+    pocketWell: '#050608',
+    pocketRim: '#1c1512',
+    aimValid: 'rgba(250, 248, 242, 0.92)',
+    aimFoul: 'rgba(244, 86, 78, 0.94)',
+    aimObject: 'rgba(242, 208, 134, 0.90)',
+    aimCueDeflect: 'rgba(255, 255, 255, 0.48)',
     placeOk: '#38d399',
     placeBad: '#f05a52',
   },
   alabaster: {
-    railOuter: '#5b3c28',
-    railInner: '#704b33',
-    railHi: 'rgba(255, 255, 255, 0.28)',
-    railShadow: 'rgba(25, 16, 10, 0.35)',
-    brass: '#c99e52',
-    brassDark: '#7d5a20',
-    diamond: '#f7efd9',
-    pocketWell: '#100c0a',
-    pocketRim: '#3f2a1d',
-    aimValid: 'rgba(255, 252, 245, 0.92)',
+    railOuter: '#4a2e1e',
+    railMid: '#68432d',
+    railInner: '#7e5339',
+    railGrain: 'rgba(38, 20, 10, 0.22)',
+    railHi: 'rgba(255, 255, 255, 0.34)',
+    railShadow: 'rgba(25, 16, 10, 0.38)',
+    brass: '#d9b166',
+    brassMid: '#b0863a',
+    brassDark: '#70511a',
+    plateHi: '#e6e8ec',
+    plateMid: '#9aa0ac',
+    plateDark: '#555b66',
+    diamond: '#fbf5e6',
+    pocketWell: '#0b0807',
+    pocketRim: '#332016',
+    aimValid: 'rgba(255, 252, 245, 0.94)',
     aimFoul: 'rgba(244, 82, 74, 0.94)',
-    aimObject: 'rgba(255, 224, 140, 0.92)',
-    aimCueDeflect: 'rgba(255, 255, 255, 0.48)',
+    aimObject: 'rgba(255, 224, 140, 0.94)',
+    aimCueDeflect: 'rgba(255, 255, 255, 0.5)',
     placeOk: '#34d399',
     placeBad: '#ef4444',
   },
@@ -298,35 +310,82 @@ export function createPoolBoard2D(container, callbacks = {}) {
     const railPx = RAIL_MARGIN * scale;
     const cornerR = Math.max(14, railPx * 0.42);
 
-    // Outer table shadow
+    // Outer table cabinet drop shadow
     tctx.save();
     tctx.shadowColor = st.railShadow;
-    tctx.shadowBlur = Math.max(18, railPx * 0.55);
-    tctx.shadowOffsetY = Math.max(4, railPx * 0.14);
+    tctx.shadowBlur = Math.max(22, railPx * 0.68);
+    tctx.shadowOffsetY = Math.max(5, railPx * 0.16);
     tctx.beginPath();
     tctx.roundRect(outerX, outerY, outerW, outerH, cornerR);
     tctx.fillStyle = st.railOuter;
     tctx.fill();
     tctx.restore();
 
-    // Multi-tone cabinet wood / slate frame
+    // Rich mahogany / walnut cabinet rail with procedural woodgrain
     tctx.save();
     tctx.beginPath();
     tctx.roundRect(outerX, outerY, outerW, outerH, cornerR);
+    tctx.clip();
+
     const frameGrad = tctx.createLinearGradient(outerX, outerY, outerX + outerW, outerY + outerH);
     frameGrad.addColorStop(0, st.railInner);
-    frameGrad.addColorStop(0.5, st.railOuter);
+    frameGrad.addColorStop(0.28, st.railMid);
+    frameGrad.addColorStop(0.55, st.railOuter);
+    frameGrad.addColorStop(0.82, st.railMid);
     frameGrad.addColorStop(1, st.railInner);
     tctx.fillStyle = frameGrad;
-    tctx.fill();
+    tctx.fillRect(outerX, outerY, outerW, outerH);
 
-    // Inner bevel & top highlight
+    // Subtle organic woodgrain streaks along the rail orientation
+    tctx.strokeStyle = st.railGrain;
+    tctx.lineWidth = Math.max(0.8, railPx * 0.045);
+    const grainCount = 24;
+    for (let i = 0; i < grainCount; i++) {
+      const f = (i + 0.5) / grainCount;
+      tctx.beginPath();
+      if (portrait) {
+        const gx = outerX + f * outerW;
+        tctx.moveTo(gx, outerY);
+        tctx.bezierCurveTo(
+          gx + Math.sin(i * 1.7) * railPx * 0.14, outerY + outerH * 0.33,
+          gx - Math.cos(i * 2.3) * railPx * 0.14, outerY + outerH * 0.66,
+          gx, outerY + outerH
+        );
+      } else {
+        const gy = outerY + f * outerH;
+        tctx.moveTo(outerX, gy);
+        tctx.bezierCurveTo(
+          outerX + outerW * 0.33, gy + Math.sin(i * 1.7) * railPx * 0.14,
+          outerX + outerW * 0.66, gy - Math.cos(i * 2.3) * railPx * 0.14,
+          outerX + outerW, gy
+        );
+      }
+      tctx.stroke();
+    }
+
+    // Outer bevel & warm wood rim highlight
+    tctx.beginPath();
+    tctx.roundRect(outerX + 1, outerY + 1, outerW - 2, outerH - 2, Math.max(12, cornerR - 1));
     tctx.strokeStyle = st.railHi;
-    tctx.lineWidth = 1.25;
+    tctx.lineWidth = 1.4;
     tctx.stroke();
 
-    // Recessed slate pocket trim ring
-    const trimPad = railPx * 0.28;
+    // Inner inlaid brass fillet line around the wood frame
+    const brassInset = railPx * 0.16;
+    tctx.beginPath();
+    tctx.roundRect(
+      outerX + brassInset,
+      outerY + brassInset,
+      outerW - brassInset * 2,
+      outerH - brassInset * 2,
+      Math.max(10, cornerR - brassInset)
+    );
+    tctx.strokeStyle = 'rgba(226, 197, 136, 0.22)';
+    tctx.lineWidth = 1;
+    tctx.stroke();
+
+    // Recessed slate pocket trim surround
+    const trimPad = railPx * 0.27;
     tctx.beginPath();
     tctx.roundRect(
       feltX - trimPad,
@@ -337,73 +396,150 @@ export function createPoolBoard2D(container, callbacks = {}) {
     );
     tctx.fillStyle = st.pocketRim;
     tctx.fill();
+    tctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+    tctx.lineWidth = 1.5;
+    tctx.stroke();
 
-    // Brass corner & side castings
-    const drawCornerBracket = (wx, wy, sx, sy) => {
-      const pt = worldToCanvas(wx, wy);
-      const sz = railPx * 0.72;
+    // Brushed metallic / champagne corner & side pocket castings
+    const drawCornerBracket = (pk) => {
+      const pt = worldToCanvas(pk.x, pk.y);
+      const sz = railPx * (pk.kind === 'corner' ? 0.78 : 0.64);
       tctx.save();
       tctx.translate(pt.x, pt.y);
-      const brassGrad = tctx.createLinearGradient(-sz, -sz, sz, sz);
-      brassGrad.addColorStop(0, st.brass);
-      brassGrad.addColorStop(0.55, st.brassDark);
-      brassGrad.addColorStop(1, st.brass);
-      tctx.fillStyle = brassGrad;
+      const plateGrad = tctx.createLinearGradient(-sz, -sz, sz, sz);
+      plateGrad.addColorStop(0, st.plateHi);
+      plateGrad.addColorStop(0.45, st.plateMid);
+      plateGrad.addColorStop(0.7, st.plateDark);
+      plateGrad.addColorStop(1, st.plateMid);
+      tctx.fillStyle = plateGrad;
       tctx.beginPath();
-      tctx.arc(0, 0, sz * 0.62, 0, Math.PI * 2);
+      tctx.arc(0, 0, sz * 0.68, 0, Math.PI * 2);
       tctx.fill();
+      tctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      tctx.lineWidth = 0.9;
+      tctx.stroke();
+
+      // Tiny recessed brass bolts on corner castings
+      if (pk.kind === 'corner') {
+        const boltR = Math.max(1.2, railPx * 0.055);
+        const dirX = pk.x < TABLE_W * 0.5 ? -1 : 1;
+        const dirY = pk.y < TABLE_H * 0.5 ? -1 : 1;
+        const b1 = worldToCanvas(pk.x + dirX * 16, pk.y + dirY * 38);
+        const b2 = worldToCanvas(pk.x + dirX * 38, pk.y + dirY * 16);
+        [b1, b2].forEach((bp) => {
+          tctx.beginPath();
+          tctx.arc(bp.x - pt.x, bp.y - pt.y, boltR, 0, Math.PI * 2);
+          tctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+          tctx.fill();
+        });
+      }
       tctx.restore();
     };
-    POCKETS.forEach((pk) => drawCornerBracket(pk.x, pk.y, 1, 1));
+    POCKETS.forEach(drawCornerBracket);
 
-    // Championship Felt Surface
+    // Championship Simonis Worsted Felt Surface
+    tctx.save();
     tctx.beginPath();
     tctx.rect(feltX - 2, feltY - 2, feltW + 4, feltH + 4);
+    tctx.clip();
+
     const feltGrad = tctx.createRadialGradient(
       feltX + feltW * 0.5,
-      feltY + feltH * 0.5,
+      feltY + feltH * 0.48,
       Math.min(feltW, feltH) * 0.08,
       feltX + feltW * 0.5,
       feltY + feltH * 0.5,
-      Math.max(feltW, feltH) * 0.75
+      Math.max(feltW, feltH) * 0.72
     );
     feltGrad.addColorStop(0, ft.feltTop);
-    feltGrad.addColorStop(0.58, ft.feltMid);
+    feltGrad.addColorStop(0.56, ft.feltMid);
     feltGrad.addColorStop(1, ft.feltEdge);
     tctx.fillStyle = feltGrad;
-    tctx.fill();
+    tctx.fillRect(feltX - 2, feltY - 2, feltW + 4, feltH + 4);
 
-    // Subtle overhead billiard lamp sheen
-    tctx.fillStyle = ft.feltGlow;
+    // Overhead studio billiard lamp illumination pool
+    const lampGrad = tctx.createRadialGradient(
+      feltX + feltW * 0.5,
+      feltY + feltH * 0.5,
+      Math.min(feltW, feltH) * 0.04,
+      feltX + feltW * 0.5,
+      feltY + feltH * 0.5,
+      Math.max(feltW, feltH) * 0.48
+    );
+    lampGrad.addColorStop(0, ft.feltGlow);
+    lampGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    tctx.fillStyle = lampGrad;
     tctx.fillRect(feltX, feltY, feltW, feltH);
 
-    // Subtle Cushion Strips (beveled felt cushions along the 6 segments)
-    const cushDepth = railPx * 0.25;
-    const cCut = 70 * scale;
-    const sCut = 58 * scale;
+    // Fine worsted cloth micro-weave texture (baked once into offscreen cache)
+    tctx.fillStyle = 'rgba(255, 255, 255, 0.018)';
+    const step = 4;
+    for (let y = feltY; y < feltY + feltH; y += step) {
+      for (let x = feltX + ((Math.round(y) / step) % 2) * 2; x < feltX + feltW; x += step * 2) {
+        tctx.fillRect(x, y, 1, 1);
+      }
+    }
 
+    // Soft ambient-occlusion rail shadows cast onto the felt perimeter
+    const aoDepth = Math.max(8, railPx * 0.34);
+    const drawEdgeAo = (x0, y0, x1, y1, gx1, gy1) => {
+      const g = tctx.createLinearGradient(x0, y0, gx1, gy1);
+      g.addColorStop(0, 'rgba(0, 0, 0, 0.42)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      tctx.fillStyle = g;
+      tctx.fillRect(Math.min(x0, gx1), Math.min(y0, gy1), Math.abs(gx1 - x0) || feltW, Math.abs(gy1 - y0) || feltH);
+    };
+    drawEdgeAo(feltX, feltY, feltX + feltW, feltY, feltX, feltY + aoDepth);
+    drawEdgeAo(feltX, feltY + feltH, feltX + feltW, feltY + feltH, feltX, feltY + feltH - aoDepth);
+    drawEdgeAo(feltX, feltY, feltX, feltY + feltH, feltX + aoDepth, feltY);
+    drawEdgeAo(feltX + feltW, feltY, feltX + feltW, feltY + feltH, feltX + feltW - aoDepth, feltY);
+
+    tctx.restore();
+
+    // Sculpted 3D Cushion Strips (beveled felt cushions with shadow + nose specular)
+    const cushDepth = railPx * 0.25;
     const drawCushionBand = (x1, y1, x2, y2, nx, ny) => {
       const a = worldToCanvas(x1, y1);
       const b = worldToCanvas(x2, y2);
       const cnx = portrait ? ny : nx;
       const cny = portrait ? -nx : ny;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const sx = dx === 0 ? 0 : Math.sign(dx) * cushDepth * 0.4;
+      const sy = dy === 0 ? 0 : Math.sign(dy) * cushDepth * 0.4;
+
+      // Cushion drop shadow onto cloth
       tctx.beginPath();
       tctx.moveTo(a.x, a.y);
       tctx.lineTo(b.x, b.y);
-      tctx.lineTo(b.x - cnx * cushDepth + (b.x - a.x === 0 ? 0 : Math.sign(a.x - b.x) * cushDepth * 0.35), b.y - cny * cushDepth + (b.y - a.y === 0 ? 0 : Math.sign(a.y - b.y) * cushDepth * 0.35));
-      tctx.lineTo(a.x - cnx * cushDepth + (b.x - a.x === 0 ? 0 : Math.sign(b.x - a.x) * cushDepth * 0.35), a.y - cny * cushDepth + (b.y - a.y === 0 ? 0 : Math.sign(b.y - a.y) * cushDepth * 0.35));
+      tctx.lineTo(b.x + cnx * cushDepth * 0.48, b.y + cny * cushDepth * 0.48);
+      tctx.lineTo(a.x + cnx * cushDepth * 0.48, a.y + cny * cushDepth * 0.48);
       tctx.closePath();
-      const cg = tctx.createLinearGradient(
-        a.x,
-        a.y,
-        a.x - cnx * cushDepth,
-        a.y - cny * cushDepth
-      );
+      const sg = tctx.createLinearGradient(a.x, a.y, a.x + cnx * cushDepth * 0.48, a.y + cny * cushDepth * 0.48);
+      sg.addColorStop(0, 'rgba(0, 0, 0, 0.38)');
+      sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      tctx.fillStyle = sg;
+      tctx.fill();
+
+      // Cushion bevel body
+      tctx.beginPath();
+      tctx.moveTo(a.x, a.y);
+      tctx.lineTo(b.x, b.y);
+      tctx.lineTo(b.x - cnx * cushDepth - sx, b.y - cny * cushDepth - sy);
+      tctx.lineTo(a.x - cnx * cushDepth + sx, a.y - cny * cushDepth + sy);
+      tctx.closePath();
+      const cg = tctx.createLinearGradient(a.x, a.y, a.x - cnx * cushDepth, a.y - cny * cushDepth);
       cg.addColorStop(0, ft.cushionHi);
+      cg.addColorStop(0.6, ft.feltMid);
       cg.addColorStop(1, ft.cushionLo);
       tctx.fillStyle = cg;
       tctx.fill();
-      tctx.strokeStyle = 'rgba(0,0,0,0.34)';
+
+      // Cushion nose specular catchlight
+      tctx.beginPath();
+      tctx.moveTo(a.x, a.y);
+      tctx.lineTo(b.x, b.y);
+      tctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
       tctx.lineWidth = 1;
       tctx.stroke();
     };
@@ -425,34 +561,39 @@ export function createPoolBoard2D(container, callbacks = {}) {
     tctx.lineWidth = Math.max(1, 1.5 * scale * 1.2);
     tctx.stroke();
 
-    // Foot Spot & Head Spot
+    // Foot Spot & Head Spot with crisp cloth ring
     [worldToCanvas(FOOT_X, CENTER_Y), worldToCanvas(HEAD_X, CENTER_Y)].forEach((sp) => {
       tctx.beginPath();
-      tctx.arc(sp.x, sp.y, Math.max(2.5, 5.5 * scale), 0, Math.PI * 2);
+      tctx.arc(sp.x, sp.y, Math.max(2.6, 5.5 * scale), 0, Math.PI * 2);
       tctx.fillStyle = ft.line;
       tctx.fill();
     });
 
-    // Subtle Center Break Box / Triangle Apex Guide
+    // Subtle Triangle Rack Line Guide
     const footTop = worldToCanvas(FOOT_X, CENTER_Y - 115);
     const footBot = worldToCanvas(FOOT_X, CENTER_Y + 115);
     tctx.beginPath();
     tctx.moveTo(footTop.x, footTop.y);
     tctx.lineTo(footBot.x, footBot.y);
-    tctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    tctx.strokeStyle = 'rgba(255,255,255,0.065)';
     tctx.lineWidth = 1;
     tctx.stroke();
 
-    // Rail Diamond Sights (3 per half long rail, 3 on each short rail)
+    // Mother-of-Pearl Inlaid Diamond Sights
     const sightOffset = RAIL_MARGIN * 0.62;
     const drawDiamond = (wx, wy) => {
       const pt = worldToCanvas(wx, wy);
-      const r = Math.max(2.2, railPx * 0.09);
+      const r = Math.max(2.4, railPx * 0.095);
       tctx.save();
       tctx.translate(pt.x, pt.y);
       tctx.rotate(Math.PI / 4);
-      tctx.fillStyle = st.diamond;
-      tctx.globalAlpha = 0.85;
+      tctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      tctx.fillRect(-r - 0.6, -r - 0.6, r * 2 + 1.2, r * 2 + 1.2);
+      const dg = tctx.createLinearGradient(-r, -r, r, r);
+      dg.addColorStop(0, '#ffffff');
+      dg.addColorStop(0.5, st.diamond);
+      dg.addColorStop(1, st.brassMid);
+      tctx.fillStyle = dg;
       tctx.fillRect(-r, -r, r * 2, r * 2);
       tctx.restore();
     };
@@ -465,81 +606,111 @@ export function createPoolBoard2D(container, callbacks = {}) {
       drawDiamond(TABLE_W + sightOffset, wy);
     });
 
-    // 6 Pocket Wells
+    // 6 Leather-Lined Pocket Wells with Recessed Depth
     POCKETS.forEach((pk) => {
       const pt = worldToCanvas(pk.x, pk.y);
       const r = pk.r * scale;
 
-      // Outer leather rim
+      // Outer leather pocket rim
+      const rimGrad = tctx.createRadialGradient(pt.x, pt.y, r * 0.8, pt.x, pt.y, r + Math.max(3.5, 8 * scale));
+      rimGrad.addColorStop(0, '#0c0908');
+      rimGrad.addColorStop(0.72, st.pocketRim);
+      rimGrad.addColorStop(1, 'rgba(255, 255, 255, 0.08)');
       tctx.beginPath();
-      tctx.arc(pt.x, pt.y, r + Math.max(3, 7 * scale), 0, Math.PI * 2);
-      tctx.fillStyle = st.pocketRim;
+      tctx.arc(pt.x, pt.y, r + Math.max(3.5, 8 * scale), 0, Math.PI * 2);
+      tctx.fillStyle = rimGrad;
       tctx.fill();
 
-      // Deep drop well
-      const wellGrad = tctx.createRadialGradient(pt.x, pt.y, r * 0.18, pt.x, pt.y, r);
-      wellGrad.addColorStop(0, '#020203');
-      wellGrad.addColorStop(0.76, st.pocketWell);
-      wellGrad.addColorStop(1, 'rgba(0,0,0,0.92)');
+      // Deep abyss pocket well
+      const wellGrad = tctx.createRadialGradient(pt.x - r * 0.14, pt.y - r * 0.14, r * 0.1, pt.x, pt.y, r);
+      wellGrad.addColorStop(0, '#010102');
+      wellGrad.addColorStop(0.7, st.pocketWell);
+      wellGrad.addColorStop(1, '#181311');
       tctx.beginPath();
       tctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
       tctx.fillStyle = wellGrad;
       tctx.fill();
 
-      // Subtle inner pocket ring
-      tctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      // Subtle beveled metallic rim highlight
+      tctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
       tctx.lineWidth = 1;
       tctx.stroke();
     });
 
     tctx.restore();
-    void cCut;
-    void sCut;
   }
 
   function fillSphericalCap(cx, cy, r, axis, radiusAngle, fillStyle) {
     const ax = axis[0], ay = axis[1], az = axis[2];
     const sinA = Math.sin(radiusAngle);
-    if (az <= -sinA - 0.02) return;
     const cosA = Math.cos(radiusAngle);
+    if (az <= -sinA + 1e-4) return;
 
-    // Orthonormal tangent basis (U, V) perpendicular to axis
-    let ux, uy, uz;
-    if (Math.abs(az) < 0.9) {
-      ux = -ay;
-      uy = ax;
+    // Orthonormal tangent basis (U, V) perpendicular to axis with U horizontal (Uz = 0)
+    const rho = Math.hypot(ax, ay);
+    let ux, uy, uz, vx, vy, vz;
+    if (rho > 1e-5) {
+      ux = -ay / rho;
+      uy = ax / rho;
       uz = 0;
+      vx = (-ax * az) / rho;
+      vy = (-ay * az) / rho;
+      vz = rho;
     } else {
-      ux = 0;
-      uy = -az;
-      uz = ay;
+      ux = 1; uy = 0; uz = 0;
+      vx = 0; vy = 1; vz = 0;
     }
-    const uLen = Math.hypot(ux, uy, uz) || 1;
-    ux /= uLen; uy /= uLen; uz /= uLen;
 
-    const vx = ay * uz - az * uy;
-    const vy = az * ux - ax * uz;
-    const vz = ax * uy - ay * ux;
-
-    const STEPS = 28;
     ctx.beginPath();
+    if (az >= sinA - 1e-4) {
+      // Cap lies entirely on the front hemisphere
+      const STEPS = 32;
+      for (let i = 0; i <= STEPS; i++) {
+        const phi = (i / STEPS) * Math.PI * 2;
+        const cp = Math.cos(phi);
+        const sp = Math.sin(phi);
+        const px = cosA * ax + sinA * (cp * ux + sp * vx);
+        const py = cosA * ay + sinA * (cp * uy + sp * vy);
+        const sx = cx + px * r;
+        const sy = cy + py * r;
+        if (i === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fillStyle;
+      ctx.fill();
+      return;
+    }
+
+    // Cap crosses the limb z = 0: trace visible front arc (pz >= 0), then close along sphere limb
+    const s0 = clamp(-(cosA * az) / (sinA * rho), -1, 1);
+    const phiStart = Math.asin(s0);
+    const phiEnd = Math.PI - phiStart;
+    const STEPS = 28;
+    let firstX = 0, firstY = 0, lastX = 0, lastY = 0;
     for (let i = 0; i <= STEPS; i++) {
-      const phi = (i / STEPS) * Math.PI * 2;
+      const phi = phiStart + (i / STEPS) * (phiEnd - phiStart);
       const cp = Math.cos(phi);
       const sp = Math.sin(phi);
-      let px = cosA * ax + sinA * (cp * ux + sp * vx);
-      let py = cosA * ay + sinA * (cp * uy + sp * vy);
-      const pz = cosA * az + sinA * (cp * uz + sp * vz);
-      if (pz < 0) {
-        const len = Math.hypot(px, py) || 1;
-        px /= len;
-        py /= len;
-      }
+      const px = cosA * ax + sinA * (cp * ux + sp * vx);
+      const py = cosA * ay + sinA * (cp * uy + sp * vy);
       const sx = cx + px * r;
       const sy = cy + py * r;
-      if (i === 0) ctx.moveTo(sx, sy);
-      else ctx.lineTo(sx, sy);
+      if (i === 0) {
+        firstX = sx;
+        firstY = sy;
+        ctx.moveTo(sx, sy);
+      } else {
+        ctx.lineTo(sx, sy);
+      }
+      if (i === STEPS) {
+        lastX = sx;
+        lastY = sy;
+      }
     }
+    const thetaStart = Math.atan2(firstY - cy, firstX - cx);
+    const thetaEnd = Math.atan2(lastY - cy, lastX - cx);
+    ctx.arc(cx, cy, r, thetaEnd, thetaStart, false);
     ctx.closePath();
     ctx.fillStyle = fillStyle;
     ctx.fill();
@@ -585,14 +756,14 @@ export function createPoolBoard2D(container, callbacks = {}) {
     ctx.fillRect(pt.x - r, pt.y - r, r * 2, r * 2);
 
     if (spec.stripe) {
-      // Polar ivory caps strictly < pi/4 (0.66 rad) guarantee rich equatorial stripe & zero horizon inversion
-      const capAngle = 0.66;
-      fillSphericalCap(pt.x, pt.y, r, B, capAngle, '#f8f4ea');
-      fillSphericalCap(pt.x, pt.y, r, [-B[0], -B[1], -B[2]], capAngle, '#f8f4ea');
+      // Exact limb-clipped polar ivory caps (0.94 rad = bold 41% ivory caps + 59% vivid color band)
+      const capAngle = 0.94;
+      fillSphericalCap(pt.x, pt.y, r, B, capAngle, '#faf6ec');
+      fillSphericalCap(pt.x, pt.y, r, [-B[0], -B[1], -B[2]], capAngle, '#faf6ec');
     }
 
     if (b.id !== 0) {
-      // Draw opposing number medallions (+N and -N) with true 3D spherical foreshortening
+      // Draw opposing number medallions (+N and -N) with compact 0.30 radius so solids stay deeply colored
       const faces = [
         { F: N, R: T, D: B },
         { F: [-N[0], -N[1], -N[2]], R: [-T[0], -T[1], -T[2]], D: B },
@@ -600,7 +771,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
       for (const face of faces) {
         const fz = face.F[2];
         if (fz <= -0.26) continue;
-        fillSphericalCap(pt.x, pt.y, r, face.F, 0.38, '#fbf9f3');
+        fillSphericalCap(pt.x, pt.y, r, face.F, 0.30, '#fcfaf4');
 
         if (fz > 0.2 && r > 6) {
           ctx.save();
@@ -608,7 +779,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
           ctx.translate(pt.x + face.F[0] * r, pt.y + face.F[1] * r);
           ctx.transform(face.R[0], face.R[1], face.D[0], face.D[1], 0, 0);
           ctx.fillStyle = '#121318';
-          ctx.font = `700 ${Math.max(6.5, Math.round(r * 0.48))}px "Plus Jakarta Sans", system-ui, sans-serif`;
+          ctx.font = `700 ${Math.max(6, Math.round(r * 0.42))}px "Plus Jakarta Sans", system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(String(b.id), 0, 0.4);
@@ -623,7 +794,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
         B, [-B[0], -B[1], -B[2]],
       ];
       for (const sAxis of spots) {
-        fillSphericalCap(pt.x, pt.y, r, sAxis, 0.14, '#d1342c');
+        fillSphericalCap(pt.x, pt.y, r, sAxis, 0.13, '#d1342c');
       }
 
       // Live English / Draw / Follow chalk indicator while aiming idle
@@ -640,27 +811,34 @@ export function createPoolBoard2D(container, callbacks = {}) {
       }
     }
 
-    // Studio 3D spherical lighting & rim shading over all faces/caps
+    // Studio 3D spherical lighting & subtle cloth bounce shading over all faces/caps
     const shadeGrad = ctx.createRadialGradient(
       pt.x - r * 0.34,
       pt.y - r * 0.36,
-      r * 0.14,
-      pt.x + r * 0.06,
-      pt.y + r * 0.08,
-      r * 1.08
+      r * 0.12,
+      pt.x + r * 0.08,
+      pt.y + r * 0.1,
+      r * 1.06
     );
-    shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-    shadeGrad.addColorStop(0.5, 'rgba(0, 0, 0, 0)');
-    shadeGrad.addColorStop(0.84, 'rgba(0, 0, 0, 0.22)');
-    shadeGrad.addColorStop(1, 'rgba(0, 0, 0, 0.46)');
+    shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.11)');
+    shadeGrad.addColorStop(0.48, 'rgba(0, 0, 0, 0)');
+    shadeGrad.addColorStop(0.82, 'rgba(0, 0, 0, 0.24)');
+    shadeGrad.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
     ctx.fillStyle = shadeGrad;
     ctx.fillRect(pt.x - r, pt.y - r, r * 2, r * 2);
 
-    // Subtle glossy overhead light reflection (clean crescent, never mistaken for a 2nd dot)
+    // Subtle glossy overhead light-box reflection (phenolic resin clearcoat)
     ctx.beginPath();
-    ctx.ellipse(pt.x - r * 0.34, pt.y - r * 0.36, r * 0.19, r * 0.1, -Math.PI / 4, 0, Math.PI * 2);
-    ctx.fillStyle = r < 8.5 ? 'rgba(255, 255, 255, 0.34)' : 'rgba(255, 255, 255, 0.44)';
+    ctx.ellipse(pt.x - r * 0.34, pt.y - r * 0.36, r * 0.22, r * 0.11, -Math.PI / 4, 0, Math.PI * 2);
+    ctx.fillStyle = r < 8.5 ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.48)';
     ctx.fill();
+
+    // Subtle crisp rim sheen on lower-right curve
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, r - 0.5, 0.15 * Math.PI, 0.42 * Math.PI);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -824,7 +1002,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
       ctx.restore();
     }
 
-    // Pro Cue Stick
+    // Custom Tournament Inlaid Pool Cue Stick
     if (canInteract || strikeAnim > 0) {
       const cp = worldToCanvas(cue.x, cue.y);
       const ca = worldAngleToCanvas(aimAngle);
@@ -832,9 +1010,9 @@ export function createPoolBoard2D(container, callbacks = {}) {
         ? -Math.sin(strikeAnim * Math.PI) * 18
         : pullPower * 195;
       const tipDist = (BALL_R + 14 + pullOffsetWorld) * scale;
-      const cueLen = 780 * scale;
-      const tipW = Math.max(2.2, 4.4 * scale);
-      const buttW = Math.max(4.5, 10.5 * scale);
+      const cueLen = 820 * scale;
+      const tipW = Math.max(2.3, 4.5 * scale);
+      const buttW = Math.max(4.8, 11.2 * scale);
 
       ctx.save();
       ctx.translate(cp.x, cp.y);
@@ -844,61 +1022,89 @@ export function createPoolBoard2D(container, callbacks = {}) {
       const sideOffset = spinX * BALL_R * 0.42 * scale;
       ctx.translate(tipDist, sideOffset);
 
-      // Soft cue shadow
+      // Dynamic cloth shadow underneath cue
       ctx.save();
-      ctx.translate(0, 7 * scale);
+      ctx.translate(4 * scale, 9 * scale);
       ctx.beginPath();
       ctx.moveTo(0, -tipW * 0.5);
-      ctx.lineTo(cueLen, -buttW * 0.5);
-      ctx.lineTo(cueLen, buttW * 0.5);
+      ctx.lineTo(cueLen, -buttW * 0.52);
+      ctx.lineTo(cueLen, buttW * 0.52);
       ctx.lineTo(0, tipW * 0.5);
       ctx.closePath();
-      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
       ctx.fill();
       ctx.restore();
 
-      // Blue Chalked Tip + Ivory Ferrule
+      // Chalked blue tip + red fiber pad + ivory ferrule
       ctx.fillStyle = '#2563eb';
-      ctx.fillRect(0, -tipW * 0.5, 5 * scale, tipW);
-      ctx.fillStyle = '#f4efe2';
-      ctx.fillRect(5 * scale, -tipW * 0.52, 12 * scale, tipW * 1.04);
-
-      // Maple Shaft
-      const shaftLen = cueLen * 0.48;
-      const shaftGrad = ctx.createLinearGradient(0, -buttW * 0.5, 0, buttW * 0.5);
-      shaftGrad.addColorStop(0, '#f3dcb5');
-      shaftGrad.addColorStop(0.5, '#dfb87f');
-      shaftGrad.addColorStop(1, '#b6894c');
       ctx.beginPath();
-      ctx.moveTo(17 * scale, -tipW * 0.52);
+      ctx.roundRect(0, -tipW * 0.5, 5 * scale, tipW, [2 * scale, 0, 0, 2 * scale]);
+      ctx.fill();
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(5 * scale, -tipW * 0.51, 2 * scale, tipW * 1.02);
+      ctx.fillStyle = '#f6f1e4';
+      ctx.fillRect(7 * scale, -tipW * 0.52, 12 * scale, tipW * 1.04);
+
+      // Canadian hard-rock maple shaft
+      const shaftLen = cueLen * 0.47;
+      const shaftGrad = ctx.createLinearGradient(0, -buttW * 0.5, 0, buttW * 0.5);
+      shaftGrad.addColorStop(0, '#f7e5c3');
+      shaftGrad.addColorStop(0.45, '#e2bd85');
+      shaftGrad.addColorStop(1, '#ae7f44');
+      ctx.beginPath();
+      ctx.moveTo(19 * scale, -tipW * 0.52);
       ctx.lineTo(shaftLen, -buttW * 0.36);
       ctx.lineTo(shaftLen, buttW * 0.36);
-      ctx.lineTo(17 * scale, tipW * 0.52);
+      ctx.lineTo(19 * scale, tipW * 0.52);
       ctx.closePath();
       ctx.fillStyle = shaftGrad;
       ctx.fill();
 
-      // Brass Joint Ring
-      ctx.fillStyle = '#d8b878';
-      ctx.fillRect(shaftLen, -buttW * 0.37, 8 * scale, buttW * 0.74);
+      // Phenolic collar + brushed brass joint ring
+      ctx.fillStyle = '#141312';
+      ctx.fillRect(shaftLen, -buttW * 0.37, 4 * scale, buttW * 0.74);
+      ctx.fillStyle = '#e2c588';
+      ctx.fillRect(shaftLen + 4 * scale, -buttW * 0.38, 6 * scale, buttW * 0.76);
+      ctx.fillStyle = '#141312';
+      ctx.fillRect(shaftLen + 10 * scale, -buttW * 0.38, 4 * scale, buttW * 0.76);
 
-      // Ebony / Walnut Inlaid Butt
+      // Rosewood & ebony spliced forearm + butt
+      const buttStart = shaftLen + 14 * scale;
       const buttGrad = ctx.createLinearGradient(0, -buttW * 0.5, 0, buttW * 0.5);
-      buttGrad.addColorStop(0, '#3a241b');
-      buttGrad.addColorStop(0.5, '#191311');
-      buttGrad.addColorStop(1, '#2b1b15');
+      buttGrad.addColorStop(0, '#5a2d1d');
+      buttGrad.addColorStop(0.35, '#2b1610');
+      buttGrad.addColorStop(0.7, '#18110f');
+      buttGrad.addColorStop(1, '#3b1d14');
       ctx.beginPath();
-      ctx.moveTo(shaftLen + 8 * scale, -buttW * 0.37);
+      ctx.moveTo(buttStart, -buttW * 0.38);
       ctx.lineTo(cueLen, -buttW * 0.5);
       ctx.lineTo(cueLen, buttW * 0.5);
-      ctx.lineTo(shaftLen + 8 * scale, buttW * 0.37);
+      ctx.lineTo(buttStart, buttW * 0.38);
       ctx.closePath();
       ctx.fillStyle = buttGrad;
       ctx.fill();
 
-      // Wrap accent
-      ctx.fillStyle = 'rgba(216, 184, 120, 0.65)';
-      ctx.fillRect(cueLen - 16 * scale, -buttW * 0.49, 6 * scale, buttW * 0.98);
+      // Mother-of-pearl point inlays along forearm
+      const inlayX = buttStart + (cueLen - buttStart) * 0.22;
+      const inlayLen = 46 * scale;
+      ctx.fillStyle = 'rgba(246, 236, 212, 0.78)';
+      ctx.beginPath();
+      ctx.moveTo(inlayX, 0);
+      ctx.lineTo(inlayX + inlayLen * 0.5, -buttW * 0.14);
+      ctx.lineTo(inlayX + inlayLen, 0);
+      ctx.lineTo(inlayX + inlayLen * 0.5, buttW * 0.14);
+      ctx.closePath();
+      ctx.fill();
+
+      // Textured Irish linen wrap grip + brass butt cap + rubber bumper
+      const wrapStart = buttStart + (cueLen - buttStart) * 0.44;
+      const wrapLen = (cueLen - buttStart) * 0.34;
+      ctx.fillStyle = 'rgba(12, 12, 14, 0.78)';
+      ctx.fillRect(wrapStart, -buttW * 0.46, wrapLen, buttW * 0.92);
+      ctx.fillStyle = '#d8b878';
+      ctx.fillRect(cueLen - 16 * scale, -buttW * 0.49, 7 * scale, buttW * 0.98);
+      ctx.fillStyle = '#0c0c0e';
+      ctx.fillRect(cueLen - 9 * scale, -buttW * 0.48, 9 * scale, buttW * 0.96);
 
       ctx.restore();
     }

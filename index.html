@@ -4618,7 +4618,7 @@ function disposePoolBoard(){
  POOL_HOST=null;POOL_LAST_SEQ=-1;POOL_LOCAL_SEQ=-1;
 }
 function wirePoolDuoControls(){
- const spinPad=$('pool-spin-pad'),powerTrack=$('pool-power-track');
+ const spinPad=$('pool-spin-pad'),powerTrack=$('pool-power-track'),aimWheel=$('pool-aim-wheel');
  if(spinPad&&!spinPad.dataset.wired){
   spinPad.dataset.wired='1';
   let spinPid=null;
@@ -4630,8 +4630,9 @@ function wirePoolDuoControls(){
    if(len>1){POOL_SPIN_X=Number((nx/len).toFixed(3));POOL_SPIN_Y=Number((ny/len).toFixed(3))}
    else{POOL_SPIN_X=Number(nx.toFixed(3));POOL_SPIN_Y=Number(ny.toFixed(3))}
    if(POOL_BOARD)POOL_BOARD.setSpin(POOL_SPIN_X,POOL_SPIN_Y);
-   const dot=$('pool-spin-dot');
+   const dot=$('pool-spin-dot'),rst=$('pool-spin-reset');
    if(dot){dot.style.left=`${50+POOL_SPIN_X*36}%`;dot.style.top=`${50-POOL_SPIN_Y*36}%`}
+   if(rst)rst.classList.toggle('active',Math.hypot(POOL_SPIN_X,POOL_SPIN_Y)>0.08);
   };
   spinPad.addEventListener('pointerdown',e=>{
    if(POOL_BUSY)return;
@@ -4643,26 +4644,48 @@ function wirePoolDuoControls(){
   spinPad.addEventListener('pointercancel',endSpin);
   spinPad.addEventListener('dblclick',()=>ACT.poolspinreset());
  }
+ if(aimWheel&&!aimWheel.dataset.wired){
+  aimWheel.dataset.wired='1';
+  let wPid=null,lastY=0,gripPos=0;
+  const grip=$('pool-aim-grip');
+  aimWheel.addEventListener('pointerdown',e=>{
+   if(aimWheel.classList.contains('disabled')||POOL_BUSY||!POOL_BOARD)return;
+   wPid=e.pointerId;lastY=e.clientY;aimWheel.setPointerCapture(e.pointerId);
+  });
+  aimWheel.addEventListener('pointermove',e=>{
+   if(e.pointerId!==wPid||!POOL_BOARD)return;
+   const dy=e.clientY-lastY;lastY=e.clientY;
+   gripPos=(gripPos+dy)%10;
+   if(grip)grip.style.backgroundPosition=`0 ${gripPos}px`;
+   POOL_BOARD.nudgeAim(dy*0.0032);
+  });
+  const endW=e=>{if(e.pointerId!==wPid)return;wPid=null;try{aimWheel.releasePointerCapture(e.pointerId)}catch{}};
+  aimWheel.addEventListener('pointerup',endW);
+  aimWheel.addEventListener('pointercancel',endW);
+ }
  if(powerTrack&&!powerTrack.dataset.wired){
   powerTrack.dataset.wired='1';
-  let dragPid=null,startX=0;
+  let dragPid=null,startY=0;
   const syncPowUi=val=>{
    POOL_POWER=Math.max(0,Math.min(1,val));
    const pct=Math.round(POOL_POWER*100);
    const fill=$('pool-power-fill'),thumb=$('pool-power-thumb'),txt=$('pool-power-text');
-   if(fill)fill.style.width=`${pct}%`;
-   if(thumb){const maxM=Math.max(0,(powerTrack.clientWidth||150)-24);thumb.style.transform=`translateX(${Math.round(POOL_POWER*maxM)}px)`}
-   if(txt)txt.textContent=pct===0?'Glisser pour tirer':pct<6?'Relâcher pour annuler':`${pct}%`;
+   if(fill)fill.style.height=`${pct}%`;
+   if(thumb){const slotH=powerTrack.clientHeight||220;const maxM=Math.max(40,Math.round(slotH*0.56));thumb.style.transform=`translateY(${Math.round(POOL_POWER*maxM)}px)`}
+   if(txt){
+    txt.classList.toggle('active',pct>=6);
+    txt.textContent=pct===0?'Tirer ↓':pct<6?'Annuler':`${pct}%`;
+   }
    if(POOL_BOARD)POOL_BOARD.setPullPower(POOL_POWER);
   };
   powerTrack.addEventListener('pointerdown',e=>{
    if(powerTrack.classList.contains('disabled')||POOL_BUSY||!POOL_BOARD)return;
-   dragPid=e.pointerId;startX=e.clientX;powerTrack.setPointerCapture(e.pointerId);powerTrack.classList.add('dragging');syncPowUi(0);
+   dragPid=e.pointerId;startY=e.clientY;powerTrack.setPointerCapture(e.pointerId);powerTrack.classList.add('dragging');syncPowUi(0);
   });
   powerTrack.addEventListener('pointermove',e=>{
    if(e.pointerId!==dragPid)return;
-   const trackW=Math.max(96,powerTrack.clientWidth-26);
-   syncPowUi(Math.max(0,Math.min(1,(e.clientX-startX)/trackW)));
+   const travel=Math.max(96,powerTrack.clientHeight*0.62);
+   syncPowUi(Math.max(0,Math.min(1,(e.clientY-startY)/travel)));
   });
   const endPow=e=>{
    if(e.pointerId!==dragPid)return;
@@ -4690,14 +4713,15 @@ function poolView(){
  if(!apiObj){
   ensurePoolApi().then(()=>{if(room&&VIEW==='pool')render()}).catch(()=>{toast('Impossible de charger la table de billard.')});
  }
- const needInit=app.dataset.m!==room||app.dataset.v!=='pool'||!$('pool-stage')||!$('pool-dock');
+ const needInit=app.dataset.m!==room||app.dataset.v!=='pool'||!$('pool-stage')||!$('pool-dock')||!$('pool-arena');
  if(needInit){
   disposePoolBoard();
   resetChatViewport();
   app.dataset.m=room;app.dataset.v='pool';app.className='pool-duo';
-  app.innerHTML=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">8-Ball Pool</span><div class="top-acts"><button id="pool-mute-btn" class="ludo-icon-btn" data-a="poolmute" aria-label="Son"></button><button id="pool-new-btn" class="ludo-txt-btn" data-a="poolresetask">Partie</button></div></header><div id="pool-players" class="ludo-players pool-players"></div><div class="pool-stage-wrap"><div id="pool-stage" class="pool-stage" aria-label="Table 8-Ball Pool 2D"></div></div><div id="pool-dock" class="pool-dock"></div>`;
+  app.innerHTML=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">8-Ball Pool</span><div class="top-acts"><button id="pool-mute-btn" class="ludo-icon-btn" data-a="poolmute" aria-label="Son"></button><button id="pool-new-btn" class="ludo-txt-btn" data-a="poolresetask">Partie</button></div></header><div id="pool-players" class="ludo-players pool-players"></div><div id="pool-arena" class="pool-arena is-idle"><aside id="pool-left-rail" class="pool-side-rail pool-left-rail"><div id="pool-power-track" class="pool-vpower-track" role="slider" aria-label="Puissance de tir" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="pool-vpower-slot"><div class="pool-vpower-ticks"></div><div id="pool-power-fill" class="pool-vpower-fill"></div><div id="pool-power-thumb" class="pool-vpower-cue"><span class="vcue-tip"></span><span class="vcue-ferrule"></span><span class="vcue-shaft"></span><span class="vcue-joint"></span><span class="vcue-butt"></span></div></div></div><span id="pool-power-text" class="pool-vpower-readout">Tirer ↓</span></aside><div class="pool-stage-wrap"><div id="pool-stage" class="pool-stage" aria-label="Table 8-Ball Pool 2D"></div></div><aside id="pool-right-rail" class="pool-side-rail pool-right-rail"><div class="pool-vspin-widget"><div id="pool-spin-pad" class="pool-spin-pad" role="slider" aria-label="Effet sur la bille blanche" title="Glisser pour effet · Double-clic pour centrer"><div id="pool-spin-dot" class="pool-spin-dot"></div></div><button type="button" id="pool-spin-reset" class="pool-spin-rst" data-a="poolspinreset">Centre</button></div><div class="pool-vaim-widget"><button type="button" id="pool-nudge-l" class="pool-nudge" data-a="poolnudge:-0.008" aria-label="Affiner à gauche">‹</button><div id="pool-aim-wheel" class="pool-vaim-wheel" role="slider" aria-label="Angle de tir fin" aria-orientation="vertical"><span id="pool-aim-grip" class="pool-vaim-grip"></span></div><button type="button" id="pool-nudge-r" class="pool-nudge" data-a="poolnudge:0.008" aria-label="Affiner à droite">›</button></div></aside></div><div id="pool-dock" class="pool-dock"></div>`;
+  wirePoolDuoControls();
  }
- const stage=$('pool-stage'),pBox=$('pool-players'),dock=$('pool-dock'),muteBtn=$('pool-mute-btn'),newBtn=$('pool-new-btn');
+ const arena=$('pool-arena'),stage=$('pool-stage'),pBox=$('pool-players'),dock=$('pool-dock'),muteBtn=$('pool-mute-btn'),newBtn=$('pool-new-btn');
  if(muteBtn&&apiObj){
   const muted=apiObj.isMuted();
   muteBtn.setAttribute('aria-label',muted?'Activer le son':'Couper le son');
@@ -4731,20 +4755,22 @@ function poolView(){
  const game=g.pool;
 
  if(!p1){
+  if(arena)arena.classList.add('is-idle');
   if(pBox)pBox.innerHTML=`<div class="ludo-pcard pool-pcard on"><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0?.name||'Toi')}</span><span class="ludo-ptag">Table ouverte</span></div><span class="pool-rack-open">Prêt</span></div><div class="ludo-pcard pool-pcard"><div class="ludo-pmeta"><span class="ludo-pname">2e joueur</span><span class="ludo-ptag">En attente</span></div><span class="pool-rack-open">En attente</span></div>`;
   if(POOL_BOARD&&apiObj)POOL_BOARD.syncState(apiObj.createPoolGame({mode:'duo',playerNames:[p0?.name||'Toi','2e joueur'],playerIds:[p0?.id]}),{canInteract:false});
   if(dock){
-   dock.classList.remove('my-turn','ask');
+   dock.classList.remove('my-turn','ask','playing-compact');
    dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">En attente de ${esc(relCfg(g).otherWord)}</div><div class="ludo-dsub">Partage le lien du salon pour jouer ensemble</div></div><button class="btn" data-a="copy">Copier le lien</button>`;
   }
   return;
  }
 
  if(!game||!apiObj){
+  if(arena)arena.classList.add('is-idle');
   if(pBox)pBox.innerHTML=`<div class="ludo-pcard pool-pcard"><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0.name)}</span><span class="ludo-ptag">${p0.id===me?'Toi':'En face'}</span></div><span class="pool-rack-open">Table ouverte</span></div><div class="ludo-pcard pool-pcard"><div class="ludo-pmeta"><span class="ludo-pname">${esc(p1.name)}</span><span class="ludo-ptag">${p1.id===me?'Toi':'En face'}</span></div><span class="pool-rack-open">Table ouverte</span></div>`;
   if(POOL_BOARD&&apiObj)POOL_BOARD.syncState(apiObj.createPoolGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]}),{canInteract:false});
   if(dock){
-   dock.classList.add('my-turn');dock.classList.remove('ask');
+   dock.classList.add('my-turn');dock.classList.remove('ask','playing-compact');
    dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">8-Ball Pool en duo</div><div class="ludo-dsub">Physique avancée synchronisée avec ${esc(p0.id===me?p1.name:p0.name)}</div></div><button class="btn" data-a="poolstart"${apiObj?'':' disabled'}>Casser</button>`;
   }
   return;
@@ -4754,14 +4780,16 @@ function poolView(){
  const isMyTurn=game.phase!=='over'&&curPlayer?.pid===me;
  const canPlay=!POOL_BUSY&&isMyTurn;
  const mustCall=canPlay&&apiObj.needsPocketCall(game,game.turnSeat)&&game.calledPocket===null;
+ if(arena)arena.classList.toggle('is-idle',POOL_RESET_ASK||game.phase==='over');
 
  if(pBox){
   pBox.innerHTML=game.players.map(pl=>{
    const active=game.phase!=='over'&&game.turnSeat===pl.seatIdx;
    const liveName=g.players.find(x=>x.id===pl.pid)?.name||pl.name;
    const grpLabel=pl.group?(pl.group==='solids'?`Pleines · ${apiObj.getGroupRemainingCount(game.balls,'solids')} rest.`:`Rayées · ${apiObj.getGroupRemainingCount(game.balls,'stripes')} rest.`):'Table ouverte';
+   const grpCls=pl.group==='solids'?'solid':pl.group==='stripes'?'stripe':'open';
    const roleTag=game.phase==='over'&&game.winnerSeat===pl.seatIdx?'Vainqueur':active?(pl.pid===me?(game.phase==='place'?'Bille en main':mustCall?'Annoncer poche':'À toi de jouer'):'Son tour'):(pl.pid===me?'Toi':'En face');
-   return `<div class="ludo-pcard pool-pcard${active?' on':''}"><div class="ludo-pmeta"><span class="ludo-pname">${esc(liveName)}</span><span class="ludo-ptag">${esc(roleTag)} · ${esc(grpLabel)}</span></div>${apiObj.renderBallRackHtml(game.balls,pl.group)}</div>`;
+   return `<div class="ludo-pcard pool-pcard${active?' on':''}"><div class="ludo-pmeta"><span class="ludo-pname">${active?'<span class="pool-live-dot" aria-hidden="true"></span>':''}${esc(liveName)}</span><span class="ludo-ptag"><span class="pool-grp-swatch ${grpCls}" aria-hidden="true"></span>${esc(roleTag)} · ${esc(grpLabel)}</span></div>${apiObj.renderBallRackHtml(game.balls,pl.group)}</div>`;
   }).join('');
  }
 
@@ -4779,7 +4807,13 @@ function poolView(){
  let shouldAutoAim=false;
  if(canPlay&&!animShot){
   const tk=`${game.id}:${game.turnCount}:${game.turnSeat}`;
-  if(tk!==POOL_LAST_TURN_KEY){POOL_LAST_TURN_KEY=tk;shouldAutoAim=true}
+  if(tk!==POOL_LAST_TURN_KEY){
+   POOL_LAST_TURN_KEY=tk;shouldAutoAim=true;
+   if(POOL_BOARD){
+    if(mustCall)POOL_BOARD.showCallout('Touche une poche pour la 8');
+    else if(game.phase==='place')POOL_BOARD.showCallout('Bille en main · Place la blanche');
+   }
+  }
  }
 
  if(POOL_BOARD){
@@ -4802,33 +4836,37 @@ function poolView(){
   });
  }
 
+ const pTrack=$('pool-power-track'),nL=$('pool-nudge-l'),nR=$('pool-nudge-r'),wEl=$('pool-aim-wheel'),sDot=$('pool-spin-dot'),sRst=$('pool-spin-reset');
+ if(pTrack){pTrack.classList.toggle('my-turn',canPlay&&!mustCall);pTrack.classList.toggle('disabled',!canPlay||mustCall)}
+ if(wEl)wEl.classList.toggle('disabled',!canPlay);
+ if(nL)nL.disabled=!canPlay;
+ if(nR)nR.disabled=!canPlay;
+ if(sDot){sDot.style.left=`${50+POOL_SPIN_X*36}%`;sDot.style.top=`${50-POOL_SPIN_Y*36}%`}
+ if(sRst)sRst.classList.toggle('active',Math.hypot(POOL_SPIN_X,POOL_SPIN_Y)>0.08);
+
  if(dock){
   dock.classList.toggle('my-turn',canPlay);
   dock.classList.toggle('ask',POOL_RESET_ASK);
   if(POOL_RESET_ASK){
+   dock.classList.remove('playing-compact');
    const isOver=game.phase==='over';
    const felts=[['tournament','Tournoi'],['emerald','Émeraude'],['burgundy','Bordeaux']].map(([k,lbl])=>`<button type="button" class="${POOL_FELT===k?'on':''}" data-a="poolfelt:${k}">${lbl}</button>`).join('');
    dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">${isOver?'Partie terminée':'Table & partie'}</div><div class="ludo-dsub">Tapis de table · Relancer ou annuler</div></div><div class="seg pool-felt-seg">${felts}</div><div class="ludo-dock-acts"><button class="btn line sm ludo-cancel-btn" data-a="poolcancel">Annuler la partie</button><button class="btn sm" data-a="poolstart">${isOver?'Rejouer':'Relancer'}</button></div>`;
   }else if(game.phase==='over'){
-   dock.classList.remove('ask');
+   dock.classList.remove('ask','playing-compact');
    const champ=game.players[game.winnerSeat];
    const champName=g.players.find(x=>x.id===champ?.pid)?.name||champ?.name||'Vainqueur';
    dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">${esc(champName)} remporte la partie</div><div class="ludo-dsub">${esc(game.winReason||'8-Ball empochée')} · ${game.turnCount} coups</div></div><button class="btn" data-a="poolstart">Rejouer</button>`;
   }else{
-   if(!$('pool-power-track')){
-    dock.innerHTML=`<div class="pool-spin-wrap"><div id="pool-spin-pad" class="pool-spin-pad" role="slider" aria-label="Effet sur la bille blanche" title="Glisser pour effet · Double-clic pour centrer"><div id="pool-spin-dot" class="pool-spin-dot"></div></div></div><div class="pool-dock-mid"><div class="ludo-dtitle"></div><div class="ludo-dsub"></div><div class="pool-nudge-row"><button type="button" id="pool-nudge-l" class="pool-nudge" data-a="poolnudge:-0.014" aria-label="Affiner à gauche">‹</button><button type="button" class="pool-nudge pool-nudge-c" data-a="poolspinreset" title="Centrer l’effet">Centre</button><button type="button" id="pool-nudge-r" class="pool-nudge" data-a="poolnudge:0.014" aria-label="Affiner à droite">›</button></div></div><div class="pool-power-box"><div id="pool-power-track" class="pool-power-track" role="slider" aria-label="Puissance de tir" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pool-power-fill" class="pool-power-fill"></div><div id="pool-power-thumb" class="pool-power-thumb"></div><span id="pool-power-text" class="pool-power-text">Glisser pour tirer</span></div></div>`;
-    wirePoolDuoControls();
-   }
+   dock.classList.add('playing-compact');
    const curName=g.players.find(x=>x.id===curPlayer?.pid)?.name||curPlayer?.name||'Joueur';
    const titleTxt=POOL_BUSY?'Billes en mouvement…':isMyTurn?(mustCall?'À toi · Annoncer une poche':game.phase==='place'?'À toi · Placer la blanche':'À toi · Viser et tirer'):`Tour de ${curName}`;
-   const subTxt=mustCall?'Touche une des 6 poches pour la 8':game.phase==='place'&&isMyTurn?(game.ballInHandBehindHead?'Glisse la blanche derrière la ligne':'Glisse la blanche où tu veux'):(game.lastEvent||'Vise sur la table puis tire la queue');
+   const subTxt=mustCall?'Touche une des 6 poches pour la 8':game.phase==='place'&&isMyTurn?(game.ballInHandBehindHead?'Glisse la blanche derrière la ligne':'Glisse la blanche où tu veux'):(game.lastEvent||'Vise sur la table puis tire la queue à gauche');
+   if(!dock.querySelector('.ludo-dinfo')||dock.querySelector('.pool-felt-seg')||dock.querySelector('[data-a="poolstart"]')){
+    dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle"></div><div class="ludo-dsub"></div></div>`;
+   }
    const tEl=dock.querySelector('.ludo-dtitle');if(tEl)tEl.textContent=titleTxt;
    const sEl=dock.querySelector('.ludo-dsub');if(sEl)sEl.textContent=subTxt;
-   const pTrack=$('pool-power-track'),nL=$('pool-nudge-l'),nR=$('pool-nudge-r'),sDot=$('pool-spin-dot');
-   if(pTrack)pTrack.classList.toggle('disabled',!canPlay||mustCall);
-   if(nL)nL.disabled=!canPlay;
-   if(nR)nR.disabled=!canPlay;
-   if(sDot){sDot.style.left=`${50+POOL_SPIN_X*36}%`;sDot.style.top=`${50-POOL_SPIN_Y*36}%`}
   }
  }
 }

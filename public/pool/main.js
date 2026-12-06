@@ -55,6 +55,8 @@ const els = {
   statusSub: document.getElementById('status-sub'),
   nudgeLeft: document.getElementById('nudge-left'),
   nudgeRight: document.getElementById('nudge-right'),
+  aimWheel: document.getElementById('aim-wheel'),
+  aimGrip: document.querySelector('#aim-wheel .vaim-grip'),
   powerTrack: document.getElementById('power-track'),
   powerFill: document.getElementById('power-fill'),
   powerThumb: document.getElementById('power-cue-thumb'),
@@ -149,24 +151,25 @@ function updateSpinUi() {
   els.spinDot.style.left = `${pctX}%`;
   els.spinDot.style.top = `${pctY}%`;
   els.spinLabel.textContent = formatSpinLabel(spinX, spinY);
+  els.spinReset.classList.toggle('active', Math.hypot(spinX, spinY) > 0.08);
   boardApi.setSpin(spinX, spinY);
 }
 
 function updatePowerUi(val) {
   currentPower = clamp(val, 0, 1);
   const pct = Math.round(currentPower * 100);
-  els.powerFill.style.width = `${pct}%`;
-  const trackW = els.powerTrack.clientWidth || 160;
-  const maxMove = Math.max(0, trackW - 26);
-  els.powerThumb.style.transform = `translateX(${Math.round(currentPower * maxMove)}px)`;
+  els.powerFill.style.height = `${pct}%`;
+  const slotH = els.powerTrack.clientHeight || 220;
+  const maxMove = Math.max(40, Math.round(slotH * 0.56));
+  els.powerThumb.style.transform = `translateY(${Math.round(currentPower * maxMove)}px)`;
   els.powerTrack.setAttribute('aria-valuenow', String(pct));
+  els.powerText.classList.toggle('active', pct >= 6);
   if (pct === 0) {
-    els.powerText.textContent = 'Glisser pour tirer';
+    els.powerText.textContent = 'Tirer ↓';
   } else if (pct < 6) {
-    els.powerText.textContent = 'Relâcher pour annuler';
+    els.powerText.textContent = 'Annuler';
   } else {
-    const tag = pct < 32 ? 'Doux' : pct < 66 ? 'Contrôlé' : pct < 88 ? 'Puissant' : 'Casse';
-    els.powerText.textContent = `${pct}% · ${tag}`;
+    els.powerText.textContent = `${pct}%`;
   }
   boardApi.setPullPower(currentPower);
 }
@@ -192,14 +195,16 @@ function renderPlayers() {
       const grpText = p.group
         ? `${p.group === 'solids' ? 'Pleines 1–7' : 'Rayées 9–15'} · ${rem} rest.`
         : 'Table ouverte';
+      const grpCls = p.group === 'solids' ? 'solid' : p.group === 'stripes' ? 'stripe' : 'open';
 
       return `<div class="pcard${active ? ' on' : ''}">
         <div class="pcard-meta">
           <div class="pcard-top">
+            ${active ? '<span class="pcard-live-dot" aria-hidden="true"></span>' : ''}
             <span class="pcard-name">${escHtml(p.name)}</span>
             <span class="pcard-state">${escHtml(stateText)}</span>
           </div>
-          <span class="pcard-grp">${escHtml(grpText)}</span>
+          <span class="pcard-grp"><span class="grp-swatch ${grpCls}" aria-hidden="true"></span>${escHtml(grpText)}</span>
         </div>
         ${renderBallRackHtml(game.balls, p.group)}
       </div>`;
@@ -217,7 +222,9 @@ function renderHud(extraSync = {}) {
   const mustCall = canPlay && needsPocketCall(game, game.turnSeat) && game.calledPocket === null;
 
   els.bottomDock.classList.toggle('my-turn', canPlay);
+  els.powerTrack.classList.toggle('my-turn', canPlay && !mustCall);
   els.powerTrack.classList.toggle('disabled', !canPlay || mustCall);
+  els.aimWheel?.classList.toggle('disabled', !canPlay);
   els.nudgeLeft.disabled = !canPlay;
   els.nudgeRight.disabled = !canPlay;
 
@@ -251,14 +258,18 @@ function renderHud(extraSync = {}) {
   }
 
   const turnKey = `${game.seq}:${game.turnSeat}`;
-  const shouldAutoAim = !busy && turnKey !== lastTurnKey;
+  const isNewTurn = !busy && turnKey !== lastTurnKey;
   lastTurnKey = turnKey;
+  if (isNewTurn && canPlay) {
+    if (mustCall) boardApi.showCallout('Touchez une poche pour la 8');
+    else if (game.phase === 'place') boardApi.showCallout('Bille en main · Placez la blanche');
+  }
 
   boardApi.syncState(game, {
     canInteract: canPlay,
     spinX,
     spinY,
-    autoAim: shouldAutoAim,
+    autoAim: isNewTurn,
     ...extraSync,
   });
 }
@@ -351,11 +362,13 @@ els.spinReset.addEventListener('click', () => {
   spinX = 0; spinY = 0; updateSpinUi();
 });
 
-// Power Pull Track Interaction
+// Vertical Cue Power Pull Interaction (drag downward to pull cue & charge shot)
 let powerDragging = false;
+let powerStartY = 0;
 function powerFromEvent(e) {
   const r = els.powerTrack.getBoundingClientRect();
-  return clamp((e.clientX - r.left) / (r.width || 1), 0, 1);
+  const travel = Math.max(96, r.height * 0.62);
+  return clamp((e.clientY - powerStartY) / travel, 0, 1);
 }
 els.powerTrack.addEventListener('pointerdown', (e) => {
   const cur = game.players[game.turnSeat];
@@ -365,8 +378,9 @@ els.powerTrack.addEventListener('pointerdown', (e) => {
     return;
   }
   powerDragging = true;
+  powerStartY = e.clientY;
   els.powerTrack.setPointerCapture(e.pointerId);
-  updatePowerUi(powerFromEvent(e));
+  updatePowerUi(0);
 });
 els.powerTrack.addEventListener('pointermove', (e) => {
   if (!powerDragging) return;
@@ -394,13 +408,56 @@ els.powerTrack.addEventListener('pointercancel', () => {
   updatePowerUi(0);
 });
 
-// Fine Aim Nudge Buttons
-els.nudgeLeft.addEventListener('click', () => {
-  if (!busy && game.phase !== 'over') boardApi.nudgeAim(-0.008);
-});
-els.nudgeRight.addEventListener('click', () => {
-  if (!busy && game.phase !== 'over') boardApi.nudgeAim(0.008);
-});
+// Fine Aim Nudge Buttons (click + press-and-hold) & Right Precision Aim Wheel
+function wireHoldNudge(btn, stepRad) {
+  let holdDelay = 0;
+  let holdTick = 0;
+  const stopHold = () => {
+    clearTimeout(holdDelay);
+    clearInterval(holdTick);
+  };
+  btn.addEventListener('pointerdown', (e) => {
+    if (btn.disabled || busy || game.phase === 'over') return;
+    e.preventDefault();
+    boardApi.nudgeAim(stepRad);
+    stopHold();
+    holdDelay = window.setTimeout(() => {
+      holdTick = window.setInterval(() => {
+        if (!busy && game.phase !== 'over') boardApi.nudgeAim(stepRad);
+        else stopHold();
+      }, 45);
+    }, 240);
+  });
+  btn.addEventListener('pointerup', stopHold);
+  btn.addEventListener('pointercancel', stopHold);
+  btn.addEventListener('pointerleave', stopHold);
+}
+wireHoldNudge(els.nudgeLeft, -0.007);
+wireHoldNudge(els.nudgeRight, 0.007);
+
+if (els.aimWheel) {
+  let wheelDragging = false;
+  let wheelLastY = 0;
+  let wheelOffset = 0;
+  els.aimWheel.addEventListener('pointerdown', (e) => {
+    const cur = game.players[game.turnSeat];
+    if (busy || game.phase === 'over' || !cur || cur.isAI) return;
+    wheelDragging = true;
+    wheelLastY = e.clientY;
+    els.aimWheel.setPointerCapture(e.pointerId);
+  });
+  els.aimWheel.addEventListener('pointermove', (e) => {
+    if (!wheelDragging) return;
+    const dy = e.clientY - wheelLastY;
+    wheelLastY = e.clientY;
+    wheelOffset = (wheelOffset + dy) % 10;
+    if (els.aimGrip) els.aimGrip.style.backgroundPosition = `0 ${wheelOffset}px`;
+    boardApi.nudgeAim(dy * 0.0032);
+  });
+  const endWheel = () => { wheelDragging = false; };
+  els.aimWheel.addEventListener('pointerup', endWheel);
+  els.aimWheel.addEventListener('pointercancel', endWheel);
+}
 
 function renderModeOptions() {
   els.modeList.innerHTML = MODES.map(

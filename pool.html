@@ -47,41 +47,54 @@
 
   <section id="players-bar" class="players-bar" aria-label="Joueurs"></section>
 
-  <main class="stage-wrap">
-    <div id="table-stage" class="table-stage" aria-label="Table de billard 8-Ball Pool"></div>
-  </main>
+  <main class="stage-arena">
+    <aside id="left-rail" class="side-rail left-rail" aria-label="Puissance du tir">
+      <div id="power-track" class="vpower-track" role="slider" aria-label="Puissance du tir" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+        <div class="vpower-slot">
+          <div class="vpower-ticks" aria-hidden="true"></div>
+          <div id="power-fill" class="vpower-fill"></div>
+          <div id="power-cue-thumb" class="vpower-cue" aria-hidden="true">
+            <span class="vcue-tip"></span>
+            <span class="vcue-ferrule"></span>
+            <span class="vcue-shaft"></span>
+            <span class="vcue-joint"></span>
+            <span class="vcue-butt"></span>
+          </div>
+        </div>
+      </div>
+      <span id="power-text" class="vpower-readout">Tirer ↓</span>
+    </aside>
 
-  <footer id="bottom-dock" class="bottom-dock">
-    <div class="cue-tools">
-      <div class="spin-widget" title="Effet sur la bille blanche (double-clic pour centrer)">
+    <div class="stage-wrap">
+      <div id="table-stage" class="table-stage" aria-label="Table de billard 8-Ball Pool"></div>
+    </div>
+
+    <aside id="right-rail" class="side-rail right-rail" aria-label="Effet et angle de tir">
+      <div class="vspin-widget" title="Effet sur la bille blanche (double-clic pour centrer)">
         <div id="spin-pad" class="spin-pad" role="slider" aria-label="Effet de queue" tabindex="0">
           <span class="spin-cross-h" aria-hidden="true"></span>
           <span class="spin-cross-v" aria-hidden="true"></span>
           <span id="spin-dot" class="spin-dot"></span>
         </div>
-        <div class="spin-meta">
+        <button id="spin-reset" class="spin-reset-btn" type="button" aria-label="Centrer l’effet">
           <span id="spin-label" class="spin-label">Centre</span>
-          <button id="spin-reset" class="spin-reset-btn" type="button">Reset</button>
-        </div>
+        </button>
       </div>
 
-      <div class="power-zone">
-        <div class="status-row">
-          <span id="status-turn" class="status-turn">À vous</span>
-          <span id="status-sub" class="status-sub">Placez la blanche et cassez</span>
+      <div class="vaim-widget" role="group" aria-label="Angle de tir fin">
+        <button id="nudge-left" class="nudge-btn" type="button" title="Pivoter à gauche" aria-label="Pivoter à gauche">‹</button>
+        <div id="aim-wheel" class="vaim-wheel" role="slider" aria-label="Réglage fin de l’angle" aria-orientation="vertical" tabindex="0" title="Glisser haut/bas pour ajuster l’angle">
+          <span class="vaim-grip" aria-hidden="true"></span>
         </div>
-        <div class="power-bar-row">
-          <div class="fine-nudge" role="group" aria-label="Visée fine">
-            <button id="nudge-left" class="nudge-btn" type="button" title="Pivoter à gauche">‹</button>
-            <button id="nudge-right" class="nudge-btn" type="button" title="Pivoter à droite">›</button>
-          </div>
-          <div id="power-track" class="power-track" role="slider" aria-label="Puissance du tir" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-            <div id="power-fill" class="power-fill"></div>
-            <div id="power-cue-thumb" class="power-cue-thumb" aria-hidden="true"></div>
-            <span id="power-text" class="power-text">Glisser pour tirer</span>
-          </div>
-        </div>
+        <button id="nudge-right" class="nudge-btn" type="button" title="Pivoter à droite" aria-label="Pivoter à droite">›</button>
       </div>
+    </aside>
+  </main>
+
+  <footer id="bottom-dock" class="bottom-dock">
+    <div class="status-row">
+      <span id="status-turn" class="status-turn">À vous</span>
+      <span id="status-sub" class="status-sub">Placez la blanche et cassez</span>
     </div>
 
     <div class="controls-zone">
