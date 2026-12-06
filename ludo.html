@@ -36,20 +36,21 @@
       <span class="brand-name">Ludo</span>
     </div>
 
-    <div id="score-strip" class="score-strip" aria-live="polite"></div>
+    <div id="mode-summary" class="mode-summary" aria-live="polite">Duel contre l’IA</div>
 
     <div class="top-actions">
-      <button id="mute-btn" class="hud-btn" type="button">Son : On</button>
+      <button id="mute-btn" class="hud-btn" type="button" aria-label="Couper le son">Son : On</button>
       <button id="setup-btn" class="hud-btn" type="button">Partie</button>
     </div>
   </header>
 
+  <section id="players-bar" class="players-bar" aria-label="Joueurs"></section>
+
   <main class="stage-wrap">
-    <div id="score-strip-mob" class="score-strip-mob" aria-live="polite"></div>
     <div id="board-stage" class="board-stage" aria-label="Plateau Ludo 2D"></div>
   </main>
 
-  <footer class="bottom-dock">
+  <footer id="bottom-dock" class="bottom-dock">
     <div class="turn-zone">
       <button id="die-face" class="die-face" type="button" aria-label="Lancer le dé"></button>
       <button id="roll-btn" class="roll-btn" type="button">Lancer le dé</button>
@@ -83,7 +84,10 @@
   <div class="modal-card">
     <h2 id="win-title" class="modal-title">Victoire</h2>
     <p id="win-sub" class="modal-sub"></p>
-    <button id="replay-btn" class="roll-btn" type="button">Rejouer</button>
+    <div class="modal-actions">
+      <button id="win-mode-btn" class="hud-btn modal-sec-btn" type="button">Changer de mode</button>
+      <button id="replay-btn" class="roll-btn" type="button">Rejouer</button>
+    </div>
   </div>
 </div>
 

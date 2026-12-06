@@ -538,12 +538,62 @@ async function syncPushSubscriptions(silent=true){
  }catch(e){if(!silent)toast('Push indisponible sur ce navigateur');return false}
 }
 
+const APP_BUILD_ID=document.querySelector('meta[name="duova-build"]')?.content||'';
+const NOTIF_BUILD_KEY='aov_notif_build';
+let AUTO_NOTIF_RUNNING=false;
+let LAST_VER_CHECK=0;
+async function runAutoNotifTest(reason='update'){
+ if(AUTO_NOTIF_RUNNING)return false;
+ if(!('Notification' in window)||Notification.permission!=='granted')return false;
+ AUTO_NOTIF_RUNNING=true;
+ try{
+  if(APP_BUILD_ID)LS.setItem(NOTIF_BUILD_KEY,APP_BUILD_ID);
+  try{sessionStorage.removeItem('duova_sw_updated')}catch{}
+  const ok=await syncPushSubscriptions(true);
+  const reg=await ensureSwReg(2500);
+  const body=ok?'Mise à jour appliquée — notifications push actives.':'Mise à jour appliquée — notifications actives.';
+  if(reg?.showNotification){
+   await reg.showNotification('DUOVA',{body,icon:'/pwa-192x192.png',badge:'/pwa-192x192.png',tag:'duova-test',renotify:true});
+  }else{
+   new Notification('DUOVA',{body,tag:'duova-test'});
+  }
+  window.DUOVA_TELEMETRY?.track('push_auto_test',{ok:Boolean(ok),reason,build:APP_BUILD_ID},'system','info');
+  toast(ok?'Mise à jour · Test de notification envoyé':'Mise à jour · Notification testée');
+  return true;
+ }catch{
+  return false;
+ }finally{
+  AUTO_NOTIF_RUNNING=false;
+ }
+}
+async function checkBuildAndSyncNotif(throttled=false){
+ const now=Date.now();
+ if(throttled&&now-LAST_VER_CHECK<20000)return;
+ LAST_VER_CHECK=now;
+ try{
+  const res=await fetch('/api/version',{cache:'no-store'});
+  if(!res.ok)return;
+  const data=await res.json();
+  const serverBuild=typeof data?.build==='string'?data.build:'';
+  if(serverBuild&&APP_BUILD_ID&&serverBuild!==APP_BUILD_ID&&!REC&&!VREC&&!LOCKED){
+   try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
+   location.reload();
+  }
+ }catch{}
+}
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();PWA_PROMPT=e;if(ready)render()});
 window.addEventListener('appinstalled',()=>{PWA_INSTALLED=true;PWA_PROMPT=null;toast('DUOVA installé sur ton écran');render()});
 window.addEventListener('online',()=>{if(ready){render();resyncActive()}});
 window.addEventListener('offline',()=>{if(ready)render()});
 (()=>{
  const sw=getSw();
+ const prevBuild=LS.getItem(NOTIF_BUILD_KEY)||'';
+ let swUpdated=false;
+ try{swUpdated=sessionStorage.getItem('duova_sw_updated')==='1'}catch{}
+ const needAutoTest='Notification' in window&&Notification.permission==='granted'&&(swUpdated||(APP_BUILD_ID&&prevBuild!==APP_BUILD_ID));
+ if(needAutoTest){
+  setTimeout(()=>{runAutoNotifTest(swUpdated?'sw_update':'pull_update')},900);
+ }
  if(!sw)return;
  if(IS_PREVIEW){
   try{window.caches?.keys?.().then(ks=>ks.filter(k=>k.startsWith('duova-shell-')).forEach(k=>window.caches.delete(k).catch(()=>{}))).catch(()=>{})}catch{}
@@ -552,10 +602,21 @@ window.addEventListener('offline',()=>{if(ready)render()});
  try{
   let swReloading=false;
   const hadCtrl=!!sw.controller;
-  sw.addEventListener?.('controllerchange',()=>{if(!IS_PREVIEW&&hadCtrl&&!swReloading){swReloading=true;location.reload()}});
+  sw.addEventListener?.('controllerchange',()=>{
+   if(!IS_PREVIEW&&hadCtrl&&!swReloading){
+    swReloading=true;
+    try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
+    location.reload();
+   }
+  });
+  sw.addEventListener?.('message',e=>{
+   if(e?.data?.type==='duova-sw-updated'&&!swReloading&&(!hadCtrl||IS_PREVIEW)){
+    runAutoNotifTest('sw_activate');
+   }
+  });
   sw.register?.('/sw.js',{updateViaCache:'none'}).then(r=>{
    r?.update?.().catch(()=>{});
-   if('Notification' in window&&Notification.permission==='granted'){
+   if('Notification' in window&&Notification.permission==='granted'&&!needAutoTest){
     syncPushSubscriptions(true).catch(()=>{});
    }
   }).catch(()=>{});
@@ -2397,6 +2458,7 @@ const ACT={
    return toast(IN_FRAME?'Ouvre DUOVA dans un onglet pour activer les notifications.':'Notifications non prises en charge ici.');
   }
   if(Notification.permission==='granted'){
+   if(APP_BUILD_ID)LS.setItem(NOTIF_BUILD_KEY,APP_BUILD_ID);
    const ok=await syncPushSubscriptions(false);
    try{
     const reg=await ensureSwReg(2500);
@@ -2412,6 +2474,7 @@ const ACT={
   let r='denied';
   try{r=await Notification.requestPermission()}catch{r=Notification.permission}
   if(r==='granted'){
+   if(APP_BUILD_ID)LS.setItem(NOTIF_BUILD_KEY,APP_BUILD_ID);
    const ok=await syncPushSubscriptions(false);
    window.DUOVA_TELEMETRY?.track('push_enable',{ok:Boolean(ok)},'system','info');
    toast(ok?'Notifications push activées (même app fermée)':'Notifications activées');
@@ -3740,6 +3803,7 @@ document.addEventListener('visibilitychange',()=>{
   HIDDEN_AT=0;
   setPrivacyBlur(false);
   if(!IS_PREVIEW){try{getSw()?.getRegistration?.().then(r=>r?.update()).catch(()=>{})}catch{}}
+  checkBuildAndSyncNotif(true);
   resyncActive();
  }
 });
@@ -4311,14 +4375,14 @@ function ludoView(){
  const p0=g.players[0],p1=g.players[1];
  const game=g.ludo;
 
- const renderPips=(done)=>{
+ const renderPips=(done,out=0)=>{
   let h='';
-  for(let i=0;i<4;i++)h+=`<span class="ludo-pip${i<done?' done':''}"></span>`;
+  for(let i=0;i<4;i++)h+=`<span class="ludo-pip${i<done?' done':i<done+out?' out':''}"></span>`;
   return `<span class="ludo-pips" aria-hidden="true">${h}</span>`;
  };
 
  if(!p1){
-  if(pBox)pBox.innerHTML=`<div class="ludo-pcard on"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0?.name||'Toi')}</span><span class="ludo-ptag">Prêt</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">2e joueur</span><span class="ludo-ptag">En attente</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
+  if(pBox)pBox.innerHTML=`<div class="ludo-pcard on" style="--pcol:#dc4c4c"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0?.name||'Toi')}</span><span class="ludo-ptag">Prêt</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard" style="--pcol:#dfa634"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">2e joueur</span><span class="ludo-ptag">En attente</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
   if(LUDO_BOARD&&apiObj)LUDO_BOARD.syncState(apiObj.createGame({mode:'duo',playerNames:[p0?.name||'Toi','2e joueur'],playerIds:[p0?.id]}),[],{canInteract:false,viewerSeatIdx:0});
   if(dock){
    dock.classList.remove('my-roll');
@@ -4328,7 +4392,7 @@ function ludoView(){
  }
 
  if(!game||!apiObj){
-  if(pBox)pBox.innerHTML=`<div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0.name)}</span><span class="ludo-ptag">${p0.id===me?'Toi':'En face'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p1.name)}</span><span class="ludo-ptag">${p1.id===me?'Toi':'En face'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
+  if(pBox)pBox.innerHTML=`<div class="ludo-pcard" style="--pcol:#dc4c4c"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0.name)}</span><span class="ludo-ptag">${p0.id===me?'Toi':'En face'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard" style="--pcol:#dfa634"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p1.name)}</span><span class="ludo-ptag">${p1.id===me?'Toi':'En face'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
   if(LUDO_BOARD&&apiObj)LUDO_BOARD.syncState(apiObj.createGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]}),[],{canInteract:false,viewerSeatIdx:p0.id===me?0:1});
   if(dock){
    dock.classList.add('my-roll');
@@ -4347,11 +4411,12 @@ function ludoView(){
  if(pBox){
   pBox.innerHTML=game.players.map(pl=>{
    const done=pl.pawns.filter(s=>s===apiObj.GOAL_STEP).length;
+   const out=pl.pawns.filter(s=>s>=0&&s<apiObj.GOAL_STEP).length;
    const active=game.phase!=='over'&&game.turnSeat===pl.seatIdx;
    const col=apiObj.COLORS[pl.colorIdx];
    const liveName=g.players.find(x=>x.id===pl.pid)?.name||pl.name;
    const roleTag=active?(pl.pid===me?'À toi de jouer':'Son tour'):(pl.pid===me?'Toi':'En face');
-   return `<div class="ludo-pcard${active?' on':''}"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,${col.hi},${col.css} 62%,${col.rim})"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(liveName)}</span><span class="ludo-ptag">${roleTag}</span></div></div><div class="ludo-pright">${renderPips(done)}<span class="ludo-pscore">${done}/4</span></div></div>`;
+   return `<div class="ludo-pcard${active?' on':''}" style="--pcol:${col.css}"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,${col.hi},${col.css} 62%,${col.rim})"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(liveName)}</span><span class="ludo-ptag">${roleTag}</span></div></div><div class="ludo-pright">${renderPips(done,out)}<span class="ludo-pscore">${done}/4</span></div></div>`;
   }).join('');
  }
 
@@ -4394,7 +4459,7 @@ function ludoView(){
  }
 
  if(dock){
-  dock.classList.toggle('my-roll',canRoll);
+  dock.classList.toggle('my-roll',canRoll||canPick);
   dock.classList.toggle('ask',LUDO_RESET_ASK);
   if(LUDO_RESET_ASK){
    const isOver=game.phase==='over';
@@ -4407,7 +4472,8 @@ function ludoView(){
    const dieVal=LUDO_ROLLING?LUDO_ROLL_FACE:(game.dice||game.lastRoll?.value||null);
    const curName=g.players.find(x=>x.id===curPlayer?.pid)?.name||curPlayer?.name||'Joueur';
    const titleTxt=isMyTurn?(game.phase==='roll'?'À toi · Lancer le dé':'À toi · Choisis un pion'):`Tour de ${curName}`;
-   const subTxt=game.lastEvent||'Touche le dé pour jouer';
+   const turnPrefix=game.turnCount>0?`Tour ${game.turnCount} · `:'';
+   const subTxt=turnPrefix+(game.lastEvent||'Touche le dé pour jouer');
    const isReady=canRoll&&!LUDO_ROLLING;
    const isSix=!LUDO_SPINNING&&dieVal===6;
    let dieBtn=$('ludo-die-btn');

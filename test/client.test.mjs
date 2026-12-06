@@ -41,4 +41,6 @@ test('sécurité client et ergonomie mobile : échappement Ludo, safeMediaSrc pa
   assert.ok(html.includes('safeMediaSrc(sb.img'));
   assert.ok(ludoJs.includes('function escHtml('));
   assert.ok(ludoJs.includes('escHtml(p.name)'));
+  assert.ok(ludoHtml.includes('id="players-bar"'));
+  assert.ok(html.includes('function runAutoNotifTest('));
 });

@@ -11,6 +11,7 @@ import {
   CONSOLE_JS_PATH,
   ADMIN_PATH,
   ADMIN_API_BASE,
+  APP_BUILD_ID,
 } from './server/config.mjs';
 import * as security from './server/security.mjs';
 import * as telemetry from './server/telemetry.mjs';
@@ -71,6 +72,7 @@ function serveApp(_req, res) {
   try {
     const html = fs
       .readFileSync(INDEX_HTML_PATH, 'utf8')
+      .replace('<meta name="apple-mobile-web-app-title" content="DUOVA">', `<meta name="apple-mobile-web-app-title" content="DUOVA">\n<meta name="duova-build" content="${APP_BUILD_ID}">`)
       .replace('<script>', `<script nonce="${nonce}">`)
       .replace('href="/_duova-studio-7k9x"', `href="${ADMIN_PATH}"`);
     return res.type('html').send(html);
@@ -124,6 +126,10 @@ function serveConsoleAsset(filePath, contentType) {
 
 app.get('/healthz', (_req, res) => {
   res.status(200).json({ ok: true });
+});
+
+app.get('/api/version', (_req, res) => {
+  res.status(200).json({ build: APP_BUILD_ID });
 });
 
 roomsStore.initRoomsMeta();

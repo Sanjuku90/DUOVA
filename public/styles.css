@@ -3103,9 +3103,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 }
 
 .ludo-pcard.on{
-  border-color:color-mix(in srgb,var(--gold) 68%,var(--border));
-  background:linear-gradient(135deg,color-mix(in srgb,var(--gold) 12%,var(--glass-hi)),var(--glass-hi));
-  box-shadow:var(--spec-top),0 10px 24px -8px color-mix(in srgb,var(--gold) 24%,rgba(0,0,0,.22));
+  border-color:color-mix(in srgb,var(--pcol,var(--gold)) 68%,var(--border));
+  background:linear-gradient(135deg,color-mix(in srgb,var(--pcol,var(--gold)) 13%,var(--glass-hi)),var(--glass-hi));
+  box-shadow:var(--spec-top),0 10px 24px -8px color-mix(in srgb,var(--pcol,var(--gold)) 28%,rgba(0,0,0,.22));
 }
 
 .ludo-pleft{display:flex;align-items:center;gap:9px;min-width:0}
@@ -3117,6 +3117,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 .ludo-pright{display:flex;align-items:center;gap:7px;flex:none}
 .ludo-pips{display:inline-flex;align-items:center;gap:3px}
 .ludo-pip{width:6px;height:6px;border-radius:50%;background:var(--border);transition:background-color .2s ease,transform .2s var(--spring)}
+.ludo-pip.out{background:color-mix(in srgb,var(--pcol,var(--gold)) 55%,var(--border))}
 .ludo-pip.done{background:var(--gold);transform:scale(1.15)}
 .ludo-pscore{font:600 12px/1 -apple-system,"SF Pro Text","Plus Jakarta Sans",sans-serif;font-variant-numeric:tabular-nums;color:var(--muted)}
 .ludo-pcard.on .ludo-pscore{color:var(--text)}

@@ -45,12 +45,18 @@ test('healthz', { skip: !hasDeps }, async () => {
   assert.deepEqual(await r.json(), { ok: true });
 });
 
-test('la page d\'accueil porte un nonce CSP unique par requête', { skip: !hasDeps }, async () => {
+test('la page d\'accueil porte un nonce CSP unique par requête et un identifiant de build', { skip: !hasDeps }, async () => {
   const a = await fetch(base), b = await fetch(base);
   const nonce = (r) => /nonce-([^']+)'/.exec(r.headers.get('content-security-policy'))?.[1];
   assert.ok(nonce(a) && nonce(b));
   assert.notEqual(nonce(a), nonce(b));
   assert.ok(!/script-src[^;]*unsafe-inline/.test(a.headers.get('content-security-policy')));
+  const verRes = await fetch(`${base}/api/version`);
+  assert.equal(verRes.status, 200);
+  const ver = await verRes.json();
+  assert.match(ver.build, /^[a-f0-9]{12}$/);
+  const html = await a.text();
+  assert.ok(html.includes(`<meta name="duova-build" content="${ver.build}">`));
 });
 
 test('salon inconnu : 404 ; lecture anonyme interdite', { skip: !hasDeps }, async () => {

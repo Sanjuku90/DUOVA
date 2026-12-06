@@ -38,8 +38,9 @@ const MODES = [
 
 const els = {
   boardStage: document.getElementById('board-stage'),
-  scores: document.getElementById('score-strip'),
-  scoresMob: document.getElementById('score-strip-mob'),
+  playersBar: document.getElementById('players-bar'),
+  modeSummary: document.getElementById('mode-summary'),
+  bottomDock: document.getElementById('bottom-dock'),
   dieFace: document.getElementById('die-face'),
   rollBtn: document.getElementById('roll-btn'),
   statusTurn: document.getElementById('status-turn'),
@@ -52,6 +53,7 @@ const els = {
   winModal: document.getElementById('win-modal'),
   winTitle: document.getElementById('win-title'),
   winSub: document.getElementById('win-sub'),
+  winModeBtn: document.getElementById('win-mode-btn'),
   replayBtn: document.getElementById('replay-btn'),
 };
 
@@ -85,7 +87,7 @@ let currentTheme = 'obsidian';
 function syncThemeColor() {
   const tc = savedDesign === 'classic'
     ? (currentTheme === 'alabaster' ? '#f7f6f3' : '#101012')
-    : (currentTheme === 'alabaster' ? '#f1f2f5' : '#000000');
+    : (currentTheme === 'alabaster' ? '#f3f1ec' : '#08090c');
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', tc));
 }
 syncThemeColor();
@@ -96,7 +98,7 @@ initLiquidGlass({
   rules: [
     { selector: '.modal-card', profile: 'pop' },
     { selector: '.hud-btn', profile: 'pill' },
-    { selector: '.top-bar, .bottom-dock, .seg-group', profile: 'bar' },
+    { selector: '.top-bar, .bottom-dock, .pcard, .seg-group', profile: 'bar' },
   ],
 });
 
@@ -105,25 +107,55 @@ const boardApi = createLudoBoard2D(els.boardStage, {
   onPawnClick: (colorIdx, pawnIdx) => handlePawnPick(colorIdx, pawnIdx),
 });
 
-function renderScores() {
-  const html = game.players
+function renderPlayers() {
+  const isFour = game.players.length > 2;
+  els.playersBar.classList.toggle('four-p', isFour);
+
+  els.playersBar.innerHTML = game.players
     .map((p) => {
       const done = p.pawns.filter((s) => s === GOAL_STEP).length;
+      const out = p.pawns.filter((s) => s >= 0 && s < GOAL_STEP).length;
       const active = game.phase !== 'over' && game.turnSeat === p.seatIdx;
       const c = COLORS[p.colorIdx];
-      return `<span class="player-item${active ? ' active' : ''}">
-        <span class="swatch" style="background:radial-gradient(circle at 32% 30%, ${c.hi}, ${c.css} 62%, ${c.rim})"></span>
-        <span>${escHtml(p.name)}</span>
-        <span class="player-score">${done}/4</span>
-      </span>`;
+      let stateText = 'En attente';
+      if (game.phase === 'over' && game.winners[0] === p.seatIdx) {
+        stateText = 'Vainqueur';
+      } else if (active) {
+        stateText = p.isAI ? 'Joue…' : game.phase === 'move' ? 'Choisir pion' : 'À vous';
+      } else if (p.isAI) {
+        stateText = 'Automate';
+      }
+
+      let pips = '';
+      for (let i = 0; i < 4; i++) {
+        const cls = i < done ? ' done' : i < done + out ? ' out' : '';
+        pips += `<span class="pcard-pip${cls}"></span>`;
+      }
+
+      return `<div class="pcard${active ? ' on' : ''}" style="--pcol:${c.css}">
+        <div class="pcard-left">
+          <span class="swatch" style="background:radial-gradient(circle at 32% 30%, ${c.hi}, ${c.css} 62%, ${c.rim})"></span>
+          <div class="pcard-meta">
+            <span class="pcard-name">${escHtml(p.name)}</span>
+            <span class="pcard-state">${escHtml(stateText)}</span>
+          </div>
+        </div>
+        <div class="pcard-right">
+          <span class="pcard-pips" aria-hidden="true">${pips}</span>
+          <span class="pcard-score">${done}/4</span>
+        </div>
+      </div>`;
     })
     .join('');
-  els.scores.innerHTML = html;
-  els.scoresMob.innerHTML = html;
 }
 
 function renderHud(syncOpts = {}) {
-  renderScores();
+  renderPlayers();
+  const modeMeta = MODES.find((m) => m.id === currentMode);
+  if (els.modeSummary && modeMeta) {
+    els.modeSummary.textContent = modeMeta.title;
+  }
+
   const cur = game.players[game.turnSeat];
   const canRollNow = !busy && game.phase === 'roll' && cur && !cur.isAI;
   const canPickNow = !busy && game.phase === 'move' && cur && !cur.isAI;
@@ -145,26 +177,29 @@ function renderHud(syncOpts = {}) {
   els.dieFace.classList.toggle('is-six', !rollingVisual && shownDie === 6);
   els.dieFace.disabled = !canRollNow;
   els.rollBtn.disabled = !canRollNow;
+  els.bottomDock.classList.toggle('my-turn', canRollNow || canPickNow);
+
+  const turnLabel = game.turnCount > 0 ? `Tour ${game.turnCount} · ` : '';
 
   if (game.phase === 'over') {
     const champ = game.players[game.winners[0]];
     els.statusTurn.textContent = `${champ.name} gagne la partie`;
-    els.statusSub.textContent = 'Touchez « Partie » pour rejouer';
+    els.statusSub.textContent = `Terminée en ${game.turnCount} tours · Touchez « Partie » pour rejouer`;
     els.winTitle.textContent = `${champ.name} remporte le plateau`;
     els.winSub.textContent = `Partie terminée en ${game.turnCount} tours.`;
     els.winModal.classList.add('open');
   } else if (cur.isAI) {
     els.statusTurn.textContent = `Tour de ${cur.name}`;
-    els.statusSub.textContent = game.lastEvent;
+    els.statusSub.textContent = `${turnLabel}${game.lastEvent}`;
   } else if (game.phase === 'roll') {
     els.statusTurn.textContent = `${cur.name} · Lancer le dé`;
-    els.statusSub.textContent = game.lastEvent;
+    els.statusSub.textContent = `${turnLabel}${game.lastEvent}`;
   } else {
     els.statusTurn.textContent = `${cur.name} · Choisir un pion`;
     els.statusSub.textContent =
       legal.length === 1
-        ? 'Touchez le pion en surbrillance'
-        : `${legal.length} pions disponibles`;
+        ? `${turnLabel}Touchez le pion en surbrillance`
+        : `${turnLabel}${legal.length} pions disponibles`;
   }
 
   boardApi.syncState(game, legal, { canInteract: canPickNow || canRollNow, ...syncOpts });
@@ -240,7 +275,7 @@ function executeMove(pawnIdx) {
   if (res.move.enter) playHop(0);
 
   const stepCount = res.move.fromStep < 0 ? 1 : Math.max(1, res.move.toStep - res.move.fromStep);
-  const animMs = Math.min(stepCount * 130 + 130, 960);
+  const animMs = Math.min(stepCount * 124 + 130, 920);
 
   renderHud({
     animateMove: {
@@ -248,6 +283,8 @@ function executeMove(pawnIdx) {
       pawnIdx,
       fromStep: res.move.fromStep,
       toStep: res.move.toStep,
+      capturesCount: res.captures.length,
+      reachedGoal: res.reachedGoal,
     },
     onHopStep: (i) => playHop(i),
   });
@@ -287,7 +324,7 @@ function renderModeOptions() {
   els.modeList.innerHTML = MODES.map(
     (m) => `<button class="mode-opt${currentMode === m.id ? ' on' : ''}" data-mode="${escHtml(m.id)}">
       <span><b>${escHtml(m.title)}</b><small>${escHtml(m.desc)}</small></span>
-      <span>${currentMode === m.id ? 'Actif' : 'Choisir'}</span>
+      <span class="mode-opt-tag">${currentMode === m.id ? 'Actif' : 'Choisir'}</span>
     </button>`
   ).join('');
 }
@@ -298,6 +335,7 @@ els.dieFace.addEventListener('click', handleRoll);
 els.muteBtn.addEventListener('click', () => {
   setMuted(!isMuted());
   els.muteBtn.textContent = isMuted() ? 'Son : Off' : 'Son : On';
+  els.muteBtn.setAttribute('aria-label', isMuted() ? 'Activer le son' : 'Couper le son');
 });
 
 els.setupBtn.addEventListener('click', () => {
@@ -316,6 +354,11 @@ els.modeList.addEventListener('click', (e) => {
 });
 
 els.replayBtn.addEventListener('click', () => startNewGame(currentMode));
+els.winModeBtn?.addEventListener('click', () => {
+  els.winModal.classList.remove('open');
+  renderModeOptions();
+  els.modal.classList.add('open');
+});
 
 document.querySelectorAll('[data-theme]').forEach((btn) => {
   btn.addEventListener('click', () => {

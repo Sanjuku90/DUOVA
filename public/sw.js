@@ -1,4 +1,4 @@
-const CACHE_NAME = 'duova-shell-v39';
+const CACHE_NAME = 'duova-shell-v40';
 const SHELL_ASSETS = [
   '/',
   '/styles.css',
@@ -38,7 +38,13 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    ).then(() => self.clients.claim()).then(() =>
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        for (const client of clients) {
+          try { client.postMessage({ type: 'duova-sw-updated', cache: CACHE_NAME }); } catch {}
+        }
+      })
+    )
   );
 });
 

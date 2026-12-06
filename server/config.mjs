@@ -43,6 +43,36 @@ export const ADMIN_TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
 export const SERVER_START_TIME = Date.now();
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
+function computeAppBuildId() {
+  const hash = crypto.createHash('sha256');
+  const targets = [
+    path.join(ROOT_DIR, 'package.json'),
+    INDEX_HTML_PATH,
+    LUDO_HTML_PATH,
+    path.join(ROOT_DIR, 'server.js'),
+    path.join(PUBLIC_DIR, 'sw.js'),
+    path.join(PUBLIC_DIR, 'styles.css'),
+    path.join(PUBLIC_DIR, 'cards.js'),
+    path.join(PUBLIC_DIR, 'duova-crypto.js'),
+    path.join(PUBLIC_DIR, 'ludo', 'board2d.js'),
+    path.join(PUBLIC_DIR, 'ludo', 'main.js'),
+    path.join(PUBLIC_DIR, 'ludo', 'ludo.css'),
+  ];
+  for (const fp of targets) {
+    try {
+      if (fs.existsSync(fp)) {
+        hash.update(path.relative(ROOT_DIR, fp));
+        hash.update('\0');
+        hash.update(fs.readFileSync(fp));
+        hash.update('\0');
+      }
+    } catch {}
+  }
+  return hash.digest('hex').slice(0, 12);
+}
+
+export const APP_BUILD_ID = computeAppBuildId();
+
 const RAW_TTL_DAYS =
   process.env.ROOM_TTL_DAYS !== undefined && process.env.ROOM_TTL_DAYS !== ''
     ? Number(process.env.ROOM_TTL_DAYS)
