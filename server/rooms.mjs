@@ -443,6 +443,15 @@ export async function runRitualPushTick() {
   if (fcmChanged) persistFcmAsync();
 }
 
+const MAX_GROUP_PLAYERS = 10;
+
+function normalizeMaxPlayers(rawVal, fallback = 2) {
+  const fb = Number.isInteger(fallback) ? Math.min(MAX_GROUP_PLAYERS, Math.max(2, fallback)) : 2;
+  const n = Number(rawVal);
+  if (!Number.isInteger(n)) return fb;
+  return Math.min(MAX_GROUP_PLAYERS, Math.max(2, n));
+}
+
 function isMemberAuthorized(code, current, creds) {
   const auth = roomAuth.get(code);
   if (auth && auth.members) {
@@ -455,7 +464,8 @@ function isMemberAuthorized(code, current, creds) {
     if (inPlayers && auth.joinHash && creds.joinToken && creds.joinToken.length >= 16) {
       if (safeEqualHex(sha256Hex(creds.joinToken), auth.joinHash)) {
         auth.members[creds.pid] = sha256Hex(creds.secret);
-        if (current.players.every((p) => Boolean(auth.members[p.id]))) {
+        const cap = normalizeMaxPlayers(current.maxPlayers, 2);
+        if (current.players.length >= cap && current.players.every((p) => Boolean(auth.members[p.id]))) {
           auth.joinHash = null;
         }
         persistAuth();
@@ -481,7 +491,8 @@ function isMemberAuthorized(code, current, creds) {
 }
 
 function isJoinAuthorized(code, current, creds) {
-  if (!current || !Array.isArray(current.players) || current.players.length >= 2) return false;
+  const cap = normalizeMaxPlayers(current?.maxPlayers, 2);
+  if (!current || !Array.isArray(current.players) || current.players.length >= cap) return false;
   const auth = roomAuth.get(code);
   if (!auth) return true;
   if (!auth.joinHash) return false;
@@ -652,7 +663,7 @@ async function notifyPush(code, prevState, nextState) {
 export function sanitizeRoomState(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (!Number.isInteger(raw.rev) || raw.rev < 0 || raw.rev > 1e9) return null;
-  if (!Array.isArray(raw.players) || raw.players.length < 1 || raw.players.length > 2) return null;
+  if (!Array.isArray(raw.players) || raw.players.length < 1 || raw.players.length > MAX_GROUP_PLAYERS) return null;
 
   const players = [];
   const seenIds = new Set();
@@ -665,6 +676,10 @@ export function sanitizeRoomState(raw) {
   }
 
   const host = typeof raw.host === 'string' && ID_RE.test(raw.host) ? raw.host : players[0].id;
+  const maxPlayers = Math.max(
+    players.length,
+    normalizeMaxPlayers(raw.maxPlayers, players.length > 2 ? Math.min(MAX_GROUP_PLAYERS, players.length) : 2)
+  );
 
   if (raw.cipher !== undefined) {
     const c = raw.cipher;
@@ -679,6 +694,7 @@ export function sanitizeRoomState(raw) {
     return {
       rev: raw.rev,
       players,
+      maxPlayers,
       host,
       cipher,
       msgs: [],
@@ -714,7 +730,7 @@ export function sanitizeRoomState(raw) {
     const allowedAnims = new Set(['none', 'pulse', 'shine', 'spark']);
     const allowedBanners = new Set(['', 'clouds', 'tokyo', 'ocean', 'stars', 'linen', 'palms']);
     const clean = {};
-    for (const [pid, pr] of Object.entries(raw.profiles).slice(0, 4)) {
+    for (const [pid, pr] of Object.entries(raw.profiles).slice(0, MAX_GROUP_PLAYERS)) {
       if (!ID_RE.test(pid) || !pr || typeof pr !== 'object' || Array.isArray(pr)) continue;
       let img = '';
       if (typeof pr.img === 'string' && pr.img.length > 0) {
@@ -744,6 +760,7 @@ export function sanitizeRoomState(raw) {
   return {
     rev: raw.rev,
     players,
+    maxPlayers,
     host,
     tz: typeof raw.tz === 'string' ? raw.tz.slice(0, 64) : 'Europe/Paris',
     msgs: raw.msgs,
@@ -956,13 +973,22 @@ export function registerRoomRoutes(app) {
       expireRoom(code);
       return res.status(410).json(deletedErrorPayload(code));
     }
+    const maxP = normalizeMaxPlayers(state.maxPlayers, 2);
+    const memberCount = Array.isArray(state.players) ? state.players.length : 0;
+    const isGroup = maxP > 2;
     const creds = readCallerCreds(req);
     if (isMemberAuthorized(code, state, creds)) {
       const other = (state.players || []).find((p) => p.id !== creds.pid) || state.players?.[0];
-      return res.json({ status: 'member', inviterName: String(other?.name || '').slice(0, 30), code });
+      return res.json({ status: 'member', inviterName: String(other?.name || '').slice(0, 30), code, maxPlayers: maxP, memberCount, isGroup });
     }
-    if (Array.isArray(state.players) && state.players.length >= 2) {
-      return res.status(409).json({ status: 'full', error: 'Ce duo est déjà complet.' });
+    if (memberCount >= maxP) {
+      return res.status(409).json({
+        status: 'full',
+        maxPlayers: maxP,
+        memberCount,
+        isGroup,
+        error: isGroup ? `Ce groupe est déjà complet (${maxP}/${maxP}).` : 'Ce duo est déjà complet.',
+      });
     }
     if (!isJoinAuthorized(code, state, creds)) {
       return res.status(403).json({ status: 'key_required', error: 'Lien d’invitation incomplet ou invalide.' });
@@ -973,6 +999,9 @@ export function registerRoomRoutes(app) {
       inviterName: String(hostPlayer?.name || '').slice(0, 30),
       code,
       expiration: getRoomExpiration(code),
+      maxPlayers: maxP,
+      memberCount,
+      isGroup,
     });
   });
 
@@ -1110,24 +1139,31 @@ export function registerRoomRoutes(app) {
       return res.status(403).json({ error: 'Action non autorisée sur ce duo.' });
     }
 
+    const maxP = normalizeMaxPlayers(current.maxPlayers, 2);
+    state.maxPlayers = Math.max(state.players.length, maxP);
+
     if (!isMember) {
       const canJoin = isJoinAuthorized(code, current, creds);
       const addingSelfOnly =
-        current.players.length === 1 &&
-        state.players.length === 2 &&
+        current.players.length < maxP &&
+        state.players.length === current.players.length + 1 &&
         state.players.some((p) => p.id === creds.pid) &&
         !current.players.some((p) => p.id === creds.pid);
       if (!canJoin || !addingSelfOnly) {
-        return res.status(403).json({ error: 'Accès non autorisé à ce duo.' });
+        return res.status(403).json({ error: maxP > 2 ? 'Accès non autorisé à ce groupe.' : 'Accès non autorisé à ce duo.' });
       }
       if ((current.rev || 0) !== rev) {
         return res.status(409).json({ conflict: true });
       }
       const nextMembers = { ...(auth?.members || {}) };
       nextMembers[creds.pid] = sha256Hex(creds.secret);
+      const isNowFull = state.players.length >= maxP;
+      const nextJoinHash = isNowFull
+        ? null
+        : (auth?.joinHash || (creds.joinToken && creds.joinToken.length >= 16 ? sha256Hex(creds.joinToken) : null));
       roomAuth.set(code, {
         members: nextMembers,
-        joinHash: null,
+        joinHash: nextJoinHash,
         ttlDays: normalizeTtlDays(auth?.ttlDays),
         lastActiveAt: Date.now(),
       });

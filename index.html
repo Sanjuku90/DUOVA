@@ -101,11 +101,12 @@ function setRoomKey(c,k){if(!c||!k)return;const m=getRKeys();m[c]=k;LS.setItem('
 function delRoomKey(c){const m=getRKeys();delete m[c];LS.setItem('aov_rkeys',JSON.stringify(m))}
 const authHeaders=(joinTok='')=>({'X-Duova-Pid':me,'X-Duova-Secret':PSEC,...(joinTok?{'X-Duova-Join':joinTok}:{})});
 
+const MAX_GROUP_PLAYERS=10;
 let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'';
 let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
 let SETUP=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2};
-let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false;
-let CREATE_OPEN=false,CREATE_CFG={duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
+let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
+let CREATE_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
 let LIMITS_OPEN=false,RITUAL_OPEN=false,RITUAL_DRAFT={enabled:false,hour:20,minute:0};
 let KNOWME_ID=null,KNOWME_DRAFT={step:0,self:[],guess:[]};
 let MIRROR_ID=null,MIRROR_DRAFT={self:{},other:{}};
@@ -657,7 +658,8 @@ function celebrate(){
 }
 
 const baseGame=(cfg={})=>({
- players:[],tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Paris',host:me,rev:0,
+ players:[],maxPlayers:cfg.kind==='group'?Math.min(MAX_GROUP_PLAYERS,Math.max(3,Number(cfg.maxPlayers)||10)):2,
+ tz:Intl.DateTimeFormat().resolvedOptions().timeZone||'Europe/Paris',host:me,rev:0,
  msgs:[],game:null,streak:{n:0,best:0,last:'',day:'',done:{},freezes:1,days:[],frozenDays:[]},
  custom:{action:[],verite:[]},seen:[],
  stats:{done:0,passed:0,refused:0,actions:0,verites:0,prefers:0,byPlayer:{},pts:{}},
@@ -677,8 +679,32 @@ const baseGame=(cfg={})=>({
  blackCard:{lastMonth:'',active:null},
  profiles:hasCustomProfile(MY_PROFILE)?{[me]:MY_PROFILE}:{}
 });
+function roomMaxPlayers(g=G){
+ const len=Array.isArray(g?.players)?g.players.length:0;
+ const raw=Number(g?.maxPlayers);
+ if(Number.isInteger(raw)&&raw>=2)return Math.min(MAX_GROUP_PLAYERS,Math.max(len,raw));
+ return len>2?Math.min(MAX_GROUP_PLAYERS,len):2;
+}
+function isGroupRoom(g=G){
+ return roomMaxPlayers(g)>2||(g?.players?.length||0)>2;
+}
+const GROUP_COLORS=['#2563eb','#059669','#d97706','#e11d48','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c','#4f46e5'];
+function senderColor(g,pid){
+ const idx=Math.max(0,(g?.players||[]).findIndex(p=>p.id===pid));
+ return GROUP_COLORS[idx%GROUP_COLORS.length];
+}
+function winnerBanner(scoresByPid,players){
+ if(!players||players.length<2)return 'Partie terminée';
+ const ranked=[...players].map(p=>({p,score:scoresByPid?.[p.id]||0})).sort((a,b)=>b.score-a.score);
+ const topScore=ranked[0].score;
+ const tops=ranked.filter(x=>x.score===topScore).map(x=>x.p.name);
+ if(tops.length===players.length)return 'Égalité parfaite';
+ if(tops.length>1)return 'Égalité : '+tops.join(' & ');
+ return tops[0]+' remporte la partie';
+}
 function ensureShape(g){
  g.players=Array.isArray(g.players)?g.players:[];
+ g.maxPlayers=roomMaxPlayers(g);
  g.msgs=Array.isArray(g.msgs)?g.msgs:[];
  g.custom=g.custom||{action:[],verite:[]};
  g.custom.action=g.custom.action||[];g.custom.verite=g.custom.verite||[];
@@ -738,12 +764,14 @@ function applyRelAccent(g=G){
 }
 function resetRelAccent(){document.documentElement.style.removeProperty('--gold')}
 function otherName(g=G){
- const o=g?.players?.find(p=>p.id!==me);
- return o?.name||relCfg(g).otherWord||'ton duo';
+ const others=(g?.players||[]).filter(p=>p.id!==me);
+ if(!others.length)return isGroupRoom(g)?'le groupe':(relCfg(g).otherWord||'ton duo');
+ if(others.length===1)return others[0].name;
+ return 'le groupe';
 }
 function fmtCardText(txt,g=G){return String(txt||'').replace(/\{autre\}/g,otherName(g))}
 function isPiquantUnlocked(g=G){
- return g?.relation==='couple'&&g?.players?.length>=2&&g.players.every(p=>Boolean(g.piquantConsent?.[p.id]));
+ return g?.relation==='couple'&&!isGroupRoom(g)&&g?.players?.length===2&&g.players.every(p=>Boolean(g.piquantConsent?.[p.id]));
 }
 function combinedLimits(g=G){
  const out={noPhoto:false,noAudio:false,noPersonal:false};
@@ -835,10 +863,16 @@ function seasonInfo(g=G){
 }
 function computeTrophies(m,players){
  const met=m?.metrics||{};
- const p1=players[0],p2=players[1];
- if(!p1||!p2)return[];
+ if(!players||players.length<2)return[];
  const val=(pid,k)=>met[pid]?.[k]||0;
- const pickWin=(k)=>val(p1.id,k)>=val(p2.id,k)?p1.name:p2.name;
+ const pickWin=k=>{
+  let best=players[0],bestVal=val(best.id,k);
+  for(let i=1;i<players.length;i++){
+   const v=val(players[i].id,k);
+   if(v>bestVal){bestVal=v;best=players[i]}
+  }
+  return best.name;
+ };
  return[
   {title:'Le plus drôle',winner:pickWin('funny')},
   {title:'Le plus courageux',winner:pickWin('brave')},
@@ -1208,7 +1242,7 @@ function detach(fromPop=false){
  disposePoolBoard();
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);clearInterval(SIMUL_INT);clearInterval(BC_INT);TIMER_INT=null;PRES_INT=null;SIMUL_INT=null;BC_INT=null};
  cancelRec();cancelVid();stopAudio();resetRelAccent();
- room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
+ room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
  if(!fromPop&&history.state?.duovaRoom){try{history.replaceState(null,'','/')}catch{}}
  loadHome();
@@ -1219,7 +1253,7 @@ function enter(c,g){
  room=c;G=ensureShape(g);applyRelAccent(G);
  if(window.DuovaNative?.setActiveRoom)try{window.DuovaNative.setActiveRoom(c)}catch{}
  VIEW='chat';SETUP=false;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2};
- LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
+ LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
  const l=rooms();if(!l.includes(c))LS.setItem('aov_rooms',JSON.stringify([...l,c]));
  if(!G._compact)cacheSaveRoom(c,G).catch(()=>{});
@@ -1432,7 +1466,9 @@ function credit(g,pid){
  const s=g.streak,t=dayKey(g.tz),y=prev(t),yy=prev(y);
  if(s.day!==t){s.day=t;s.done={}}
  s.done[pid]=1;
- if(g.players.length===2&&g.players.every(p=>s.done[p.id])&&s.last!==t){
+ const minNeeded=g.players.length>2?2:g.players.length;
+ const reached=g.players.length>=2&&g.players.filter(p=>s.done[p.id]).length>=minNeeded;
+ if(reached&&s.last!==t){
   let usedFreeze=false;
   if(s.last===y){s.n=(s.n||0)+1}
   else if(s.last===yy&&(s.n||0)>0&&s.freezes>0){
@@ -1549,9 +1585,7 @@ function finish(g,ok,skip,choiceText,winnerPid=null){
   post(g,{k:'sys',t:`Montée en intensité : passage en ambiance ${AMBIANCES[nextAmb]?.label||nextAmb}.`});
  }
  if(m.maxRounds>0&&m.roundsPlayed>=m.maxRounds){
-  const p1=g.players[0],p2=g.players[1];
-  const s1=m.scores[p1?.id]||0,s2=m.scores[p2?.id]||0;
-  const winner=s1===s2?'Égalité parfaite':(s1>s2?p1.name:p2.name)+' remporte la partie';
+  const winner=winnerBanner(m.scores,g.players);
   const trophies=computeTrophies(m,g.players);
   post(g,{k:'recap',t:winner,scores:g.players.map(pl=>({name:pl.name,score:m.scores[pl.id]||0})),rounds:m.roundsPlayed,trophies});
   g.game=null;
@@ -1663,7 +1697,7 @@ const fmtSec=s=>{const sec=Math.max(0,Math.floor(s||0));return `${Math.floor(sec
 
 async function loadInvitePreview(code,key=''){
  if(!/^[A-Z0-9]{5}$/.test(code||'')){clearInviteUrl();if(name)loadHome();else render();return}
- INVITE_PREVIEW={code,loading:true,status:'loading',inviterName:'',error:''};
+ INVITE_PREVIEW={code,loading:true,status:'loading',inviterName:'',maxPlayers:2,memberCount:0,isGroup:false,error:''};
  render();
  try{
   const tok=key?await deriveJoinToken(key):'';
@@ -1671,13 +1705,15 @@ async function loadInvitePreview(code,key=''){
   const d=await res.json().catch(()=>({}));
   if(res.ok){
    if(d.status==='member'&&name){return joinByCode(code,key)}
-   INVITE_PREVIEW={code,loading:false,status:d.status==='member'?'open':(d.status||'open'),inviterName:d.inviterName||'',error:''};
+   const mp=Number(d.maxPlayers)||2;
+   INVITE_PREVIEW={code,loading:false,status:d.status==='member'?'open':(d.status||'open'),inviterName:d.inviterName||'',maxPlayers:mp,memberCount:Number(d.memberCount)||0,isGroup:Boolean(d.isGroup||mp>2),error:''};
   }else{
    const st=d.expired?'expired':d.deleted?'deleted':(d.status||(res.status===409?'full':res.status===403?'key_required':'not_found'));
-   INVITE_PREVIEW={code,loading:false,status:st,inviterName:'',error:d.error||''};
+   const mp=Number(d.maxPlayers)||2;
+   INVITE_PREVIEW={code,loading:false,status:st,inviterName:'',maxPlayers:mp,memberCount:Number(d.memberCount)||0,isGroup:Boolean(d.isGroup||mp>2),error:d.error||''};
   }
  }catch{
-  INVITE_PREVIEW={code,loading:false,status:'open',inviterName:'',error:''};
+  INVITE_PREVIEW={code,loading:false,status:'open',inviterName:'',maxPlayers:2,memberCount:0,isGroup:false,error:''};
  }
  render();
 }
@@ -1688,7 +1724,7 @@ async function joinByCode(rawInput,keyArg=''){
  const key=keyArg||parsed.key||(c===PENDING_JOIN?PENDING_KEY:'')||getRoomKey(c);
  if(!/^[A-Z0-9]{5}$/.test(c)){clearInviteUrl();return toast('Colle le lien secret ou le code à 5 lettres.')}
  const joinTok=key?await deriveJoinToken(key):'';
- let cur;try{cur=await S.get(c,joinTok,key)}catch(e){if(e?.deleted){forgetRoom(c);clearInviteUrl();return toast(e.expired?'Ce duo a expiré par inactivité.':'Ce duo a été supprimé.')}return toast(e.message)}
+ let cur;try{cur=await S.get(c,joinTok,key)}catch(e){if(e?.deleted){forgetRoom(c);clearInviteUrl();return toast(e.expired?'Ce salon a expiré par inactivité.':'Ce salon a été supprimé.')}return toast(e.message)}
  if(key)setRoomKey(c,key);
  if(!cur){
   const cached=await cacheGetRoom(c);
@@ -1696,10 +1732,11 @@ async function joinByCode(rawInput,keyArg=''){
    cur=await S.restore(c,cached).catch(()=>cached);
   }
  }
- if(!cur){clearInviteUrl();return toast('Duo introuvable ou lien secret requis.')}
+ if(!cur){clearInviteUrl();return toast('Salon introuvable ou lien secret requis.')}
  if(cur.players.some(p=>p.id===me)){clearInviteUrl();return enter(c,cur)}
  const r=await mut(g=>{
-  if(g.players.length>=2)return 'Ce duo est déjà complet.';
+  const maxP=roomMaxPlayers(g);
+  if(g.players.length>=maxP)return maxP>2?`Ce groupe est complet (${maxP} personnes max).`:'Ce duo est déjà complet.';
   g.players.push({id:me,name});
   if(hasCustomProfile(MY_PROFILE)){g.profiles=g.profiles||{};g.profiles[me]=MY_PROFILE}
   g.limits=g.limits||{};g.limits[me]={noPhoto:false,noAudio:false,noPersonal:false};
@@ -1714,7 +1751,7 @@ async function joinByCode(rawInput,keyArg=''){
   post(g,{k:'sys',t:name+' a rejoint le salon.'});
  },c,joinTok,key);
  clearInviteUrl();
- if(r){window.DUOVA_TELEMETRY?.track('room_join',{roomCode:c},'room','info');enter(c,r)}
+ if(r){window.DUOVA_TELEMETRY?.track('room_join',{roomCode:c,memberCount:r.players?.length||1,maxPlayers:roomMaxPlayers(r)},'room','info');enter(c,r)}
 }
 
 const ACT={
@@ -1731,11 +1768,25 @@ const ACT={
  },
  onbtab(t){ONB_TAB=t==='import'?'import':'new';render()},
  cycletheme(){const isDark=THEME_MODE==='dark'||(!THEME_MODE&&window.matchMedia('(prefers-color-scheme: dark)').matches);applyTheme(isDark?'light':'dark');render()},
- create(){CREATE_CFG={duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};CREATE_OPEN=true;render()},
+ create(){CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};CREATE_OPEN=true;render()},
  cancelcreate(){CREATE_OPEN=false;render()},
- setcreaterel(r){if(RELATIONS[r]){CREATE_CFG.relation=r;render()}},
- setcreateent(e){if(ENTITY_TYPES[e]){CREATE_CFG.entity=e;render()}},
- setcreateamb(a){if(AMBIANCES[a]&&a!=='piquant'){CREATE_CFG.ambiance=a;render()}},
+ setcreatekind(k){
+  const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);
+  CREATE_CFG.kind=k==='group'?'group':'duo';
+  if(CREATE_CFG.kind==='group'){
+   CREATE_CFG.maxPlayers=Math.max(3,Math.min(MAX_GROUP_PLAYERS,Number(CREATE_CFG.maxPlayers)||10));
+   if(CREATE_CFG.relation==='couple')CREATE_CFG.relation='amis';
+  }
+  render();
+ },
+ setcreatemax(n){
+  const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);
+  const v=Number(n);
+  if([4,6,8,10].includes(v)){CREATE_CFG.maxPlayers=v;render()}
+ },
+ setcreaterel(r){const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);if(RELATIONS[r]){CREATE_CFG.relation=r;render()}},
+ setcreateent(e){const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);if(ENTITY_TYPES[e]){CREATE_CFG.entity=e;render()}},
+ setcreateamb(a){const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);if(AMBIANCES[a]&&a!=='piquant'){CREATE_CFG.ambiance=a;render()}},
  async confirmcreate(){
   const dn=($('cduoname')?.value||CREATE_CFG.duoName||'').trim().slice(0,40);
   CREATE_CFG.duoName=dn;
@@ -1744,10 +1795,11 @@ const ACT={
   g.players=[{id:me,name}];
   setRoomKey(c,b64uEnc(crypto.getRandomValues(new Uint8Array(32))));
   const relLbl=RELATIONS[g.relation]?.label||'Duo';
-  post(g,{k:'sys',t:`Salon ${dn?dn+' · ':''}${relLbl} créé. Partage le lien secret pour inviter ${relCfg(g).otherWord}.`});
+  const maxP=roomMaxPlayers(g);
+  post(g,{k:'sys',t:maxP>2?`Groupe ${dn?dn+' · ':''}${relLbl} créé (max ${maxP} pers.). Partage le lien secret pour inviter le groupe.`:`Salon ${dn?dn+' · ':''}${relLbl} créé. Partage le lien secret pour inviter ${relCfg(g).otherWord}.`});
   CREATE_OPEN=false;
   try{await S.add(c,g)}catch(e){delRoomKey(c);return toast(e.message)}
-  window.DUOVA_TELEMETRY?.track('room_create',{relation:g.relation,entity:g.entity,ambiance:g.defaultAmbiance},'room','info');
+  window.DUOVA_TELEMETRY?.track('room_create',{relation:g.relation,entity:g.entity,ambiance:g.defaultAmbiance,maxPlayers:maxP},'room','info');
   enter(c,g);
  },
  join(){return joinByCode(val('code'))},
@@ -1820,12 +1872,22 @@ const ACT={
  },
  async ludostart(){
   const apiObj=await ensureLudoApi();
-  if(!apiObj||!G||G.players.length<2)return toast(`Attends que ${otherName(G)} rejoigne le salon.`);
+  if(!apiObj||!G||G.players.length<2)return toast(`Attends qu’un autre membre rejoigne le salon.`);
   LUDO_RESET_ASK=false;
+  let usedMode='duo';
   const ok=await mut(g=>{
-   if(g.players.length<2)return `En attente de ${otherName(g)}.`;
-   const p0=g.players[0],p1=g.players[1];
-   const game=apiObj.createGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]});
+   if(g.players.length<2)return `En attente d’un autre joueur.`;
+   let game;
+   if(g.players.length>2){
+    usedMode='group';
+    const meP=g.players.find(p=>p.id===me);
+    const others=g.players.filter(p=>p.id!==me).slice(0,3);
+    const seats=(meP?[meP,...others]:g.players.slice(0,4));
+    game=apiObj.createGame({mode:'group',playerNames:seats.map(p=>p.name),playerIds:seats.map(p=>p.id)});
+   }else{
+    const p0=g.players[0],p1=g.players[1];
+    game=apiObj.createGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]});
+   }
    g.ludo=game;
    const lastMsg=g.msgs[g.msgs.length-1];
    if(lastMsg&&lastMsg.k==='ludo'){
@@ -1835,7 +1897,7 @@ const ACT={
    }
    credit(g,me);
   });
-  if(ok){LUDO_LAST_SEQ=0;LUDO_LOCAL_SEQ=-1;window.DUOVA_TELEMETRY?.track('ludo_start',{mode:'duo'},'game','info');render()}
+  if(ok){LUDO_LAST_SEQ=0;LUDO_LOCAL_SEQ=-1;window.DUOVA_TELEMETRY?.track('ludo_start',{mode:usedMode},'game','info');render()}
  },
  async ludoroll(){
   const apiObj=await ensureLudoApi();
@@ -1928,13 +1990,18 @@ const ACT={
    toast('Partie annulée');
   }
  },
+ poolopp(pid){POOL_OPP_ID=pid||'';render()},
  async poolstart(){
   const apiObj=await ensurePoolApi();
-  if(!apiObj||!G||G.players.length<2)return toast(`Attends que ${otherName(G)} rejoigne le salon.`);
+  if(!apiObj||!G||G.players.length<2)return toast(`Attends qu’un autre membre rejoigne le salon.`);
   POOL_RESET_ASK=false;POOL_SPIN_X=0;POOL_SPIN_Y=0;POOL_POWER=0;
   const ok=await mut(g=>{
-   if(g.players.length<2)return `En attente de ${otherName(g)}.`;
-   const p0=g.players[0],p1=g.players[1];
+   if(g.players.length<2)return `En attente d’un autre joueur.`;
+   const meP=g.players.find(p=>p.id===me)||g.players[0];
+   const others=g.players.filter(p=>p.id!==meP.id);
+   const opp=others.find(p=>p.id===POOL_OPP_ID)||others[0];
+   const p0=g.players.length>2?meP:g.players[0];
+   const p1=g.players.length>2?opp:g.players[1];
    const game=apiObj.createPoolGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]});
    g.pool=game;
    const lastMsg=g.msgs[g.msgs.length-1];
@@ -2002,7 +2069,9 @@ const ACT={
    render();
   }
  },
- togglemenu(){MENU=!MENU;render()},
+  togglemenu(){MENU=!MENU;render()},
+  openmembers(){MENU=false;PLUS_MENU=false;SEL_MSG=null;MEMBERS_OPEN=true;render()},
+  cancelmembers(){MEMBERS_OPEN=false;render()},
  selmsg(id){
   const now=Date.now();
   if(LAST_TAP.id===id&&now-LAST_TAP.ts<320){
@@ -2721,16 +2790,22 @@ const ACT={
  closelightbox(){LIGHTBOX=null;render()},
  async openonce(id){
   const m=G?.msgs.find(x=>x.id===id);
-  if(!m||!m.once||m.viewed||m.by===me)return;
+  if(!m||!m.once||m.viewed||m.viewedBy?.[me]||m.by===me)return;
   const sender=G.players.find(p=>p.id===m.by)?.name||otherName(G);
   EPHEMERAL={id:m.id,img:m.img||'',video:m.video||'',t:m.t||'',byName:sender};
   render();
   await mut(g=>{
    const msg=g.msgs.find(x=>x.id===id);
    if(!msg||msg.viewed)return false;
-   msg.viewed=true;
-   msg.kind=msg.video?'video':'img';
-   delete msg.img;delete msg.video;delete msg.t;
+   msg.viewedBy=msg.viewedBy||{};
+   if(msg.viewedBy[me])return false;
+   msg.viewedBy[me]=true;
+   const recipients=g.players.filter(p=>p.id!==msg.by);
+   if(!recipients.length||recipients.every(p=>msg.viewedBy[p.id])){
+    msg.viewed=true;
+    msg.kind=msg.video?'video':'img';
+    delete msg.img;delete msg.video;delete msg.t;
+   }
   });
  },
  closeephem(){EPHEMERAL=null;render()},
@@ -2925,9 +3000,7 @@ const ACT={
   if(!g.game)return false;
   const m=g.game;
   if((m.roundsPlayed||0)>0){
-   const p1=g.players[0],p2=g.players[1];
-   const s1=m.scores?.[p1?.id]||0,s2=m.scores?.[p2?.id]||0;
-   const winner=!p2?'Partie terminée':s1===s2?'Égalité parfaite':(s1>s2?p1.name:p2.name)+' remporte la partie';
+   const winner=winnerBanner(m.scores,g.players);
    post(g,{k:'recap',t:winner,scores:g.players.map(pl=>({name:pl.name,score:m.scores?.[pl.id]||0})),rounds:m.roundsPlayed,trophies:computeTrophies(m,g.players)});
   }else{
    post(g,{k:'sys',t:'Partie terminée.'});
@@ -3012,6 +3085,26 @@ const ACT={
    credit(g,me);
   });
   if(ok){if($('daily-ans'))$('daily-ans').value='';toast('Réponse enregistrée en secret !');render()}
+ },
+ revealdaily(){
+  const dk=dayKey(G?.tz);
+  return mut(g=>{
+   if(!g.daily||g.daily.day!==dk)return false;
+   const cnt=Object.keys(g.daily.answers||{}).length;
+   if(cnt<2)return 'Au moins 2 réponses requises pour révéler.';
+   g.daily.revealed=true;
+   g.daily.revealAt=Date.now()+3000;
+  });
+ },
+ revealcard(msgId){
+  return mut(g=>{
+   const msg=g.msgs.find(x=>x.id===msgId);
+   if(!msg)return false;
+   const cnt=Object.keys(msg.submissions||{}).length;
+   if(cnt<2)return 'Au moins 2 réponses requises pour révéler.';
+   msg.forceReveal=true;
+   if(!msg.revealAt)msg.revealAt=Date.now()+3000;
+  });
  },
  async startknowme(){
   PLUS_MENU=false;SETUP=false;
@@ -3156,7 +3249,8 @@ const ACT={
  blacknext(msgId){
   return mut(g=>{
    const msg=g.msgs.find(x=>x.id===msgId&&x.k==='blackcard');
-   if(!msg||(msg.step||0)>=2)return false;
+   const totalSteps=Math.max(2,g.players.length);
+   if(!msg||(msg.step||0)>=totalSteps)return false;
    msg.step=(msg.step||0)+1;
    msg.startedAt=Date.now();
   });
@@ -3941,6 +4035,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&PROF_VIEW_ID){ACT.closeprofcard();return}
  if(e.key==='Escape'&&PROF_INFO_OPEN){ACT.cancelprofinfo();return}
  if(e.key==='Escape'&&EXP_OPEN){ACT.cancelexp();return}
+ if(e.key==='Escape'&&MEMBERS_OPEN){ACT.cancelmembers();return}
  if(e.key==='Escape'&&SETUP){SETUP=false;render();return}
  if(e.key==='Escape'&&MENU){MENU=false;render();return}
  if(e.key==='Escape'&&EPHEMERAL){EPHEMERAL=null;render();return}
@@ -4447,11 +4542,16 @@ window.addEventListener('focus',()=>scheduleViewportSync());
 document.addEventListener('focusin',e=>{if(app.contains(e.target)&&app.classList.contains('chat'))scheduleViewportSync()});
 document.addEventListener('focusout',()=>{if(app.classList.contains('chat'))requestAnimationFrame(scheduleViewportSync)});
 window.addEventListener('scroll',()=>{if(room&&VIEW==='chat'&&(window.scrollY!==0||window.scrollX!==0))window.scrollTo(0,0)},{passive:true});
-function inviteUnavailableCopy(status,hasName){
- const btn=hasName?'Retour à mes duos':'Continuer sur DUOVA';
- if(status==='full')return{title:'Duo déjà<br><em>complet.</em>',lead:'Cet espace réunit déjà deux personnes.',btn};
- if(status==='expired')return{title:'Invitation<br><em>expirée.</em>',lead:'Ce duo a expiré par inactivité.',btn};
- if(status==='deleted')return{title:'Duo<br><em>supprimé.</em>',lead:'Ce salon privé n’existe plus.',btn};
+function inviteUnavailableCopy(status,hasName,pv=null){
+ const btn=hasName?'Retour à mes salons':'Continuer sur DUOVA';
+ if(status==='full'){
+  const isGrp=Boolean(pv?.isGroup);
+  return isGrp
+   ?{title:'Groupe déjà<br><em>complet.</em>',lead:`Ce salon réunit déjà ${pv?.maxPlayers||10} personnes.`,btn}
+   :{title:'Duo déjà<br><em>complet.</em>',lead:'Cet espace réunit déjà deux personnes.',btn};
+ }
+ if(status==='expired')return{title:'Invitation<br><em>expirée.</em>',lead:'Ce salon a expiré par inactivité.',btn};
+ if(status==='deleted')return{title:'Salon<br><em>supprimé.</em>',lead:'Ce salon privé n’existe plus.',btn};
  if(status==='key_required')return{title:'Lien<br><em>incomplet.</em>',lead:'Demande le lien secret complet à la personne qui t’invite pour rejoindre.',btn};
  return{title:'Lien<br><em>introuvable.</em>',lead:'Ce code ne correspond à aucun salon actif.',btn};
 }
@@ -4470,13 +4570,14 @@ function inviteAcceptView(){
   return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">Invitation · Code ${esc(inv)}</p><h1 class="onb-title">Invitation<br><em>en cours…</em></h1><p class="onb-lead">Vérification du salon chiffré.</p></div></div></div>${iosModalHtml()}`);
  }
  if(pv&&['full','expired','deleted','not_found','key_required'].includes(pv.status)){
-  const u=inviteUnavailableCopy(pv.status,true);
+  const u=inviteUnavailableCopy(pv.status,true,pv);
   return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><div class="onb-side"><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section></div></div></div>${iosModalHtml()}`);
  }
  const hostName=pv?.inviterName||'';
- const kicker=hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}</p>`;
+ const grpTag=pv?.isGroup?` · Groupe (${pv.memberCount||1}/${pv.maxPlayers||10})`:'';
+ const kicker=hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}${grpTag}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}${grpTag}</p>`;
  const titleHtml=hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Invitation prête,<br><em>rejoins le salon.</em>';
- const leadTxt=`Tu rejoins en tant que ${esc(name)} · Salon privé chiffré de bout en bout.`;
+ const leadTxt=pv?.isGroup?`Tu rejoins le groupe en tant que ${esc(name)} · Jusqu’à ${pv.maxPlayers||10} personnes, chiffré de bout en bout.`:`Tu rejoins en tant que ${esc(name)} · Salon privé chiffré de bout en bout.`;
  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel"><div class="onb-acts"><button class="btn onb-cta" data-a="acceptinvite"${INVITE_BUSY?' disabled':''}>${INVITE_BUSY?'Connexion…':'Accepter et rejoindre'}</button><button class="btn line onb-cta" data-a="cancelinvite"${INVITE_BUSY?' disabled':''}>Plus tard</button></div></section></div></div></div>${iosModalHtml()}`);
 }
 
@@ -4490,17 +4591,18 @@ function render(){
   const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="link ctr" data-a="installapp" style="color:var(--gold)">Installer sur l’écran d’accueil</button>`:'';
   const topBar=inviteHeaderBar();
   if(inv&&pv&&!pv.loading&&['full','expired','deleted','not_found','key_required'].includes(pv.status)){
-   const u=inviteUnavailableCopy(pv.status,false);
+   const u=inviteUnavailableCopy(pv.status,false,pv);
    return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><div class="onb-side"><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section>${installCta}</div></div></div>${iosModalHtml()}`);
   }
   const hostName=inv?(pv?.inviterName||''):'';
+  const grpTag=inv&&pv?.isGroup?` · Groupe (${pv.memberCount||1}/${pv.maxPlayers||10})`:'';
   const kicker=inv
-   ?(hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}</p>`)
+   ?(hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}${grpTag}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}${grpTag}</p>`)
    :'';
   const titleHtml=inv
    ?(hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Invitation prête,<br><em>rejoins le salon.</em>')
    :'Discutez et jouez,<br><em>en privé.</em>';
-  const leadTxt=inv?'Salon privé chiffré de bout en bout · Sans compte.':'Messages chiffrés, Action ou Vérité et Ludo entre amis, proches ou en couple · Sans compte.';
+  const leadTxt=inv?(pv?.isGroup?`Salon de groupe privé (max ${pv.maxPlayers||10} personnes) · Chiffré de bout en bout.`:'Salon privé chiffré de bout en bout · Sans compte.'):'Messages chiffrés, Action ou Vérité et Ludo en duo ou en groupe (jusqu’à 10) · Sans compte.';
   const tabBody=ONB_TAB==='import'
    ?`<input id="tcode" class="inp" maxlength="16" placeholder="Code de transfert (12 car.)" style="text-transform:uppercase;letter-spacing:.06em"><button class="btn onb-cta" data-a="usetransfer">Importer</button><p class="onb-note">Code généré depuis les Préférences de l’autre appareil.</p>`
    :`<div class="onb-field"><button type="button" class="onb-av-pick" data-a="openprofile" aria-label="Choisir une photo de profil" title="Choisir une photo">${renderAvatar(MY_PROFILE,draft||'?',{size:'md',id:'nm-av',cls:draft.length>=2?'on':''})}</button><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(ONB_NAME_DRAFT)}" autocomplete="given-name"></div><button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Continuer'}</button>`;
@@ -4588,11 +4690,25 @@ function ludoView(){
  }
 
  if(!game||!apiObj){
-  if(pBox)pBox.innerHTML=`<div class="ludo-pcard" style="--pcol:#dc4c4c"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f59898,#dc4c4c 62%,#962b2b)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0.name)}</span><span class="ludo-ptag">${p0.id===me?'Toi':'En face'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div><div class="ludo-pcard" style="--pcol:#dfa634"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,#f7d586,#dfa634 62%,#996d16)"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(p1.name)}</span><span class="ludo-ptag">${p1.id===me?'Toi':'En face'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
-  if(LUDO_BOARD&&apiObj)LUDO_BOARD.syncState(apiObj.createGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]}),[],{canInteract:false,viewerSeatIdx:p0.id===me?0:1});
+  const isGrp=g.players.length>2;
+  const meP=g.players.find(p=>p.id===me)||p0;
+  const others=g.players.filter(p=>p.id!==meP.id).slice(0,3);
+  const previewPlayers=isGrp?[meP,...others]:[p0,p1];
+  const colorOrder=previewPlayers.length===2?[0,2]:previewPlayers.length===3?[0,1,2]:[0,1,2,3];
+  const pal=[['#dc4c4c','#f59898','#962b2b'],['#2da46e','#7ed9af','#1a6b46'],['#dfa634','#f7d586','#996d16'],['#4582e6','#96bcf7','#24529e']];
+  if(pBox){
+   pBox.classList.toggle('multi',previewPlayers.length>2);
+   pBox.innerHTML=previewPlayers.map((pl,i)=>{
+    const [css,hi,rim]=pal[colorOrder[i]]||pal[0];
+    return `<div class="ludo-pcard" style="--pcol:${css}"><div class="ludo-pleft"><span class="ludo-token-dot" style="background:radial-gradient(circle at 32% 30%,${hi},${css} 62%,${rim})"></span><div class="ludo-pmeta"><span class="ludo-pname">${esc(pl.name)}</span><span class="ludo-ptag">${pl.id===me?'Toi':'Membre'}</span></div></div><div class="ludo-pright">${renderPips(0)}<span class="ludo-pscore">0/4</span></div></div>`;
+   }).join('');
+  }
+  const viewerIdx=Math.max(0,previewPlayers.findIndex(p=>p.id===me));
+  if(LUDO_BOARD&&apiObj)LUDO_BOARD.syncState(apiObj.createGame({mode:isGrp?'group':'duo',playerNames:previewPlayers.map(p=>p.name),playerIds:previewPlayers.map(p=>p.id)}),[],{canInteract:false,viewerSeatIdx:viewerIdx});
   if(dock){
    dock.classList.add('my-roll');
-   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">Ludo en duo</div><div class="ludo-dsub">Partie synchronisée avec ${esc(p0.id===me?p1.name:p0.name)}</div></div><button class="btn" data-a="ludostart"${apiObj?'':' disabled'}>Lancer</button>`;
+   const subLudo=isGrp?`Partie jusqu’à 4 joueurs (${previewPlayers.map(p=>p.name).join(', ')})`:`Partie synchronisée avec ${esc(p0.id===me?p1.name:p0.name)}`;
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">${isGrp?'Ludo en groupe':'Ludo en duo'}</div><div class="ludo-dsub">${esc(subLudo)}</div></div><button class="btn" data-a="ludostart"${apiObj?'':' disabled'}>Lancer</button>`;
   }
   return;
  }
@@ -4605,6 +4721,7 @@ function ludoView(){
  const legal=game.phase==='move'?apiObj.getLegalMoves(game):[];
 
  if(pBox){
+  pBox.classList.toggle('multi',game.players.length>2);
   pBox.innerHTML=game.players.map(pl=>{
    const done=pl.pawns.filter(s=>s===apiObj.GOAL_STEP).length;
    const out=pl.pawns.filter(s=>s>=0&&s<apiObj.GOAL_STEP).length;
@@ -4856,11 +4973,17 @@ function poolView(){
 
  if(!game||!apiObj){
   if(arena)arena.classList.add('is-idle');
-  if(pBox)pBox.innerHTML=`<div class="ludo-pcard pool-pcard"><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0.name)}</span><span class="ludo-ptag">${p0.id===me?'Toi':'En face'}</span></div><span class="pool-rack-open">Table ouverte</span></div><div class="ludo-pcard pool-pcard"><div class="ludo-pmeta"><span class="ludo-pname">${esc(p1.name)}</span><span class="ludo-ptag">${p1.id===me?'Toi':'En face'}</span></div><span class="pool-rack-open">Table ouverte</span></div>`;
-  if(POOL_BOARD&&apiObj)POOL_BOARD.syncState(apiObj.createPoolGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]}),{canInteract:false});
+  const meP=g.players.find(p=>p.id===me)||p0;
+  const others=g.players.filter(p=>p.id!==meP.id);
+  const opp=others.find(p=>p.id===POOL_OPP_ID)||others[0]||p1;
+  const s0=g.players.length>2?meP:p0;
+  const s1=g.players.length>2?opp:p1;
+  if(pBox)pBox.innerHTML=`<div class="ludo-pcard pool-pcard"><div class="ludo-pmeta"><span class="ludo-pname">${esc(s0.name)}</span><span class="ludo-ptag">${s0.id===me?'Toi':'En face'}</span></div><span class="pool-rack-open">Table ouverte</span></div><div class="ludo-pcard pool-pcard"><div class="ludo-pmeta"><span class="ludo-pname">${esc(s1.name)}</span><span class="ludo-ptag">${s1.id===me?'Toi':'Adversaire'}</span></div><span class="pool-rack-open">Table ouverte</span></div>`;
+  if(POOL_BOARD&&apiObj)POOL_BOARD.syncState(apiObj.createPoolGame({mode:'duo',playerNames:[s0.name,s1.name],playerIds:[s0.id,s1.id]}),{canInteract:false});
   if(dock){
    dock.classList.add('my-turn');dock.classList.remove('ask','playing-compact');
-   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">8-Ball Pool en duo</div><div class="ludo-dsub">Physique avancée synchronisée avec ${esc(p0.id===me?p1.name:p0.name)}</div></div><button class="btn" data-a="poolstart"${apiObj?'':' disabled'}>Casser</button>`;
+   const oppPick=others.length>1?`<div class="pool-opp-picks">${others.map(op=>`<button type="button" class="tchip${op.id===s1.id?' on':''}" data-a="poolopp:${esc(op.id)}">${esc(op.name)}</button>`).join('')}</div>`:'';
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">${g.players.length>2?'8-Ball Pool (1v1)':'8-Ball Pool en duo'}</div><div class="ludo-dsub">Partie contre ${esc(s0.id===me?s1.name:s0.name)}</div>${oppPick}</div><button class="btn" data-a="poolstart"${apiObj?'':' disabled'}>Casser</button>`;
   }
   return;
  }
@@ -4968,27 +5091,32 @@ function home(){
  if(entries===null){
   listHtml='<div class="duo-empty">Chargement…</div>';
  }else if(!entries.length){
-  listHtml='<div class="duo-empty">Aucun duo pour l’instant.<br>Crée un salon avec un ami ou un proche, ou colle un lien secret.</div>';
+  listHtml='<div class="duo-empty">Aucun salon pour l’instant.<br>Crée un duo ou un groupe (jusqu’à 10 personnes), ou colle un lien secret.</div>';
  }else{
   listHtml=`<section class="glist">${entries.map(([c,g])=>{
-   const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','pool','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
+   const grp=isGroupRoom(g),maxP=roomMaxPlayers(g),others=g.players.filter(p=>p.id!==me),o=others[0],s=sk(g),m=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','pool','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
    const rel=relCfg(g);
    const expInfo=ROOM_EXP[c];
    const expSoon=expInfo?.ttlDays>0&&expInfo?.expiresAt&&(expInfo.expiresAt-Date.now()<=3*86400000);
    const expNote=DEL_ASK===c&&expInfo?`<p class="mut" style="padding:0 14px 8px;font-size:12px">${esc(fmtExpShort(expInfo))}</p>`:'';
    const ask=DEL_ASK===c?`<div class="confbar"><button class="btn line sm" style="flex:1" data-a="copy:${c}">Copier lien</button><button class="btn line sm" style="flex:1" data-a="leaveroom:${c}">Retirer</button><button class="btn sm" style="flex:1;background:var(--ko);color:#fff" data-a="delroom:${c}">Supprimer</button></div>${expNote}`:'';
-   const flHtml=s.n?`<span class="fl ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}">${FLAME}${s.n}${s.urgent?' '+ICO.clock:''}</span>`:`<span class="rel-pill">${esc(rel.label)}</span>`;
-   const titleTxt=g.duoName?(o?`${g.duoName} · ${o.name}`:g.duoName):(o?o.name:'En attente');
+   const flHtml=grp
+    ?`<div class="home-badges">${s.n?`<span class="fl ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}">${FLAME}${s.n}</span>`:''}<span class="rel-pill">${g.players.length}/${maxP}</span></div>`
+    :(s.n?`<span class="fl ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}">${FLAME}${s.n}${s.urgent?' '+ICO.clock:''}</span>`:`<span class="rel-pill">${esc(rel.label)}</span>`);
+   const titleTxt=grp
+    ?(g.duoName||(others.length?others.slice(0,3).map(x=>x.name).join(', ')+(others.length>3?` +${others.length-3}`:''):'Nouveau groupe'))
+    :(g.duoName?(o?`${g.duoName} · ${o.name}`:g.duoName):(o?o.name:'En attente'));
    const pvSub=m?esc(msgPreview(m)):(rel.label+' · Code '+c);
    const pvText=expSoon?`${pvSub} · ${esc(fmtExpShort(expInfo))}`:pvSub;
-   const otherProf=o?playerProfile(g,o.id):null;
-   const avHtml=renderAvatar(otherProf,g.duoName||o?.name,{size:'md'});
-   return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${flHtml}</button><button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du duo">${ICO.more}</button></div>${ask}</div>`;
+   const avHtml=grp
+    ?`<span class="gstack-home">${(others.length?others:g.players).slice(0,2).map(pl=>renderAvatar(playerProfile(g,pl.id),pl.name,{size:'xs'})).join('')}</span>`
+    :renderAvatar(o?playerProfile(g,o.id):null,g.duoName||o?.name,{size:'md'});
+   return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${flHtml}</button><button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du salon">${ICO.more}</button></div>${ask}</div>`;
   }).join('')}</section>`;
  }
  const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;
  const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="link ctr" data-a="installapp" style="color:var(--gold);justify-self:center">Installer l’application</button>`:'';
- set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes duos</h1><p>${ICO.lock}<span>Chiffré de bout en bout</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><button class="btn" data-a="create">Nouveau duo</button><div class="join-bar"><input id="code" maxlength="160" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}"><button class="jbtn" data-a="join">Rejoindre</button></div>${installCta}</div></div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
+ set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><button class="btn" data-a="create">Nouveau salon</button><div class="join-bar"><input id="code" maxlength="160" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}"><button class="jbtn" data-a="join">Rejoindre</button></div>${installCta}</div></div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
 }
 
 function cardsView(){
@@ -5075,8 +5203,8 @@ function statsView(){
   const mark=isFrz?ICO.shield:isOn?FLAME:isNow?'·':'';
   return `<div class="sday"><span>${lbl}</span><span class="sday-dot ${cls}" style="${isOn?'color:'+tier.color:''}">${mark}</span></div>`;
  }).join('');
- const rel=relCfg(g);
- const streakStatus=s.ok?'Validée aujourd’hui':s.canFreeze?`Bouclier prêt · ${s.timeLeft}`:s.n>0?`Expire dans ${s.timeLeft}`:'Un message chacun pour l’allumer';
+ const rel=relCfg(g),grp=isGroupRoom(g);
+ const streakStatus=s.ok?'Validée aujourd’hui':s.canFreeze?`Bouclier prêt · ${s.timeLeft}`:s.n>0?`Expire dans ${s.timeLeft}`:(grp?'2 membres actifs aujourd’hui pour l’allumer':'Un message chacun pour l’allumer');
  const heroHtml=`<section class="lien-hero">
   <div class="entity-top">
    <div class="streak-orb${s.n?' live':''}${s.urgent?' urg':''}" style="color:${s.n?tier.color:'var(--muted)'}">${FLAME}</div>
@@ -5114,7 +5242,7 @@ function statsView(){
  }else{
   tabBody=g.history.length?`<section class="glist">${g.history.slice(0,20).map(h=>`<div class="row" style="align-items:flex-start"><span class="av" style="width:34px;height:34px;font-size:13px">${ini(h.name)}</span><span class="nm">${esc(h.name)} · ${h.type==='action'?'Action':h.type==='prefer'?'Tu préfères':h.type==='quiz'?'Quiz':'Vérité'}<span class="pv" style="white-space:normal">${esc(h.text)}</span></span><span style="font-size:12px;font-weight:600;flex:none;color:${h.ok?'var(--ok)':h.skip?'var(--muted)':'var(--ko)'}">${h.ok?'Validé':h.skip?'Passé':'Refusé'}</span></div>`).join('')}</section>`:`<div class="duo-empty">Aucune manche terminée pour l’instant.</div>`;
  }
- const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Notre duo</span><span style="width:54px;flex:none"></span></header>`;
+ const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">${grp?'Notre groupe':'Notre duo'}</span><span style="width:54px;flex:none"></span></header>`;
  set(navTop+offlineBanner()+`
  ${heroHtml}
  <div class="nav-tabs" role="tablist">
@@ -5178,7 +5306,8 @@ function goalsBodyHtml(g){
  const sumBody=curKeys.length===1
   ?`<b>${fmtAmt(byCur[curKeys[0]].cur,curKeys[0])}</b><span class="eyebrow"> / ${fmtAmt(byCur[curKeys[0]].tgt,curKeys[0])}</span>`
   :`<b>${curKeys.map(k=>fmtAmt(byCur[k].cur,k)).join(' · ')}</b>`;
- const sumHtml=active.length?`<section class="goal-sum"><div style="min-width:0"><div class="eyebrow">Épargné à deux</div>${sumBody}</div>${!showForm?'<button class="row-act" data-a="togglegoalform">+ Projet</button>':''}</section>`:(!showForm&&GOAL_TAB==='active'?`<button class="btn sm" data-a="togglegoalform">+ Nouveau projet</button>`:'');
+ const grp=isGroupRoom(g);
+ const sumHtml=active.length?`<section class="goal-sum"><div style="min-width:0"><div class="eyebrow">${grp?'Épargné ensemble':'Épargné à deux'}</div>${sumBody}</div>${!showForm?'<button class="row-act" data-a="togglegoalform">+ Projet</button>':''}</section>`:(!showForm&&GOAL_TAB==='active'?`<button class="btn sm" data-a="togglegoalform">+ Nouveau projet</button>`:'');
  const cards=shown.length?shown.map(({it,code,cur,tgt,done})=>{
   const cfg=GOAL_CURS[code]||GOAL_CURS.EUR;
   const pct=Math.min(100,Math.round((cur/tgt)*100));
@@ -5204,7 +5333,7 @@ function goalsBodyHtml(g){
    <div class="join-bar"><input id="gamt-${it.id}" type="number" inputmode="${cfg.dec===0?'numeric':'decimal'}" min="1" max="${cfg.max}" step="${cfg.dec===0?1:0.5}" placeholder="Autre montant (${esc(cfg.sym)})"><button class="jbtn" data-a="addfundcustom:${it.id}">Ajouter</button></div>
    ${recentHtml}
   </section>`;
- }).join(''):`<div class="duo-empty">${GOAL_TAB==='done'?'Aucun projet complété pour l’instant.':`Crée une ${potWord(g)} commune pour suivre vos projets à deux.`}</div>`;
+ }).join(''):`<div class="duo-empty">${GOAL_TAB==='done'?'Aucun projet complété pour l’instant.':`Crée une ${potWord(g)} commune pour suivre vos projets ${grp?'ensemble':'à deux'}.`}</div>`;
  return `<div class="seg"><button class="${GOAL_TAB==='active'?'on':''}" data-a="goaltab:active">En cours (${active.length})</button><button class="${GOAL_TAB==='done'?'on':''}" data-a="goaltab:done">Atteints (${doneList.length})</button></div>${sumHtml}${formHtml}${cards}`;
 }
 
@@ -5255,7 +5384,29 @@ function renderReacts(m,starred){
 
 function updateHeader(){
  const hd=$('hd');if(!hd||!G)return;
- const o=G.players.find(p=>p.id!==me),s=sk(G),rel=relCfg(G);
+ const grp=isGroupRoom(G),maxP=roomMaxPlayers(G),s=sk(G),rel=relCfg(G);
+ const streakBtn=`<button class="skp ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}" data-a="view:stats" title="${esc(s.tier.label)} · Flamme">${FLAME}${s.n}${s.tier.icon?' '+s.tier.icon:''}${s.urgent?' '+ICO.clock:''}</button>`;
+ if(grp){
+  const others=G.players.filter(p=>p.id!==me);
+  const stackPlayers=(others.length?others:G.players).slice(0,3);
+  const stackHtml=`<button type="button" class="gstack-btn" data-a="openmembers" aria-label="Voir les membres du groupe"><span class="gstack">${stackPlayers.map(p=>renderAvatar(playerProfile(G,p.id),p.name,{size:'xs'})).join('')}</span></button>`;
+  const typingOther=others.find(p=>PRESENCE[p.id]&&Date.now()-(PRESENCE[p.id].ts||0)<45000&&['typing','recording'].includes(PRESENCE[p.id].status));
+  const onlineCount=1+others.filter(p=>PRESENCE[p.id]&&Date.now()-(PRESENCE[p.id].ts||0)<45000).length;
+  let sub='';
+  if(Date.now()<PULSE_UNTIL){
+   sub=`<span class="who-sub"><span class="pdot" style="background:var(--gold)"></span>Signe envoyé au groupe</span>`;
+  }else if(typingOther){
+   const st=PRESENCE[typingOther.id].status==='recording'?'enregistre…':'écrit…';
+   sub=`<span class="who-sub"><span class="pdot"></span>${esc(typingOther.name)} ${st}</span>`;
+  }else{
+   sub=`<span class="who-sub"><span class="pdot"></span>${onlineCount} en ligne · ${G.players.length}/${maxP}</span>`;
+  }
+  const titleName=G.duoName||('Groupe · '+rel.label);
+  const nameBtn=`<button type="button" class="who-prof-btn" data-a="openmembers" aria-label="Membres du groupe">${esc(titleName)}</button>`;
+  hd.innerHTML=`<div class="who-row">${stackHtml}<div class="who-txt"><div class="who-top">${nameBtn}${streakBtn}</div>${sub}</div></div>`;
+  return;
+ }
+ const o=G.players.find(p=>p.id!==me);
  let sub='';
  if(Date.now()<PULSE_UNTIL){
   const rom=isRomanticRel(G);
@@ -5276,7 +5427,7 @@ function updateHeader(){
  const hdAv=o?renderAvatar(oProf,o.name,{size:'xs',online:oOnline}):'';
  const nameNode=o?`<button type="button" class="who-prof-btn" data-a="viewprof:${esc(o.id)}" aria-label="Voir le profil de ${esc(o.name)}">${esc(titleName)}</button>`:`<span>${esc(titleName)}</span>`;
  const avBtn=o?`<button type="button" class="who-av-btn" data-a="viewprof:${esc(o.id)}" aria-label="Voir le profil de ${esc(o.name)}">${hdAv}</button>`:'';
- hd.innerHTML=`<div class="who-row">${avBtn}<div class="who-txt"><div class="who-top">${nameNode}<button class="skp ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}" data-a="view:stats" title="${esc(s.tier.label)} · Flamme">${FLAME}${s.n}${s.tier.icon?' '+s.tier.icon:''}${s.urgent?' '+ICO.clock:''}</button></div>${sub}</div></div>`;
+ hd.innerHTML=`<div class="who-row">${avBtn}<div class="who-txt"><div class="who-top">${nameNode}${streakBtn}</div>${sub}</div></div>`;
 }
 
 function updateScrollBtn(){
@@ -5335,22 +5486,50 @@ function syncSimulAndTimers(){
 
 function createSheetHtml(){
  if(!CREATE_OPEN)return '';
- const relChips=Object.entries(RELATIONS).map(([k,v])=>`<button class="rel-chip compact${CREATE_CFG.relation===k?' on':''}" data-a="setcreaterel:${k}"><b>${relIcon(k)}<span>${esc(v.label)}</span></b></button>`).join('');
+ const isGrp=CREATE_CFG.kind==='group';
+ const kindSeg=`<div class="seg"><button class="${!isGrp?'on':''}" data-a="setcreatekind:duo">En duo (2)</button><button class="${isGrp?'on':''}" data-a="setcreatekind:group">En groupe (max 10)</button></div>`;
+ const capRow=isGrp?`<div class="sheet-row"><span class="sheet-lbl">Taille max du groupe</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${[4,6,8,10].map(n=>`<button class="${CREATE_CFG.maxPlayers===n?'on':''}" data-a="setcreatemax:${n}">${n} pers.</button>`).join('')}</div></div>`:'';
+ const relEntries=isGrp?Object.entries(RELATIONS).filter(([k])=>k!=='couple'):Object.entries(RELATIONS);
+ const relChips=relEntries.map(([k,v])=>`<button class="rel-chip compact${CREATE_CFG.relation===k?' on':''}" data-a="setcreaterel:${k}"><b>${relIcon(k)}<span>${esc(v.label)}</span></b></button>`).join('');
  const ambChips=['leger','profond','fou'].map(k=>`<button class="${CREATE_CFG.ambiance===k?'on':''}" data-a="setcreateamb:${k}">${esc(AMBIANCES[k].label)}</button>`).join('');
  return `<div class="sheet-bg" data-sheet="create" data-a="cancelcreate"><div class="sheet-card sheet-scroll create-sheet" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
-  <div class="sheet-head"><h2>Nouveau duo</h2><button class="ibtn" data-a="cancelcreate" aria-label="Fermer">✕</button></div>
-  <input id="cduoname" class="inp" maxlength="40" placeholder="Nom du duo (optionnel)" value="${esc(CREATE_CFG.duoName)}">
-  <div class="sheet-row"><span class="sheet-lbl">Relation</span><div class="rel-grid">${relChips}</div></div>
-  <div class="sheet-row"><span class="sheet-lbl">Ambiance</span><div class="seg seg3">${ambChips}</div></div>
-  <button class="btn" data-a="confirmcreate">Créer le duo</button>
+  <div class="sheet-head"><h2>${isGrp?'Nouveau groupe':'Nouveau duo'}</h2><button class="ibtn" data-a="cancelcreate" aria-label="Fermer">✕</button></div>
+  ${kindSeg}
+  <input id="cduoname" class="inp" maxlength="40" placeholder="${isGrp?'Nom du groupe (ex : Les Colocs, Soirée…)':'Nom du duo (optionnel)'}" value="${esc(CREATE_CFG.duoName)}">
+  ${capRow}
+  <div class="sheet-row"><span class="sheet-lbl">Ambiance de relation</span><div class="rel-grid">${relChips}</div></div>
+  <div class="sheet-row"><span class="sheet-lbl">Ambiance de jeu</span><div class="seg seg3">${ambChips}</div></div>
+  <button class="btn" data-a="confirmcreate">${isGrp?`Créer le groupe (${CREATE_CFG.maxPlayers} max)`:'Créer le duo'}</button>
+ </div></div>`;
+}
+
+function membersSheetHtml(){
+ if(!MEMBERS_OPEN||!G)return '';
+ const g=ensureShape(G),maxP=roomMaxPlayers(g),canMore=g.players.length<maxP;
+ const rows=g.players.map(p=>{
+  const isMe=p.id===me,isHost=p.id===g.host;
+  const isOn=isMe||Boolean(PRESENCE[p.id]&&Date.now()-(PRESENCE[p.id].ts||0)<45000);
+  const subParts=[];
+  if(isMe)subParts.push('Toi');
+  if(isHost)subParts.push('Créateur');
+  subParts.push(isOn?'En ligne':'Hors ligne');
+  return `<button type="button" class="row" data-a="viewprof:${esc(p.id)}">${renderAvatar(playerProfile(g,p.id),p.name,{size:'sm',online:isOn})}<span class="nm">${esc(p.name)}<span class="pv">${subParts.join(' · ')}</span></span><span class="chev">›</span></button>`;
+ }).join('');
+ const invBlock=canMore?`<div class="sheet-row"><span class="sheet-lbl">Inviter d’autres personnes (${maxP-g.players.length} place${maxP-g.players.length>1?'s':''} restante${maxP-g.players.length>1?'s':''}) · Code ${esc(room)}</span><div class="grid2"><button class="btn line sm" data-a="copy">Copier le lien</button><button class="btn sm" data-a="shareinvite">Partager</button></div></div>`:`<p class="mut ctr" style="font-size:12.5px">Le groupe est complet (${g.players.length}/${maxP}).</p>`;
+ return `<div class="sheet-bg" data-sheet="members" data-a="cancelmembers"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
+  <span class="sheet-handle" aria-hidden="true"></span>
+  <div class="sheet-head"><h2>Membres (${g.players.length}/${maxP})</h2><button class="ibtn" data-a="cancelmembers" aria-label="Fermer">✕</button></div>
+  ${g.duoName?`<p class="mut" style="margin-top:-6px">${esc(g.duoName)} · ${esc(relCfg(g).label)}</p>`:''}
+  <section class="glist">${rows}</section>
+  ${invBlock}
  </div></div>`;
 }
 
 function limitsSheetHtml(){
  if(!LIMITS_OPEN||!G)return '';
  const g=ensureShape(G),mine=g.limits?.[me]||{};
- const isCouple=(g.relation||'couple')==='couple',myPiq=!!g.piquantConsent?.[me],piqOn=isPiquantUnlocked(g);
+ const isCouple=(g.relation||'couple')==='couple'&&!isGroupRoom(g),myPiq=!!g.piquantConsent?.[me],piqOn=isPiquantUnlocked(g);
  const rows=[
   ['noPhoto','Pas de défi photo'],
   ['noAudio','Pas de défi vocal'],
@@ -5360,7 +5539,7 @@ function limitsSheetHtml(){
  return `<div class="sheet-bg" data-sheet="limits" data-a="cancellimits"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Confort & limites</h2><button class="ibtn" data-a="cancellimits" aria-label="Fermer">✕</button></div>
-  <p class="mut">Les cartes incompatibles sont filtrées automatiquement pour votre duo. Passer reste toujours gratuit (zéro pénalité).</p>
+  <p class="mut">Les cartes incompatibles sont filtrées automatiquement pour votre salon. Passer reste toujours gratuit (zéro pénalité).</p>
   <div style="display:grid;gap:8px">${rows}${piqBlock}</div>
   <button class="btn" data-a="cancellimits">Fermer</button>
  </div></div>`;
@@ -5370,15 +5549,19 @@ function ritualSheetHtml(){
  if(!RITUAL_OPEN||!G)return '';
  const g=ensureShape(G),card=dailyCardForRoom(g),dk=dayKey(g.tz),d=g.daily?.day===dk?g.daily:{answers:{}};
  const ans=d.answers||{},mine=ans[me],otherAns=g.players.find(p=>p.id!==me);
- const both=g.players.length>=2&&g.players.every(p=>ans[p.id]);
- const revAt=d.revealAt||0,counting=both&&revAt>Date.now();
+ const ansPids=g.players.filter(p=>ans[p.id]);
+ const allIn=g.players.length>=2&&ansPids.length===g.players.length;
+ const readyShow=d.revealed||allIn;
+ const revAt=d.revealAt||0,counting=readyShow&&revAt>Date.now();
  let dailyBody='';
- if(both&&!counting){
-  dailyBody=`<div style="display:grid;gap:8px">${g.players.map(pl=>`<div class="mirror-row"><b>${esc(pl.name)}</b><span>${esc(ans[pl.id]?.text||'')}</span></div>`).join('')}</div>`;
+ if(readyShow&&!counting){
+  dailyBody=`<div style="display:grid;gap:8px">${ansPids.map(pl=>`<div class="mirror-row"><b>${esc(pl.name)}</b><span>${esc(ans[pl.id]?.text||'')}</span></div>`).join('')}</div>`;
  }else if(counting){
   dailyBody=`<div style="text-align:center"><p class="mut">Révélation simultanée dans</p><div class="simul-cd" data-cd="${revAt}">${Math.max(1,Math.ceil((revAt-Date.now())/1000))}</div></div>`;
  }else if(mine){
-  dailyBody=`<div class="mirror-row"><b>Ta réponse (verrouillée)</b><span>${esc(mine.text)}</span></div><p class="mut ctr">En attente de ${esc(otherAns?.name||otherName(g))} pour révéler ensemble.</p>`;
+  const waitTxt=isGroupRoom(g)?`${ansPids.length}/${g.players.length} réponses enregistrées`:`En attente de ${esc(otherAns?.name||otherName(g))} pour révéler ensemble.`;
+  const revBtn=isGroupRoom(g)&&ansPids.length>=2?`<button class="btn line sm" data-a="revealdaily">Révéler maintenant (${ansPids.length}/${g.players.length})</button>`:'';
+  dailyBody=`<div class="mirror-row"><b>Ta réponse (verrouillée)</b><span>${esc(mine.text)}</span></div><p class="mut ctr">${waitTxt}</p>${revBtn}`;
  }else{
   dailyBody=`<textarea id="daily-ans" class="txt-area" maxlength="280" placeholder="Ta réponse secrète à la carte du jour…"></textarea><button class="btn" data-a="answerdaily">Valider en secret</button>`;
  }
@@ -5517,7 +5700,7 @@ function capsulesBodyHtml(g){
 }
 
 function spaceView(){
- const g=ensureShape(G),rel=relCfg(g);
+ const g=ensureShape(G),rel=relCfg(g),grp=isGroupRoom(g);
  if(!['wishlist','dates','goals'].includes(SPACE_TAB))SPACE_TAB='wishlist';
  const tabs=[
   ['wishlist',`Envies (${g.wishlist.length})`],
@@ -5525,21 +5708,21 @@ function spaceView(){
   ['goals',`${potWord(g)==='cagnotte'?'Cagnotte':'Tirelire'} (${g.goals.length})`]
  ].map(([k,lbl])=>`<button role="tab" aria-selected="${SPACE_TAB===k}" class="nav-tab${SPACE_TAB===k?' on':''}" data-a="spacetab:${k}">${esc(lbl)}</button>`).join('');
  const body=SPACE_TAB==='dates'?datesBodyHtml(g):SPACE_TAB==='goals'?goalsBodyHtml(g):wishlistBodyHtml(g);
- const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Espace à deux</span><span style="width:54px;flex:none"></span></header>`;
+ const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">${grp?'Espace partagé':'Espace à deux'}</span><span style="width:54px;flex:none"></span></header>`;
  set(navTop+offlineBanner()+`<div class="nav-tabs" role="tablist">${tabs}</div>${body}`);
 }
 
-function setupSheetHtml(){
+ function setupSheetHtml(){
  if(!SETUP||!G)return '';
- const g=ensureShape(G),piqOk=isPiquantUnlocked(g),isCouple=(g.relation||'couple')==='couple';
+ const g=ensureShape(G),piqOk=isPiquantUnlocked(g),isCouple=(g.relation||'couple')==='couple'&&!isGroupRoom(g),grp=isGroupRoom(g);
  const ambKeys=piqOk?['leger','profond','fou','piquant']:['leger','profond','fou'];
  const thBtns=`${ambKeys.map(k=>`<button class="tchip${SETUP_CFG.ambiance===k?' on':''}" data-a="setambiance:${k}">${esc(AMBIANCES[k].label)}</button>`).join('')}<button class="tchip${SETUP_CFG.ambiance==='progressive'?' on':''}" data-a="setambiance:progressive">Progressive</button><button class="tchip${SETUP_CFG.ambiance==='surprise'?' on':''}" data-a="setambiance:surprise">Surprise</button>`;
  const tabSeg=`<div class="seg" role="tablist"><button role="tab" aria-selected="${SETUP_TAB==='aov'}" class="${SETUP_TAB==='aov'?'on':''}" data-a="setuptab:aov">Action ou Vérité</button><button role="tab" aria-selected="${SETUP_TAB==='exp'}" class="${SETUP_TAB==='exp'?'on':''}" data-a="setuptab:exp">Expériences</button></div>`;
  const body=SETUP_TAB==='exp'
   ?`<div class="exp-list">
    <button class="exp-row" data-a="startblackcard"><span class="exp-ico">${ICO.blackcard}</span><span class="exp-txt"><b>La Carte Noire</b><small>1 fois par mois · 3 min d’écoute</small></span><span class="chev">›</span></button>
-   <button class="exp-row" data-a="view:pool"><span class="exp-ico">${ICO.pool}</span><span class="exp-txt"><b>8-Ball Pool en duo</b><small>Billard physique avancée et effets en direct</small></span><span class="chev">›</span></button>
-   <button class="exp-row" data-a="view:ludo"><span class="exp-ico">${ICO.ludo}</span><span class="exp-txt"><b>Ludo 2D en duo</b><small>Plateau synchronisé en direct à deux</small></span><span class="chev">›</span></button>
+   <button class="exp-row" data-a="view:pool"><span class="exp-ico">${ICO.pool}</span><span class="exp-txt"><b>8-Ball Pool ${grp?'en 1v1':'en duo'}</b><small>Billard physique avancée et effets en direct</small></span><span class="chev">›</span></button>
+   <button class="exp-row" data-a="view:ludo"><span class="exp-ico">${ICO.ludo}</span><span class="exp-txt"><b>Ludo 2D ${grp?'(jusqu’à 4)':'en duo'}</b><small>Plateau synchronisé en direct</small></span><span class="chev">›</span></button>
    <a class="exp-row" href="/pool" style="text-decoration:none"><span class="exp-ico">${ICO.pool}</span><span class="exp-txt"><b>8-Ball Pool · Solo &amp; IA</b><small>3 niveaux d’IA, duo local ou entraînement libre</small></span><span class="chev">›</span></a>
   </div>`
   :`<div class="sheet-row"><span class="sheet-lbl">Ambiance (${esc(relCfg(g).label)})</span><div class="theme-grid cols3">${thBtns}</div></div>
@@ -5552,7 +5735,7 @@ function setupSheetHtml(){
   <button class="link" style="justify-self:center" data-a="openlimits">${isCouple&&!piqOk?'Confort, limites & Mode Piquant ›':'Confort & limites ›'}</button>`;
  return `<div class="sheet-bg" data-sheet="setup" data-a="cancelsetup"><div class="sheet-card sheet-scroll" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
-  <div class="sheet-head"><h2>Jouer à deux</h2><button class="ibtn" data-a="cancelsetup" aria-label="Fermer">✕</button></div>
+  <div class="sheet-head"><h2>${grp?'Jouer en groupe':'Jouer à deux'}</h2><button class="ibtn" data-a="cancelsetup" aria-label="Fermer">✕</button></div>
   ${tabSeg}
   ${body}
  </div></div>`;
@@ -5560,7 +5743,7 @@ function setupSheetHtml(){
 
 function roomSettingsSheetHtml(){
  if(!ROOM_SET_OPEN||!G)return '';
- const g=ensureShape(G),o=g.players.find(p=>p.id!==me);
+ const g=ensureShape(G),maxP=roomMaxPlayers(g),canMore=g.players.length<maxP,grp=isGroupRoom(g);
  const bubLbl=BUBBLE_STYLES[getBubbleStyle(g)]?.label||'Épuré';
  const expLbl=ROOM_EXP[room]?fmtExpShort(ROOM_EXP[room]):'30 jours d’inactivité';
  const canInstall=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS);
@@ -5568,14 +5751,15 @@ function roomSettingsSheetHtml(){
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Réglages</h2><button class="ibtn" data-a="cancelroomset" aria-label="Fermer">✕</button></div>
   <section class="glist">
+   ${grp?`<button class="row" data-a="openmembers"><span class="nm">Membres du groupe<span class="pv">${g.players.length}/${maxP} personnes</span></span><span class="chev">›</span></button>`:''}
    <button class="row" data-a="openprofile"><span class="nm">Mon cercle de profil<span class="pv">${esc((PROF_STYLES.find(s=>s.id===MY_PROFILE.style)||PROF_STYLES[0]).label)}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="openlook"><span class="nm">Style des bulles<span class="pv">${esc(bubLbl)}</span></span><span class="chev">›</span></button>
-   <button class="row" data-a="openlimits"><span class="nm">Confort &amp; limites<span class="pv">${(g.relation||'couple')==='couple'?'Filtres de cartes et double accord':'Filtres photo, vocal et perso'}</span></span><span class="chev">›</span></button>
+   <button class="row" data-a="openlimits"><span class="nm">Confort &amp; limites<span class="pv">${(g.relation||'couple')==='couple'&&!grp?'Filtres de cartes et double accord':'Filtres photo, vocal et perso'}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="openexp"><span class="nm">Expiration du salon<span class="pv">${esc(expLbl)}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="exportbook"><span class="nm">Exporter les souvenirs<span class="pv">Document PDF local</span></span><span class="chev">›</span></button>
   </section>
   <section class="glist">
-   ${!o?`<button class="row" data-a="shareinvite"><span class="nm">Partager l’invitation</span><span class="chev">›</span></button>`:''}
+   ${canMore?`<button class="row" data-a="shareinvite"><span class="nm">Partager l’invitation</span><span class="chev">›</span></button>`:''}
    <button class="row" data-a="copy"><span class="nm">Copier le lien secret</span><span class="chev">›</span></button>
    ${canInstall?`<button class="row" data-a="installapp"><span class="nm">Installer l’application</span><span class="chev">›</span></button>`:''}
   </section>
@@ -5584,7 +5768,7 @@ function roomSettingsSheetHtml(){
 
 function renderChatSheets(){
  if(room&&VIEW==='chat'&&$('lb-slot')){
-  mountOverlaySlot($('lb-slot'),lightboxHtml()||profileSheetHtml()||profCardSheetHtml()||expSheetHtml()||lookSheetHtml()||roomSettingsSheetHtml()||setupSheetHtml()||limitsSheetHtml()||ritualSheetHtml()||knowMeSheetHtml()||mirrorSheetHtml());
+  mountOverlaySlot($('lb-slot'),lightboxHtml()||membersSheetHtml()||profileSheetHtml()||profCardSheetHtml()||expSheetHtml()||lookSheetHtml()||roomSettingsSheetHtml()||setupSheetHtml()||limitsSheetHtml()||ritualSheetHtml()||knowMeSheetHtml()||mirrorSheetHtml());
  }
 }
 
@@ -5811,13 +5995,13 @@ function profileSheetHtml(){
 
 let CARD_ROOM='',SEEN_CARDS=new Set(),NEW_CARDS=new Map(),SEEN_MSGS=new Set(),NEW_MSGS=new Map();
 function chat(){
- const g=ensureShape(G),o=g.players.find(p=>p.id!==me),s=sk(g),rel=relCfg(g),first=app.dataset.m!==room||app.dataset.v!=='chat'||!$('thread')||!$('panel')||!$('cmp-box')||!$('pin-bar');
+ const g=ensureShape(G),o=g.players.find(p=>p.id!==me),grp=isGroupRoom(g),maxP=roomMaxPlayers(g),s=sk(g),rel=relCfg(g),first=app.dataset.m!==room||app.dataset.v!=='chat'||!$('thread')||!$('panel')||!$('cmp-box')||!$('pin-bar');
  app.dataset.bubble=getBubbleStyle(g);
  if(first){
   app.dataset.m=room;app.dataset.v='chat';app.className='chat';
-  const rom=isRomanticRel(g);
+  const rom=isRomanticRel(g)&&!grp;
   const pulseLbl=rom?'Je pense à toi':'Faire signe';
-  set(`<header class="top"><button class="nav-back" data-a="leave">‹ Duos</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="${pulseLbl}" title="${pulseLbl}">${rom?ICO.heart:ICO.ping}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div id="pin-bar"></div><div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden><input type="file" id="fquest" accept="image/*" hidden>`);
+  set(`<header class="top"><button class="nav-back" data-a="leave">‹ Salons</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="${pulseLbl}" title="${pulseLbl}">${rom?ICO.heart:ICO.ping}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div id="pin-bar"></div><div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden><input type="file" id="fquest" accept="image/*" hidden>`);
   $('thread')?.addEventListener('scroll',updateScrollBtn,{passive:true});
  }
  if(CARD_ROOM!==room){
@@ -5864,10 +6048,10 @@ function chat(){
    pinEl.innerHTML='';
   }
  }
- const cmenuEl=$('cmenu'),menuSig=MENU?'1':'';
+ const cmenuEl=$('cmenu'),menuSig=(MENU?'1':'')+(grp?'g':'d');
  if(cmenuEl&&cmenuEl.dataset.sig!==menuSig){
   cmenuEl.dataset.sig=menuSig;
-  cmenuEl.innerHTML=MENU?`<div class="menu"><button data-a="view:stats">${FLAME}<span>Notre duo</span></button><button data-a="view:space">${ICO.list}<span>Espace à deux</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes &amp; favoris</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><div class="menu-sep"></div><button data-a="openroomset">${ICO.gear}<span>Réglages</span></button></div>`:'';
+  cmenuEl.innerHTML=MENU?`<div class="menu">${grp?`<button data-a="openmembers">${relIcon('famille')}<span>Membres (${g.players.length}/${maxP})</span></button>`:''}<button data-a="view:stats">${FLAME}<span>${grp?'Notre groupe':'Notre duo'}</span></button><button data-a="view:space">${ICO.list}<span>${grp?'Espace partagé':'Espace à deux'}</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes &amp; favoris</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><div class="menu-sep"></div><button data-a="openroomset">${ICO.gear}<span>Réglages</span></button></div>`:'';
  }
  renderChatSheets();
  const starSet=new Set(g.moments.map(x=>x.id));
@@ -5877,7 +6061,10 @@ function chat(){
  let lastLudoIdx=-1;for(let i=dispMsgs.length-1;i>=0;i--){if(dispMsgs[i].k==='ludo'){lastLudoIdx=i;break}}
  let lastPoolIdx=-1;for(let i=dispMsgs.length-1;i>=0;i--){if(dispMsgs[i].k==='pool'){lastPoolIdx=i;break}}
  const yd=prev(s.t);let last='',h='';
- if(!o)h+=`<div class="inv-strip"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${relIcon(g.relation||'couple')}<span>${esc(g.duoName||rel.label)} · Code <b>${room}</b></span></span><div class="inv-acts"><button class="row-act" data-a="copy">Copier</button><button class="row-act" data-a="shareinvite">Partager</button></div></div>`;
+ if(g.players.length<maxP){
+  const capTxt=grp?`${g.players.length}/${maxP} membres · `:'';
+  h+=`<div class="inv-strip"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${relIcon(g.relation||'couple')}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(g.duoName||rel.label)} · ${capTxt}Code <b>${room}</b></span></span><div class="inv-acts"><button class="row-act" data-a="copy">Copier</button><button class="row-act" data-a="shareinvite">Partager</button></div></div>`;
+ }
  dispMsgs.forEach((m,idx)=>{
   const d=dayKey(g.tz,new Date(m.ts));
   if(d!==last){last=d;h+=`<div class="sysm">${d===s.t?'Aujourd’hui':d===yd?'Hier':new Date(m.ts).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:g.tz})}</div>`}
@@ -5894,6 +6081,7 @@ function chat(){
     const isVid=m.kind==='video'||!!m.video;
     if(m.viewed)bodyHtml=`<span class="once-done">${isVid?'Capsule vidéo':'Photo'} vue unique ouverte</span>`;
     else if(m.by===me)bodyHtml=`<span class="once-done">${isVid?'Capsule vue unique envoyée':'Photo vue unique envoyée'}</span>`;
+    else if(m.viewedBy?.[me])bodyHtml=`<span class="once-done">${isVid?'Capsule vidéo':'Photo'} vue unique ouverte</span>`;
     else bodyHtml=`<button class="once-btn" data-a="openonce:${m.id}">${isVid?ICO.video:ICO.cam} Ouvrir ${isVid?'la vidéo':'la photo'} (vue unique)</button>`;
    }else{
     const hasVisual=!!(m.img||m.video);
@@ -5906,7 +6094,9 @@ function chat(){
    const newCls=isNewMsg(m.id)?' is-new':'';
    const sendCls=m._sending?' sending':'';
    const selAttr=m._sending?'':` data-a="selmsg:${m.id}"`;
-   h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}${newCls}${sendCls}"><div class="b ${m.by===me?'me':'th'}"${selAttr}>${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${BTAIL}</div>${m._sending?'':renderReacts(m,starred)}</div>`;
+   const senderObj=m.by!==me?g.players.find(p=>p.id===m.by):null;
+   const senderHdr=grp&&m.by!==me&&!samePrev&&senderObj?`<span class="msender" style="color:${senderColor(g,m.by)}">${esc(senderObj.name)}</span>`:'';
+   h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}${newCls}${sendCls}">${senderHdr}<div class="b ${m.by===me?'me':'th'}"${selAttr}>${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${BTAIL}</div>${m._sending?'':renderReacts(m,starred)}</div>`;
   }else if(m.k==='card'){
    const w=g.players.find(p=>p.id===m.by),th=AMBIANCES[m.theme]?.label;
    const klbl=m.duel?'Duel chrono':m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question';
@@ -5919,19 +6109,34 @@ function chat(){
   }else if(m.k==='quiz'){
    if(m.mode==='know_me'){
     const subs=m.submissions||{},qs=m.questions||[];
-    const both=g.players.length>=2&&g.players.every(pl=>Boolean(subs[pl.id]));
-    const revAt=m.revealAt||0,counting=both&&revAt>Date.now();
+    const respPlayers=g.players.filter(pl=>Boolean(subs[pl.id]));
+    const allIn=g.players.length>=2&&respPlayers.length===g.players.length;
+    const readyShow=Boolean(m.forceReveal||allIn);
+    const revAt=m.revealAt||0,counting=readyShow&&revAt>Date.now();
     let qBody='';
-    if(both&&!counting){
-     const p1=g.players[0],p2=g.players[1],s1=subs[p1.id],s2=subs[p2.id];
-     let c1=0,c2=0;
-     qs.forEach((_,i)=>{if(s1.guess[i]===s2.self[i])c1++;if(s2.guess[i]===s1.self[i])c2++});
-     const pct=qs.length?Math.round(((c1+c2)/(qs.length*2))*100):0;
-     qBody=`<div class="quiz-res"><div class="quiz-pick"><b>${esc(p1.name)}</b>${c1}/${qs.length} justes</div><div class="quiz-pick"><b>${esc(p2.name)}</b>${c2}/${qs.length} justes</div></div><span class="quiz-badge ${pct>=70?'match':'split'}">Score de complicité : ${pct}%</span>`;
+    if(readyShow&&!counting&&respPlayers.length>=2){
+     if(respPlayers.length===2){
+      const p1=respPlayers[0],p2=respPlayers[1],s1=subs[p1.id],s2=subs[p2.id];
+      let c1=0,c2=0;
+      qs.forEach((_,i)=>{if(s1.guess[i]===s2.self[i])c1++;if(s2.guess[i]===s1.self[i])c2++});
+      const pct=qs.length?Math.round(((c1+c2)/(qs.length*2))*100):0;
+      qBody=`<div class="quiz-res"><div class="quiz-pick"><b>${esc(p1.name)}</b>${c1}/${qs.length} justes</div><div class="quiz-pick"><b>${esc(p2.name)}</b>${c2}/${qs.length} justes</div></div><span class="quiz-badge ${pct>=70?'match':'split'}">Score de complicité : ${pct}%</span>`;
+     }else{
+      const rows=respPlayers.map(pl=>{
+       const sb=subs[pl.id];
+       let hits=0,total=0;
+       respPlayers.forEach(peer=>{if(peer.id===pl.id)return;qs.forEach((_,i)=>{total++;if(sb.guess[i]===subs[peer.id].self[i])hits++})});
+       const pct=total?Math.round((hits/total)*100):0;
+       return `<div class="quiz-pick"><b>${esc(pl.name)}</b>${pct}%</div>`;
+      }).join('');
+      qBody=`<div class="quiz-res multi">${rows}</div>`;
+     }
     }else if(counting){
      qBody=`<div class="simul-cd" data-cd="${revAt}">${Math.max(1,Math.ceil((revAt-Date.now())/1000))}</div><p class="mut">Révélation simultanée…</p>`;
     }else if(subs[me]){
-     qBody=`<div class="quiz-wait">Tes réponses sont verrouillées · En attente de ${esc(otherName(g))}</div>`;
+     const waitMsg=grp?`Verrouillé · ${respPlayers.length}/${g.players.length} réponses`:`Tes réponses sont verrouillées · En attente de ${esc(otherName(g))}`;
+     const revBtn=grp&&respPlayers.length>=2?`<button class="btn line sm" style="margin-top:8px" data-a="revealcard:${m.id}">Révéler (${respPlayers.length}/${g.players.length})</button>`:'';
+     qBody=`<div class="quiz-wait">${waitMsg}</div>${revBtn}`;
     }else{
      qBody=`<button class="btn sm" data-a="openknowme:${m.id}">Répondre & deviner (${qs.length})</button>`;
     }
@@ -5952,47 +6157,60 @@ function chat(){
    }
   }else if(m.k==='mirror'){
    const subs=m.submissions||{},axes=m.axes||MIRROR_AXES;
-   const both=g.players.length>=2&&g.players.every(pl=>Boolean(subs[pl.id]));
-   const revAt=m.revealAt||0,counting=both&&revAt>Date.now();
+   const respPlayers=g.players.filter(pl=>Boolean(subs[pl.id]));
+   const allIn=g.players.length>=2&&respPlayers.length===g.players.length;
+   const readyShow=Boolean(m.forceReveal||allIn);
+   const revAt=m.revealAt||0,counting=readyShow&&revAt>Date.now();
    let mBody='';
-   if(both&&!counting){
-    const p1=g.players[0],p2=g.players[1],s1=subs[p1.id],s2=subs[p2.id];
+   if(readyShow&&!counting&&respPlayers.length>=2){
     const lbl=(ax,v)=>v===0?ax.a:v===2?ax.b:'Entre les 2';
-    mBody=`<div style="display:grid;gap:6px">${axes.slice(0,4).map(ax=>{
-     const vSelf=s1.self[ax.id]??1,vOther=s2.other[ax.id]??1,gap=Math.abs(vSelf-vOther);
-     return `<div class="mirror-row"><b>${esc(ax.a)} ↔ ${esc(ax.b)}</b><span>${esc(p1.name)} se voit « ${esc(lbl(ax,vSelf))} » · ${esc(p2.name)} voit « ${esc(lbl(ax,vOther))} »</span><span class="mirror-gap${gap===0?' ok':''}">${gap===0?'Alignement parfait ✓':'Angle mort détecté'}</span></div>`;
-    }).join('')}</div>`;
+    if(respPlayers.length===2){
+     const p1=respPlayers[0],p2=respPlayers[1],s1=subs[p1.id],s2=subs[p2.id];
+     mBody=`<div style="display:grid;gap:6px">${axes.slice(0,4).map(ax=>{
+      const vSelf=s1.self[ax.id]??1,vOther=s2.other[ax.id]??1,gap=Math.abs(vSelf-vOther);
+      return `<div class="mirror-row"><b>${esc(ax.a)} ↔ ${esc(ax.b)}</b><span>${esc(p1.name)} se voit « ${esc(lbl(ax,vSelf))} » · ${esc(p2.name)} voit « ${esc(lbl(ax,vOther))} »</span><span class="mirror-gap${gap===0?' ok':''}">${gap===0?'Alignement parfait ✓':'Angle mort détecté'}</span></div>`;
+     }).join('')}</div>`;
+    }else{
+     mBody=`<div style="display:grid;gap:6px">${axes.slice(0,4).map(ax=>`<div class="mirror-row"><b>${esc(ax.a)} ↔ ${esc(ax.b)}</b><span>${respPlayers.map(pl=>`${esc(pl.name)} : ${esc(lbl(ax,subs[pl.id].self[ax.id]??1))}`).join(' · ')}</span></div>`).join('')}</div>`;
+    }
    }else if(counting){
     mBody=`<div class="simul-cd" data-cd="${revAt}">${Math.max(1,Math.ceil((revAt-Date.now())/1000))}</div><p class="mut">Révélation simultanée…</p>`;
    }else if(subs[me]){
-    mBody=`<div class="quiz-wait">Réponses verrouillées · En attente de ${esc(otherName(g))}</div>`;
+    const waitMsg=grp?`Verrouillé · ${respPlayers.length}/${g.players.length} réponses`:`Réponses verrouillées · En attente de ${esc(otherName(g))}`;
+    const revBtn=grp&&respPlayers.length>=2?`<button class="btn line sm" style="margin-top:8px" data-a="revealcard:${m.id}">Révéler (${respPlayers.length}/${g.players.length})</button>`:'';
+    mBody=`<div class="quiz-wait">${waitMsg}</div>${revBtn}`;
    }else{
     mBody=`<button class="btn sm" data-a="openmirror:${m.id}">Compléter Le Miroir</button>`;
    }
    h+=`<div class="cardw"><div class="cardm" data-a="selmsg:${m.id}"><p class="eyebrow">Le Miroir · Angles morts</p><p class="q">Comment chacun se perçoit vs l’autre</p>${mBody}</div>${renderReacts(m,starred)}</div>`;
   }else if(m.k==='blackcard'){
-   const step=m.step||0,sp=g.players[step]?.name||otherName(g);
+   const step=m.step||0,totalSteps=Math.max(2,g.players.length),sp=g.players[step]?.name||otherName(g);
    const rOpts=['Merci pour ta confiance','Je te comprends','Prenons un moment'];
    const rList=Object.entries(m.react||{}).map(([pid,txt])=>`<span class="rel-pill">${esc(g.players.find(p=>p.id===pid)?.name||'')}: ${esc(txt)}</span>`).join('');
-   const isBcLive=step<2||Object.keys(m.react||{}).length<g.players.length;
+   const isBcLive=step<totalSteps||Object.keys(m.react||{}).length<g.players.length;
    const isBcNew=isNewCard(m.id);
    let bcFoot='';
-   if(step<2){
-    bcFoot=`<div style="display:flex;justify-content:center;align-items:center;gap:10px"><span class="rel-pill">Parole : ${esc(sp)}</span><b data-bctimer="${m.startedAt||Date.now()}">3:00</b></div><button class="btn sm" data-a="blacknext:${m.id}">${step===0?'Passer la parole à l’autre':'Passer aux réactions'}</button>`;
+   if(step<totalSteps){
+    const nextLbl=step<totalSteps-1?(grp?`Parole suivante (${step+2}/${totalSteps})`:'Passer la parole à l’autre'):'Passer aux réactions';
+    bcFoot=`<div style="display:flex;justify-content:center;align-items:center;gap:10px"><span class="rel-pill">Parole : ${esc(sp)}</span><b data-bctimer="${m.startedAt||Date.now()}">3:00</b></div><button class="btn sm" data-a="blacknext:${m.id}">${nextLbl}</button>`;
    }else{
     bcFoot=`<p class="mut" style="color:rgba(255,255,255,.7);font-size:12px">Réaction douce obligatoire</p><div class="black-reacts">${rOpts.map(opt=>`<button class="${m.react?.[me]===opt?'on':''}" data-a="blackreact:${m.id}|${opt}">${esc(opt)}</button>`).join('')}</div>${rList?`<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap">${rList}</div>`:''}`;
    }
    h+=`<div class="cardw"><div class="black-card${isBcLive?' live':''}${isBcNew?' is-new':''}"><p class="eyebrow">La Carte Noire · 1× / mois</p><p class="q">“${esc(m.t)}”</p>${bcFoot}</div></div>`;
   }else if(m.k==='quest'){
-   const subs=m.submissions||{},both=g.players.length>=2&&g.players.every(pl=>Boolean(subs[pl.id]));
-   const revAt=m.revealAt||0,counting=both&&revAt>Date.now();
+   const subs=m.submissions||{},respPlayers=g.players.filter(pl=>Boolean(subs[pl.id]));
+   const allIn=g.players.length>=2&&respPlayers.length===g.players.length;
+   const readyShow=Boolean(m.forceReveal||allIn);
+   const revAt=m.revealAt||0,counting=readyShow&&revAt>Date.now();
    let qFoot='';
-   if(both&&!counting){
-    qFoot=`<div class="grid2">${g.players.map(pl=>{const sb=subs[pl.id];const qImg=sb.img?safeMediaSrc(sb.img,'img'):'';return `<div class="mirror-row"><b>${esc(pl.name)}</b>${qImg?`<img class="bet-proof" src="${esc(qImg)}" alt="Quête">`:''}${sb.text?`<span>${esc(sb.text)}</span>`:''}</div>`}).join('')}</div>`;
+   if(readyShow&&!counting&&respPlayers.length>=2){
+    qFoot=`<div class="grid2">${respPlayers.map(pl=>{const sb=subs[pl.id];const qImg=sb.img?safeMediaSrc(sb.img,'img'):'';return `<div class="mirror-row"><b>${esc(pl.name)}</b>${qImg?`<img class="bet-proof" src="${esc(qImg)}" alt="Quête">`:''}${sb.text?`<span>${esc(sb.text)}</span>`:''}</div>`}).join('')}</div>`;
    }else if(counting){
     qFoot=`<div class="simul-cd" data-cd="${revAt}">${Math.max(1,Math.ceil((revAt-Date.now())/1000))}</div><p class="mut">Révélation simultanée…</p>`;
    }else if(subs[me]){
-    qFoot=`<div class="quiz-wait">Ta preuve est verrouillée · En attente de ${esc(otherName(g))}</div>`;
+    const waitMsg=grp?`Verrouillé · ${respPlayers.length}/${g.players.length} preuves`:`Ta preuve est verrouillée · En attente de ${esc(otherName(g))}`;
+    const revBtn=grp&&respPlayers.length>=2?`<button class="btn line sm" style="margin-top:8px" data-a="revealcard:${m.id}">Révéler (${respPlayers.length}/${g.players.length})</button>`:'';
+    qFoot=`<div class="quiz-wait">${waitMsg}</div>${revBtn}`;
    }else{
     const txtBar=`<div class="join-bar"><input id="qtxt-${m.id}" maxlength="220" placeholder="Ta réponse ou indice…"><button class="jbtn" data-a="submitquesttext:${m.id}">Valider</button></div>`;
     qFoot=m.needsPhoto?`<button class="btn sm" data-a="pickquestphoto:${m.id}">${ICO.cam} Prendre / choisir une photo</button>${txtBar}`:txtBar;
@@ -6138,6 +6356,7 @@ window.__duovaAndroidBack=()=>{
  if(CREATE_OPEN){ACT.cancelcreate();return 'handled'}
  if(LIMITS_OPEN){ACT.cancellimits();return 'handled'}
  if(RITUAL_OPEN){ACT.cancelritual();return 'handled'}
+ if(MEMBERS_OPEN){ACT.cancelmembers();return 'handled'}
  if(KNOWME_ID){ACT.cancelknowme();return 'handled'}
  if(MIRROR_ID){ACT.cancelmirror();return 'handled'}
  if(QUEST_ID){QUEST_ID=null;render();return 'handled'}

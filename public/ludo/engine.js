@@ -84,39 +84,52 @@ export function computeMovePath(colorIdx, pawnIdx, fromStep, toStep) {
 export function createGame({ mode = 'ai2', playerNames = [], playerIds = [] } = {}) {
   // Modes:
   // 'duo'    (Online 2P inside DUOVA room: Rouge vs Or)
+  // 'group'  (Online 2..4P inside DUOVA group room)
   // 'ai2'    (Red human vs Gold AI)
   // 'ai4'    (Red human vs 3 AI)
   // 'local2' (Red vs Gold on same screen)
   // 'local4' (all 4 humans on same screen)
-  const seats =
-    mode === 'duo'
-      ? [
-          { colorIdx: 0, label: playerNames[0] || 'Joueur 1', pid: playerIds[0] || null, isAI: false },
-          { colorIdx: 2, label: playerNames[1] || 'Partenaire', pid: playerIds[1] || null, isAI: false },
-        ]
-      : mode === 'ai2'
-      ? [
-          { colorIdx: 0, label: playerNames[0] || 'Vous', pid: playerIds[0] || null, isAI: false },
-          { colorIdx: 2, label: playerNames[1] || 'Studio IA', pid: null, isAI: true },
-        ]
-      : mode === 'local2'
-      ? [
-          { colorIdx: 0, label: playerNames[0] || 'Joueur 1', pid: null, isAI: false },
-          { colorIdx: 2, label: playerNames[1] || 'Joueur 2', pid: null, isAI: false },
-        ]
-      : mode === 'local4'
-      ? [
-          { colorIdx: 0, label: playerNames[0] || 'Rouge', pid: null, isAI: false },
-          { colorIdx: 1, label: playerNames[1] || 'Vert', pid: null, isAI: false },
-          { colorIdx: 2, label: playerNames[2] || 'Or', pid: null, isAI: false },
-          { colorIdx: 3, label: playerNames[3] || 'Bleu', pid: null, isAI: false },
-        ]
-      : [
-          { colorIdx: 0, label: playerNames[0] || 'Vous', pid: playerIds[0] || null, isAI: false },
-          { colorIdx: 1, label: 'Bot Vert', pid: null, isAI: true },
-          { colorIdx: 2, label: 'Bot Or', pid: null, isAI: true },
-          { colorIdx: 3, label: 'Bot Bleu', pid: null, isAI: true },
-        ];
+  let seats;
+  if (mode === 'group') {
+    const count = Math.min(4, Math.max(2, Math.max(playerNames.length, playerIds.length)));
+    const colorOrder = count === 2 ? [0, 2] : count === 3 ? [0, 1, 2] : [0, 1, 2, 3];
+    seats = colorOrder.map((colorIdx, idx) => ({
+      colorIdx,
+      label: playerNames[idx] || COLORS[colorIdx].name,
+      pid: playerIds[idx] || null,
+      isAI: false,
+    }));
+  } else {
+    seats =
+      mode === 'duo'
+        ? [
+            { colorIdx: 0, label: playerNames[0] || 'Joueur 1', pid: playerIds[0] || null, isAI: false },
+            { colorIdx: 2, label: playerNames[1] || 'Partenaire', pid: playerIds[1] || null, isAI: false },
+          ]
+        : mode === 'ai2'
+        ? [
+            { colorIdx: 0, label: playerNames[0] || 'Vous', pid: playerIds[0] || null, isAI: false },
+            { colorIdx: 2, label: playerNames[1] || 'Studio IA', pid: null, isAI: true },
+          ]
+        : mode === 'local2'
+        ? [
+            { colorIdx: 0, label: playerNames[0] || 'Joueur 1', pid: null, isAI: false },
+            { colorIdx: 2, label: playerNames[1] || 'Joueur 2', pid: null, isAI: false },
+          ]
+        : mode === 'local4'
+        ? [
+            { colorIdx: 0, label: playerNames[0] || 'Rouge', pid: null, isAI: false },
+            { colorIdx: 1, label: playerNames[1] || 'Vert', pid: null, isAI: false },
+            { colorIdx: 2, label: playerNames[2] || 'Or', pid: null, isAI: false },
+            { colorIdx: 3, label: playerNames[3] || 'Bleu', pid: null, isAI: false },
+          ]
+        : [
+            { colorIdx: 0, label: playerNames[0] || 'Vous', pid: playerIds[0] || null, isAI: false },
+            { colorIdx: 1, label: 'Bot Vert', pid: null, isAI: true },
+            { colorIdx: 2, label: 'Bot Or', pid: null, isAI: true },
+            { colorIdx: 3, label: 'Bot Bleu', pid: null, isAI: true },
+          ];
+  }
 
   const players = seats.map((s, seatIdx) => ({
     seatIdx,

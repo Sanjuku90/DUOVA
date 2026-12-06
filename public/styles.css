@@ -7597,3 +7597,73 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   .pst-tbtn:active,.pst-tab:active,.who-av-btn:active,
   .acct-ban-btn:active,.pcard-av-btn:not(.static):active{transform:none !important}
 }
+
+/* Group rooms (3 to 10 members) */
+.gstack-btn{
+  padding:0;
+  border:0;
+  background:none;
+  cursor:pointer;
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+}
+.gstack{
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+}
+.gstack .pav,.gstack-home .pav{
+  box-shadow:0 0 0 2px var(--bg);
+}
+.gstack .pav + .pav{
+  margin-left:-10px;
+}
+.gstack-home{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  width:42px;
+  height:36px;
+  flex:none;
+}
+.gstack-home .pav{
+  width:28px !important;
+  height:28px !important;
+  --pav-sz:28px;
+  font-size:11px !important;
+}
+.gstack-home .pav + .pav{
+  margin-left:-12px;
+}
+.home-badges{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  flex:none;
+}
+.msender{
+  display:block;
+  font-size:11.5px;
+  font-weight:700;
+  letter-spacing:.01em;
+  padding:0 10px 1px;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.quiz-res.multi{
+  grid-template-columns:repeat(auto-fit,minmax(108px,1fr));
+}
+.ludo-players.multi{
+  grid-template-columns:repeat(auto-fit,minmax(140px,1fr));
+}
+.pool-opp-picks{
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-top:6px;
+}
+

@@ -123,3 +123,30 @@ test('computeMovePath calcule chaque case intermédiaire pour l’animation 2D',
   assert.deepEqual(hopPath[0], TRACK_COORDS[2]);
   assert.deepEqual(hopPath[3], TRACK_COORDS[5]);
 });
+
+test('mode group gère 3 à 4 joueurs en ligne avec leurs couleurs et rotation des tours', () => {
+  const g3 = createGame({
+    mode: 'group',
+    playerNames: ['Alice', 'Bob', 'Chloé'],
+    playerIds: ['p1', 'p2', 'p3'],
+  });
+  assert.equal(g3.players.length, 3);
+  assert.deepEqual(g3.players.map((p) => p.colorIdx), [0, 1, 2]);
+  assert.deepEqual(g3.players.map((p) => p.pid), ['p1', 'p2', 'p3']);
+
+  rollDice(g3, 2); // pas de coup légal -> passe au siège 1
+  assert.equal(g3.turnSeat, 1);
+  rollDice(g3, 3); // passe au siège 2
+  assert.equal(g3.turnSeat, 2);
+  rollDice(g3, 4); // revient au siège 0
+  assert.equal(g3.turnSeat, 0);
+
+  const g4 = createGame({
+    mode: 'group',
+    playerNames: ['A', 'B', 'C', 'D', 'E'],
+    playerIds: ['p1', 'p2', 'p3', 'p4', 'p5'],
+  });
+  assert.equal(g4.players.length, 4);
+  assert.deepEqual(g4.players.map((p) => p.colorIdx), [0, 1, 2, 3]);
+});
+

@@ -39,41 +39,73 @@ async function shareRecapPng(msgId) {
   ctx.fillText('DUOVA · ' + rel.label.toUpperCase(), 450, 118);
   ctx.fillStyle = '#ffffff';
   ctx.font = '600 54px Fraunces,Georgia,serif';
-  ctx.fillText(g.duoName || 'Notre Duo', 450, 192);
+  const grp = typeof isGroupRoom === 'function' ? isGroupRoom(g) : (g.players || []).length > 2;
+  ctx.fillText(g.duoName || (grp ? 'Notre Groupe' : 'Notre Duo'), 450, 192);
   ctx.fillStyle = 'rgba(255,255,255,0.68)';
   ctx.font = '500 26px "Plus Jakarta Sans",sans-serif';
   ctx.fillText(m.t || 'Partie terminée', 450, 256);
-  const sc = m.scores || [];
-  sc.forEach((s, idx) => {
-    const bx = idx === 0 ? 110 : 490;
-    const bw = 300;
-    ctx.fillStyle = 'rgba(255,255,255,0.06)';
-    ctx.fillRect(bx, 320, bw, 190);
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(bx, 320, bw, 190);
-    ctx.fillStyle = rel.accent || '#d8b878';
-    ctx.font = '700 66px "Plus Jakarta Sans",sans-serif';
-    ctx.fillText(String(s.score || 0) + ' pts', bx + bw / 2, 425);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '600 26px "Plus Jakarta Sans",sans-serif';
-    ctx.fillText(s.name || '', bx + bw / 2, 475);
-  });
+  const sc = (m.scores || []).slice(0, 10);
+  let trophiesTop = 600;
+  if (sc.length <= 2) {
+    sc.forEach((s, idx) => {
+      const bx = sc.length === 1 ? 300 : idx === 0 ? 110 : 490;
+      const bw = 300;
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(bx, 320, bw, 190);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, 320, bw, 190);
+      ctx.fillStyle = rel.accent || '#d8b878';
+      ctx.font = '700 66px "Plus Jakarta Sans",sans-serif';
+      ctx.fillText(String(s.score || 0) + ' pts', bx + bw / 2, 425);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '600 26px "Plus Jakarta Sans",sans-serif';
+      ctx.fillText(String(s.name || '').slice(0, 16), bx + bw / 2, 475);
+    });
+  } else {
+    const cols = sc.length <= 4 ? 2 : 3;
+    const gap = 18;
+    const bw = cols === 2 ? 330 : 214;
+    const totalW = cols * bw + (cols - 1) * gap;
+    const startX = (900 - totalW) / 2;
+    const bh = sc.length <= 6 ? 116 : 86;
+    const rowGap = 14;
+    const rows = Math.ceil(sc.length / cols);
+    sc.forEach((s, idx) => {
+      const col = idx % cols;
+      const row = Math.floor(idx / cols);
+      const bx = startX + col * (bw + gap);
+      const by = 296 + row * (bh + rowGap);
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = rel.accent || '#d8b878';
+      ctx.font = bh >= 100 ? '700 40px "Plus Jakarta Sans",sans-serif' : '700 30px "Plus Jakarta Sans",sans-serif';
+      ctx.fillText(String(s.score || 0) + ' pts', bx + bw / 2, by + (bh >= 100 ? 54 : 40));
+      ctx.fillStyle = '#ffffff';
+      ctx.font = bh >= 100 ? '600 22px "Plus Jakarta Sans",sans-serif' : '600 18px "Plus Jakarta Sans",sans-serif';
+      ctx.fillText(String(s.name || '').slice(0, 14), bx + bw / 2, by + bh - 20);
+    });
+    trophiesTop = Math.min(735, 296 + rows * (bh + rowGap) + 34);
+  }
   const trophies = m.trophies || [];
   if (trophies.length) {
     ctx.fillStyle = rel.accent || '#d8b878';
     ctx.font = '700 22px "Plus Jakarta Sans",sans-serif';
-    ctx.fillText('TROPHÉES DE LA PARTIE', 450, 600);
-    trophies.forEach((tr, i) => {
-      const y = 650 + i * 105;
+    ctx.fillText('TROPHÉES DE LA PARTIE', 450, trophiesTop);
+    const maxTrophies = trophiesTop > 650 ? Math.min(trophies.length, 2) : trophies.length;
+    trophies.slice(0, maxTrophies).forEach((tr, i) => {
+      const y = trophiesTop + 36 + i * 96;
       ctx.fillStyle = 'rgba(255,255,255,0.05)';
-      ctx.fillRect(110, y, 680, 82);
+      ctx.fillRect(110, y, 680, 78);
       ctx.fillStyle = 'rgba(255,255,255,0.65)';
       ctx.font = '500 20px "Plus Jakarta Sans",sans-serif';
-      ctx.fillText(tr.title, 450, y + 30);
+      ctx.fillText(tr.title, 450, y + 28);
       ctx.fillStyle = '#ffffff';
-      ctx.font = '700 28px "Plus Jakarta Sans",sans-serif';
-      ctx.fillText(tr.winner, 450, y + 64);
+      ctx.font = '700 26px "Plus Jakarta Sans",sans-serif';
+      ctx.fillText(tr.winner, 450, y + 60);
     });
   }
   const skInfo = sk(g);
@@ -198,13 +230,17 @@ function exportBookPdf() {
       ctx.fillText('LE LIVRE DU LIEN · DUOVA', W / 2, 180);
       ctx.fillStyle = '#ffffff';
       ctx.font = '600 78px Fraunces,Georgia,serif';
-      ctx.fillText(g.duoName || 'Notre Duo', W / 2, 360);
+      const grp = typeof isGroupRoom === 'function' ? isGroupRoom(g) : (g.players || []).length > 2;
+      ctx.fillText(g.duoName || (grp ? 'Notre Groupe' : 'Notre Duo'), W / 2, 360);
       ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      ctx.font = '500 34px "Plus Jakarta Sans",sans-serif';
-      ctx.fillText(g.players.map((p) => p.name).join(' & '), W / 2, 440);
+      ctx.font = '500 32px "Plus Jakarta Sans",sans-serif';
+      const namesStr = g.players.length <= 2
+        ? g.players.map((p) => p.name).join(' & ')
+        : g.players.map((p) => p.name).join(', ');
+      const nextY = drawWrappedText(ctx, namesStr, W / 2, 440, W - 260, 44, 3);
       ctx.fillStyle = rel.accent || '#d8b878';
       ctx.font = '600 28px "Plus Jakarta Sans",sans-serif';
-      ctx.fillText(`${rel.label} · Niveau ${lvl.label}`, W / 2, 530);
+      ctx.fillText(`${rel.label} · Niveau ${lvl.label}`, W / 2, Math.max(530, nextY + 34));
       const boxes = [
         ['Flamme actuelle', skInfo.n + ' jours'],
         ['Record', String(g.streak.best || 0) + ' jours'],

@@ -436,4 +436,154 @@ test('FCM Android : enregistrement, validation token, autorisation et suppressio
   assert.equal(delRes.status, 200);
 });
 
+test('salons de groupe : capacité max 10 personnes, preview dynamique, refus au 11e membre et duo limité à 2', { skip: !hasDeps }, async () => {
+  const joinToken = 'shared-group-join-token-abcdef123456';
+  const code = 'GRP10';
+  const creatorId = 'grp-p1';
+  const creatorSec = 'grp-secret-1-abcdef1234567890';
+  const creatorHdrs = {
+    'content-type': 'application/json',
+    'x-duova-pid': creatorId,
+    'x-duova-secret': creatorSec,
+    'x-duova-join': joinToken,
+  };
+
+  const createRes = await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: creatorHdrs,
+    body: JSON.stringify({
+      code,
+      state: {
+        players: [{ id: creatorId, name: 'Membre1' }],
+        maxPlayers: 10,
+        host: creatorId,
+        rev: 1,
+        msgs: [],
+      },
+    }),
+  });
+  assert.equal(createRes.status, 201);
+
+  let players = [{ id: creatorId, name: 'Membre1' }];
+  let rev = 1;
+
+  for (let i = 2; i <= 10; i++) {
+    const pid = `grp-p${i}`;
+    const sec = `grp-secret-${i}-abcdef1234567890`;
+    const pvRes = await fetch(`${base}/api/rooms/${code}/preview`, {
+      headers: { 'x-duova-pid': pid, 'x-duova-secret': sec, 'x-duova-join': joinToken },
+    });
+    assert.equal(pvRes.status, 200);
+    const pv = await pvRes.json();
+    assert.equal(pv.status, 'open');
+    assert.equal(pv.isGroup, true);
+    assert.equal(pv.maxPlayers, 10);
+    assert.equal(pv.memberCount, i - 1);
+
+    const nextPlayers = [...players, { id: pid, name: `Membre${i}` }];
+    const putRes = await fetch(`${base}/api/rooms/${code}`, {
+      method: 'PUT',
+      headers: {
+        'content-type': 'application/json',
+        'x-duova-pid': pid,
+        'x-duova-secret': sec,
+        'x-duova-join': joinToken,
+      },
+      body: JSON.stringify({
+        rev,
+        state: { players: nextPlayers, maxPlayers: 10, host: creatorId, rev: rev + 1, msgs: [] },
+      }),
+    });
+    assert.equal(putRes.status, 200, `le membre ${i} devrait pouvoir rejoindre le groupe`);
+    players = nextPlayers;
+    rev += 1;
+  }
+
+  // Le 11e membre est refusé (preview 409 full, PUT 403)
+  const p11 = 'grp-p11';
+  const sec11 = 'grp-secret-11-abcdef1234567890';
+  const pv11 = await fetch(`${base}/api/rooms/${code}/preview`, {
+    headers: { 'x-duova-pid': p11, 'x-duova-secret': sec11, 'x-duova-join': joinToken },
+  });
+  assert.equal(pv11.status, 409);
+  const pv11Body = await pv11.json();
+  assert.equal(pv11Body.status, 'full');
+  assert.equal(pv11Body.maxPlayers, 10);
+  assert.equal(pv11Body.memberCount, 10);
+
+  const get11 = await fetch(`${base}/api/rooms/${code}`, {
+    headers: { 'x-duova-pid': p11, 'x-duova-secret': sec11, 'x-duova-join': joinToken },
+  });
+  assert.equal(get11.status, 403);
+
+  const put11 = await fetch(`${base}/api/rooms/${code}`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      'x-duova-pid': p11,
+      'x-duova-secret': sec11,
+      'x-duova-join': joinToken,
+    },
+    body: JSON.stringify({
+      rev,
+      state: { players: [...players, { id: p11, name: 'Membre11' }], maxPlayers: 10, host: creatorId, rev: rev + 1, msgs: [] },
+    }),
+  });
+  assert.equal(put11.status, 400);
+
+  // Un duo classique (maxPlayers: 2) reste bloqué à 2 membres
+  const duoCode = 'DUO02';
+  const d1 = 'duo-p1';
+  const d1Sec = 'duo-secret-1-abcdef1234567890';
+  const dJoin = 'duo-join-token-abcdef12345678';
+  assert.equal((await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': d1, 'x-duova-secret': d1Sec, 'x-duova-join': dJoin },
+    body: JSON.stringify({ code: duoCode, state: { players: [{ id: d1, name: 'D1' }], maxPlayers: 2, host: d1, rev: 1, msgs: [] } }),
+  })).status, 201);
+
+  assert.equal((await fetch(`${base}/api/rooms/${duoCode}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': 'duo-p2', 'x-duova-secret': 'duo-secret-2-abcdef1234567890', 'x-duova-join': dJoin },
+    body: JSON.stringify({ rev: 1, state: { players: [{ id: d1, name: 'D1' }, { id: 'duo-p2', name: 'D2' }], maxPlayers: 2, host: d1, rev: 2, msgs: [] } }),
+  })).status, 200);
+
+  const pvDuo3 = await fetch(`${base}/api/rooms/${duoCode}/preview`, {
+    headers: { 'x-duova-pid': 'duo-p3', 'x-duova-secret': 'duo-secret-3-abcdef1234567890', 'x-duova-join': dJoin },
+  });
+  assert.equal(pvDuo3.status, 409);
+
+  // Salon chiffré E2EE en groupe : préserve maxPlayers=10 et accepte un 3e membre
+  const encCode = 'E2EGR';
+  const eJoin = 'e2e-join-token-abcdef12345678';
+  assert.equal((await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': 'ep1', 'x-duova-secret': 'esec1-abcdef123456789012345', 'x-duova-join': eJoin },
+    body: JSON.stringify({ code: encCode, state: { rev: 1, players: [{ id: 'ep1', name: 'E1' }], maxPlayers: 10, host: 'ep1', cipher: { v: 1, iv: 'abcdefghijklmnop', ct: 'abcdefghijklmnopqrstuvwx' } } }),
+  })).status, 201);
+
+  assert.equal((await fetch(`${base}/api/rooms/${encCode}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': 'ep2', 'x-duova-secret': 'esec2-abcdef123456789012345', 'x-duova-join': eJoin },
+    body: JSON.stringify({ rev: 1, state: { rev: 2, players: [{ id: 'ep1', name: 'E1' }, { id: 'ep2', name: 'E2' }], maxPlayers: 10, host: 'ep1', cipher: { v: 1, iv: 'abcdefghijklmnop', ct: 'abcdefghijklmnopqrstuvwy' } } }),
+  })).status, 200);
+
+  const pvE3 = await fetch(`${base}/api/rooms/${encCode}/preview`, {
+    headers: { 'x-duova-pid': 'ep3', 'x-duova-secret': 'esec3-abcdef123456789012345', 'x-duova-join': eJoin },
+  });
+  assert.equal(pvE3.status, 200);
+  const pvE3Body = await pvE3.json();
+  assert.equal(pvE3Body.status, 'open');
+  assert.equal(pvE3Body.maxPlayers, 10);
+  assert.equal(pvE3Body.memberCount, 2);
+
+  const putE3 = await fetch(`${base}/api/rooms/${encCode}`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': 'ep3', 'x-duova-secret': 'esec3-abcdef123456789012345', 'x-duova-join': eJoin },
+    body: JSON.stringify({ rev: 2, state: { rev: 3, players: [{ id: 'ep1', name: 'E1' }, { id: 'ep2', name: 'E2' }, { id: 'ep3', name: 'E3' }], maxPlayers: 10, host: 'ep1', cipher: { v: 1, iv: 'abcdefghijklmnop', ct: 'abcdefghijklmnopqrstuvwz' } } }),
+  });
+  assert.equal(putE3.status, 200);
+});
+
+
 

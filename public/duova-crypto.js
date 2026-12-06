@@ -75,7 +75,9 @@ async function encryptRoomState(g, rkey) {
   if (!rkey || !window.crypto?.subtle) return g;
   const key = await deriveE2eeKey(rkey);
   const iv = crypto.getRandomValues(new Uint8Array(12));
+  const maxPlayers = Math.min(10, Math.max(g.players?.length || 2, Number(g.maxPlayers) || 2));
   const payload = {
+    maxPlayers,
     tz: g.tz,
     msgs: g.msgs,
     game: g.game,
@@ -132,6 +134,7 @@ async function encryptRoomState(g, rkey) {
   return {
     rev: g.rev || 0,
     players: g.players,
+    maxPlayers,
     host: g.host,
     cipher: {
       v: 1,
@@ -158,7 +161,7 @@ async function decryptRoomState(s, rkey) {
     b64Dec(s.cipher.ct)
   );
   const dec = JSON.parse(new TextDecoder().decode(pt));
-  const raw = { rev: s.rev || 0, players: s.players || [], host: s.host, ...dec };
+  const raw = { rev: s.rev || 0, players: s.players || [], maxPlayers: s.maxPlayers || dec.maxPlayers || 2, host: s.host, ...dec };
   return typeof ensureShape === 'function' ? ensureShape(raw) : raw;
 }
 
