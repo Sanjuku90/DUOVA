@@ -50,14 +50,27 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: DuovaPrefs
     private lateinit var rootLayout: FrameLayout
     private lateinit var webView: WebView
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val otaClient = OkHttpClient.Builder()
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+    private val otaRootDir by lazy { File(filesDir, "ota_cache").apply { mkdirs() } }
+    @Volatile
+    private var otaSyncInFlight = false
+    @Volatile
+    private var lastOtaCheckAt = 0L
 
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingCameraOutputUri: Uri? = null
@@ -215,6 +228,7 @@ class MainActivity : ComponentActivity() {
         webView.loadUrl(initialUrl)
 
         requestNotificationsOnLaunchIfNeeded()
+        checkAndSyncOtaBundle(force = true)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -262,6 +276,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         DuovaPushRegistrar.syncToken(applicationContext)
+        checkAndSyncOtaBundle(force = false)
     }
 
     override fun onPause() {
@@ -412,7 +427,9 @@ class MainActivity : ComponentActivity() {
             }
 
             val path = uri.path ?: "/"
-            if (path.startsWith("/api/") || path == "/healthz" || path.startsWith("/_duova-studio")) {
+            if (path.startsWith("/api/") || path == "/healthz" || path.startsWith("/_duova-studio") ||
+                path == "/download" || path == "/download/" || path == "/apk" || path == "/apk/"
+            ) {
                 return null
             }
 
@@ -432,14 +449,28 @@ class MainActivity : ComponentActivity() {
             }
 
             val assetPath = resolveAssetPath(path) ?: return null
+            val mime = mimeTypeFor(assetPath)
+            val encoding = if (isTextMime(mime)) "utf-8" else null
+            val headers = mapOf(
+                "Cache-Control" to "no-store",
+                "Access-Control-Allow-Origin" to "*"
+            )
+
+            val activeOtaBuild = prefs.getOtaBuild()
+            if (activeOtaBuild.isNotBlank()) {
+                val otaRel = assetPath.removePrefix("duova/")
+                val otaFile = File(File(otaRootDir, activeOtaBuild), otaRel)
+                if (otaFile.isFile && otaFile.length() > 0L) {
+                    return try {
+                        WebResourceResponse(mime, encoding, 200, "OK", headers, FileInputStream(otaFile))
+                    } catch (_: IOException) {
+                        null
+                    }
+                }
+            }
+
             return try {
                 val stream = assets.open(assetPath)
-                val mime = mimeTypeFor(assetPath)
-                val encoding = if (isTextMime(mime)) "utf-8" else null
-                val headers = mapOf(
-                    "Cache-Control" to "no-store",
-                    "Access-Control-Allow-Origin" to "*"
-                )
                 WebResourceResponse(mime, encoding, 200, "OK", headers, stream)
             } catch (_: IOException) {
                 null
@@ -826,6 +857,151 @@ class MainActivity : ComponentActivity() {
                     v.vibrate(VibrationEffect.createOneShot(dur, VibrationEffect.DEFAULT_AMPLITUDE))
                 }
             } catch (_: Exception) {
+            }
+        }
+
+        @JavascriptInterface
+        fun getAppVersionJson(): String {
+            return JSONObject()
+                .put("versionName", BuildConfig.VERSION_NAME)
+                .put("versionCode", BuildConfig.VERSION_CODE)
+                .put("otaBuild", prefs.getOtaBuild())
+                .toString()
+        }
+
+        @JavascriptInterface
+        fun checkOtaNow() {
+            checkAndSyncOtaBundle(force = true)
+        }
+
+        @JavascriptInterface
+        fun openUrl(url: String) {
+            openExternalUrl(url)
+        }
+    }
+
+    private fun checkAndSyncOtaBundle(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastOtaCheckAt < 90_000L) return
+        if (otaSyncInFlight) return
+        otaSyncInFlight = true
+        lastOtaCheckAt = now
+
+        ioScope.launch {
+            try {
+                val baseUrl = prefs.getServerUrl().trimEnd('/')
+                if (!baseUrl.startsWith("https://") && !baseUrl.startsWith("http://")) return@launch
+
+                val verReq = Request.Builder()
+                    .url("$baseUrl/api/version")
+                    .header("X-Duova-Pid", prefs.getPlayerId())
+                    .header("X-Duova-Apk", "1")
+                    .get()
+                    .build()
+
+                val serverBuild = otaClient.newCall(verReq).execute().use { res ->
+                    if (!res.isSuccessful) "" else {
+                        val raw = res.body?.string().orEmpty()
+                        JSONObject(raw).optString("build").trim()
+                    }
+                }
+                if (!Regex("^[a-f0-9]{8,32}$").matches(serverBuild)) return@launch
+
+                val currentOta = prefs.getOtaBuild()
+                val currentDir = if (currentOta.isNotBlank()) File(otaRootDir, currentOta) else null
+                if (serverBuild == currentOta && currentDir != null && File(currentDir, "index.html").isFile) {
+                    return@launch
+                }
+
+                val manReq = Request.Builder()
+                    .url("$baseUrl/api/ota/manifest")
+                    .header("X-Duova-Pid", prefs.getPlayerId())
+                    .header("X-Duova-Apk", "1")
+                    .get()
+                    .build()
+
+                val manObj = otaClient.newCall(manReq).execute().use { res ->
+                    if (!res.isSuccessful) null else JSONObject(res.body?.string().orEmpty())
+                } ?: return@launch
+
+                val manifestBuild = manObj.optString("build").trim().ifBlank { serverBuild }
+                val filesArr = manObj.optJSONArray("files") ?: return@launch
+                if (filesArr.length() == 0) return@launch
+
+                val stagingDir = File(otaRootDir, "staging_$manifestBuild")
+                if (stagingDir.exists()) stagingDir.deleteRecursively()
+                stagingDir.mkdirs()
+
+                for (i in 0 until filesArr.length()) {
+                    val webPath = filesArr.optString(i).trim()
+                    if (!webPath.startsWith("/")) continue
+                    val relOut = when (webPath) {
+                        "/" -> "index.html"
+                        "/ludo" -> "ludo.html"
+                        "/pool" -> "pool.html"
+                        else -> {
+                            val clean = webPath.trimStart('/')
+                            if (clean.isBlank() || clean.split('/').any { it == ".." || it.isBlank() }) {
+                                null
+                            } else {
+                                "public/$clean"
+                            }
+                        }
+                    } ?: continue
+
+                    val fileReq = Request.Builder()
+                        .url("$baseUrl$webPath")
+                        .header("X-Duova-Pid", prefs.getPlayerId())
+                        .header("X-Duova-Apk", "1")
+                        .get()
+                        .build()
+
+                    val ok = otaClient.newCall(fileReq).execute().use { res ->
+                        if (!res.isSuccessful) return@use false
+                        val bytes = res.body?.bytes() ?: return@use false
+                        if (bytes.isEmpty()) return@use false
+                        val outFile = File(stagingDir, relOut)
+                        outFile.parentFile?.mkdirs()
+                        FileOutputStream(outFile).use { it.write(bytes) }
+                        true
+                    }
+                    if (!ok) {
+                        stagingDir.deleteRecursively()
+                        return@launch
+                    }
+                }
+
+                if (!File(stagingDir, "index.html").isFile) {
+                    stagingDir.deleteRecursively()
+                    return@launch
+                }
+
+                val targetDir = File(otaRootDir, manifestBuild)
+                if (targetDir.exists()) targetDir.deleteRecursively()
+                if (!stagingDir.renameTo(targetDir)) {
+                    stagingDir.deleteRecursively()
+                    return@launch
+                }
+
+                prefs.setOtaBuild(manifestBuild)
+                otaRootDir.listFiles()?.forEach { child ->
+                    if (child.isDirectory && child.name != manifestBuild) {
+                        child.deleteRecursively()
+                    }
+                }
+
+                if (::webView.isInitialized) {
+                    val quoted = JSONObject.quote(manifestBuild)
+                    webView.post {
+                        webView.evaluateJavascript(
+                            "window.__duovaOnOtaReady&&window.__duovaOnOtaReady($quoted)",
+                            null
+                        )
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                otaSyncInFlight = false
             }
         }
     }

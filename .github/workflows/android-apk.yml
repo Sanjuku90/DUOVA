@@ -176,12 +176,43 @@ jobs:
           cp "$APK_PATH" ../DUOVA.apk
           ls -lh ../DUOVA.apk
 
+      - name: Extract APK metadata and checksum
+        id: apk_meta
+        shell: bash
+        run: |
+          SHA256="$(sha256sum DUOVA.apk | awk '{print $1}')"
+          VC="$(grep -oE 'versionCode\s*=\s*[0-9]+' android/app/build.gradle.kts | grep -oE '[0-9]+' | head -n 1 || echo 1)"
+          VN="$(grep -oE 'versionName\s*=\s*"[^"]+"' android/app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/' | head -n 1 || echo 1.0.0)"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          {
+            echo "sha256=$SHA256"
+            echo "version_code=$VC"
+            echo "version_name=$VN"
+            echo "short_sha=$SHORT_SHA"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v6
         with:
           name: DUOVA-Android-APK
           path: DUOVA.apk
           retention-days: 30
+
+      - name: Publish rolling latest APK Release
+        if: github.event_name != 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: DUOVA Android v${{ steps.apk_meta.outputs.version_name }}
+          body: |
+            Build Android générée automatiquement depuis `${{ github.ref_name }}` (`${{ steps.apk_meta.outputs.short_sha }}`).
+
+            - Version : **v${{ steps.apk_meta.outputs.version_name }}** (code `${{ steps.apk_meta.outputs.version_code }}`)
+            - SHA-256 : `${{ steps.apk_meta.outputs.sha256 }}`
+
+            <!-- duova:versionCode=${{ steps.apk_meta.outputs.version_code }};versionName=${{ steps.apk_meta.outputs.version_name }};sha256=${{ steps.apk_meta.outputs.sha256 }};commit=${{ steps.apk_meta.outputs.short_sha }} -->
+          make_latest: true
+          files: DUOVA.apk
 
       - name: Attach APK to GitHub Release
         if: github.event_name == 'release'

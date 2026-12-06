@@ -223,4 +223,24 @@
       return true;
     };
   } catch {}
+
+  window.DUOVA_APP_VERSION = function () {
+    try {
+      if (typeof native.getAppVersionJson === 'function') {
+        var parsed = safeJsonParse(native.getAppVersionJson(), null);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return { versionName: '1.0.0', versionCode: 1, otaBuild: '' };
+  };
+
+  window.DUOVA_OPEN_EXTERNAL = function (url) {
+    try {
+      if (typeof native.openUrl === 'function') {
+        native.openUrl(String(url || ''));
+        return true;
+      }
+    } catch {}
+    return false;
+  };
 })();

@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3ef">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#040406">
+<meta name="apple-mobile-web-app-title" content="DUOVA">
+<title>DUOVA pour Android</title>
+<meta name="description" content="Téléchargez DUOVA pour Android. Installée une fois, toujours vivante.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/apk-dl/download.css">
+</head>
+<body>
+<div class="ap-backdrop" aria-hidden="true">
+  <img class="ap-backdrop-img ap-backdrop-dark" src="/banners/stars.jpg" alt="" decoding="async">
+  <img class="ap-backdrop-img ap-backdrop-light" src="/banners/clouds.jpg" alt="" decoding="async">
+  <canvas id="ambient-canvas" class="ap-ambient-canvas"></canvas>
+</div>
+
+<header class="ap-nav">
+  <div class="ap-nav-inner">
+    <a href="/" class="ap-brand" aria-label="DUOVA">
+      <img class="ap-brand-icon" src="/pwa-512x512.png" alt="" width="24" height="24">
+      <svg class="ap-logo" viewBox="0 0 232 58" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M32.5 4H42V54H32.5V51.45A19 19 0 1 1 32.5 18.55ZM23 25.5A9.5 9.5 0 1 0 23 44.5A9.5 9.5 0 1 0 23 25.5Z"/><path fill="currentColor" d="M51 16H60.5V36.5A8 8 0 0 0 76.5 36.5V16H86V54H76.5V52.06A17.5 17.5 0 0 1 51 36.5Z"/><path fill="currentColor" d="M129.5 22A19.5 19.5 0 0 0 96.7 41.7L93.5 51.5L106.8 40.7A10 10 0 0 1 122.4 28.3Z"/><path fill="currentColor" d="M100.5 48A19.5 19.5 0 0 0 133.3 28.3L136.5 18.5L123.2 29.3A10 10 0 0 1 107.6 41.7Z"/><rect x="112" y="32" width="6" height="6" transform="rotate(45 115 35)" fill="var(--gold)"/><path fill="currentColor" d="M143 16H153L163 41.5L173 16H183L167.5 54H158.5Z"/><path fill="currentColor" fill-rule="evenodd" d="M217.5 16H227V54H217.5V51.45A19 19 0 1 1 217.5 18.55ZM208 25.5A9.5 9.5 0 1 0 208 44.5A9.5 9.5 0 1 0 208 25.5Z"/></svg>
+    </a>
+    <div class="ap-nav-right">
+      <span id="nav-ver" class="ap-nav-ver mono">Android</span>
+      <a id="nav-dl-btn" class="ap-nav-cta" href="/api/apk/download">Télécharger</a>
+    </div>
+  </div>
+</header>
+
+<main class="ap-main">
+  <!-- Act I: Immediate High-Impact Apple Keynote Hero (Title + CTA + Live Trio Stage Above the Fold) -->
+  <section id="hero-section" class="ap-hero" aria-labelledby="hero-title">
+    <div class="ap-hero-copy" id="hero-parallax">
+      <div class="ap-hero-eyebrow" data-reveal="1">
+        <img src="/pwa-512x512.png" alt="" width="28" height="28">
+        <span>DUOVA pour Android</span>
+      </div>
+      <h1 id="hero-title" class="ap-headline">
+        <span class="ap-mask-line"><span>Installée une fois.</span></span>
+        <span class="ap-mask-line"><span class="ap-headline-accent">Toujours vivante.</span></span>
+      </h1>
+      <p class="ap-subline" data-reveal="3">
+        Vos salons privés, vos jeux et vos cartes évoluent en silence — sans jamais retélécharger l’application.
+      </p>
+
+      <div class="ap-hero-actions" data-reveal="4">
+        <a id="dl-primary-btn" class="ap-btn-primary" href="/api/apk/download">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span id="dl-btn-label">Télécharger DUOVA.apk</span>
+        </a>
+        <a class="ap-btn-outline" href="#keynote-stage">Explorer</a>
+      </div>
+      <p id="dl-meta-line" class="ap-meta" data-reveal="5" aria-live="polite">Android 8.0+</p>
+    </div>
+
+    <div id="trio-stage" class="ap-trio-stage" data-reveal="6" aria-label="Aperçu en direct de DUOVA">
+      <div class="ap-trio-glow" aria-hidden="true"></div>
+
+      <div class="ap-trio-phone ap-trio-left" id="trio-left">
+        <div class="ap-bezel ap-bezel-sm">
+          <div class="ap-cam" aria-hidden="true"></div>
+          <div class="ap-screen ap-screen-game">
+            <div class="ap-game-top">
+              <span>8-Ball Pool</span>
+              <span class="mono">2D</span>
+            </div>
+            <div id="hero-pool-stage" class="ap-canvas-host" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ap-trio-phone ap-trio-center" id="trio-center">
+        <div class="ap-bezel ap-bezel-hero">
+          <div class="ap-sheen-sweep" aria-hidden="true"></div>
+          <div class="ap-cam" aria-hidden="true"></div>
+          <div class="ap-screen ap-screen-salon">
+            <div class="ap-cover-stack" aria-hidden="true">
+              <img class="ap-cover-img is-active" src="/banners/tokyo.jpg" alt="" decoding="async">
+              <img class="ap-cover-img" src="/banners/palms.jpg" alt="" decoding="async">
+              <img class="ap-cover-img" src="/banners/ocean.jpg" alt="" decoding="async">
+              <img class="ap-cover-img" src="/banners/stars.jpg" alt="" decoding="async">
+              <div class="ap-cover-vignette"></div>
+            </div>
+            <div class="ap-ota-island">
+              <span class="ap-ota-dot"></span>
+              <span id="phone-ota-text">Synchronisée</span>
+            </div>
+            <div class="ap-salon-ui">
+              <div class="ap-salon-head">
+                <img class="ap-salon-ico" src="/pwa-512x512.png" alt="" width="30" height="30">
+                <div>
+                  <div class="ap-salon-name">Salon privé</div>
+                  <div class="ap-salon-sub">Chiffré de bout en bout</div>
+                </div>
+              </div>
+              <div class="ap-salon-card">
+                <span class="ap-card-kicker hero-card-kicker">Carte Noire</span>
+                <p class="ap-card-quote hero-card-quote">Quelle vérité sur ce que tu ressens ces derniers temps n’as-tu pas encore dite ?</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ap-trio-phone ap-trio-right" id="trio-right">
+        <div class="ap-bezel ap-bezel-sm">
+          <div class="ap-cam" aria-hidden="true"></div>
+          <div class="ap-screen ap-screen-game">
+            <div class="ap-game-top">
+              <span>Ludo</span>
+              <span class="mono">Obsidienne</span>
+            </div>
+            <div id="hero-ludo-stage" class="ap-canvas-host ap-ludo-host" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Act II: Pinned 4-Chapter Interactive Keynote Stage -->
+  <section id="keynote-stage" class="ap-sticky-wrap" aria-label="Présentation interactive">
+    <div class="ap-sticky-view">
+      <div class="ap-sticky-grid">
+        <div class="ap-chapters-col">
+          <div class="ap-chapter-tabs" role="tablist" aria-label="Chapitres">
+            <button class="ap-tab is-active" type="button" data-chapter="0" role="tab" aria-selected="true">01 · Salon</button>
+            <button class="ap-tab" type="button" data-chapter="1" role="tab" aria-selected="false">02 · Pool 2D</button>
+            <button class="ap-tab" type="button" data-chapter="2" role="tab" aria-selected="false">03 · Ludo 2D</button>
+            <button class="ap-tab" type="button" data-chapter="3" role="tab" aria-selected="false">04 · OTA Live</button>
+          </div>
+
+          <div class="ap-chapters-stack">
+            <article class="ap-chapter is-active" data-step="0">
+              <p class="ap-ch-kicker">Chiffré de bout en bout</p>
+              <h2>Votre bulle privée.<br>Toujours intacte.</h2>
+              <p class="ap-ch-desc">Touchez la carte sur l’écran pour parcourir les vraies questions et défis de DUOVA.</p>
+            </article>
+
+            <article class="ap-chapter" data-step="1">
+              <p class="ap-ch-kicker">Moteur physique intégré</p>
+              <h2>8-Ball Pool 2D.<br>À deux en direct.</h2>
+              <p class="ap-ch-desc">Effets sur la bille blanche, bandes précises et duels synchronisés au cœur du salon.</p>
+            </article>
+
+            <article class="ap-chapter" data-step="2">
+              <p class="ap-ch-kicker">Plateau Obsidienne &amp; Laiton</p>
+              <h2>Ludo 2D.<br>Fluide au doigt.</h2>
+              <p class="ap-ch-desc">Parties en duo ou jusqu’à quatre joueurs avec animations 60 images par seconde.</p>
+            </article>
+
+            <article class="ap-chapter" data-step="3">
+              <p class="ap-ch-kicker">Mise à jour automatique</p>
+              <h2>Zéro réinstallation.<br>Nouveautés en silence.</h2>
+              <p class="ap-ch-desc">Cartes, jeux et design se synchronisent à l’ouverture dès qu’une build sort.</p>
+            </article>
+          </div>
+
+          <div class="ap-progress-rail" aria-hidden="true">
+            <div id="keynote-progress-fill" class="ap-progress-fill"></div>
+          </div>
+        </div>
+
+        <div id="device-stage" class="ap-phone-stage">
+          <div id="hero-rig" class="ap-hero-rig">
+            <div class="ap-titanium-phone">
+              <div id="phone-specular" class="ap-phone-specular" aria-hidden="true"></div>
+              <div class="ap-phone-cam" aria-hidden="true"></div>
+
+              <div class="ap-phone-screen">
+                <!-- Slide 0: Interactive Real Card Deck -->
+                <div class="ap-slide is-active" data-slide="0">
+                  <div class="ap-cover-stack" aria-hidden="true">
+                    <img class="ap-cover-img-2 is-active" src="/banners/palms.jpg" alt="" decoding="async">
+                    <img class="ap-cover-img-2" src="/banners/tokyo.jpg" alt="" decoding="async">
+                    <img class="ap-cover-img-2" src="/banners/stars.jpg" alt="" decoding="async">
+                    <div class="ap-cover-vignette"></div>
+                  </div>
+                  <div class="ap-salon-ui">
+                    <div class="ap-salon-head">
+                      <img class="ap-salon-ico" src="/pwa-512x512.png" alt="" width="30" height="30">
+                      <div>
+                        <div class="ap-salon-name">Jeu de cartes DUOVA</div>
+                        <div class="ap-salon-sub">Touchez la carte</div>
+                      </div>
+                    </div>
+                    <button id="interactive-card-btn" class="ap-salon-card ap-card-interactive" type="button">
+                      <span id="demo-card-type" class="ap-card-kicker">Carte Noire</span>
+                      <p id="demo-card-text" class="ap-card-quote">De quoi as-tu secrètement le plus besoin dans les semaines à venir ?</p>
+                      <span class="ap-card-tap">Carte suivante →</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Slide 1: Real Live 8-Ball Pool 2D -->
+                <div class="ap-slide ap-slide-game" data-slide="1">
+                  <div class="ap-game-top">
+                    <span>8-Ball Pool</span>
+                    <span class="mono">Tournoi</span>
+                  </div>
+                  <div id="pool-demo-stage" class="ap-canvas-host" aria-hidden="true"></div>
+                </div>
+
+                <!-- Slide 2: Real Live Ludo 2D -->
+                <div class="ap-slide ap-slide-game" data-slide="2">
+                  <div class="ap-game-top">
+                    <span>Ludo 2D</span>
+                    <span class="mono">Obsidienne</span>
+                  </div>
+                  <div id="ludo-demo-stage" class="ap-canvas-host ap-ludo-host" aria-hidden="true"></div>
+                </div>
+
+                <!-- Slide 3: Real OTA Live Sync Visualization -->
+                <div class="ap-slide ap-slide-ota" data-slide="3">
+                  <img class="ap-ota-bg" src="/banners/stars.jpg" alt="" decoding="async">
+                  <div class="ap-cover-vignette"></div>
+                  <div class="ap-ota-screen">
+                    <img class="ap-ota-app-icon" src="/pwa-512x512.png" alt="" width="64" height="64">
+                    <div class="ap-ota-badge mono" id="ota-screen-ver">v1.1.0</div>
+                    <h3 class="ap-ota-title">À jour automatiquement</h3>
+                    <div class="ap-ota-track">
+                      <div class="ap-ota-bar"></div>
+                    </div>
+                    <ul class="ap-ota-items">
+                      <li><span>Cartes &amp; défis</span><span class="mono">Sync</span></li>
+                      <li><span>Pool &amp; Ludo 2D</span><span class="mono">Sync</span></li>
+                      <li><span>Interface &amp; thèmes</span><span class="mono">Sync</span></li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Act III: Interactive Apple Bento Mosaic -->
+  <section class="ap-bento-section" aria-label="Points clés">
+    <div class="ap-section-intro" data-scrub>
+      <h2>Pensée pour durer.</h2>
+      <p>Chaque détail reste léger, rapide et sous votre contrôle.</p>
+    </div>
+
+    <div class="ap-bento-mosaic">
+      <article class="ap-bento-tile ap-tile-tall" data-scrub>
+        <img class="ap-bento-bg" src="/banners/stars.jpg" alt="" loading="lazy" decoding="async">
+        <div class="ap-bento-scrim"></div>
+        <div class="ap-bento-spotlight" aria-hidden="true"></div>
+        <div class="ap-bento-overlay">
+          <img class="ap-tile-icon" src="/pwa-512x512.png" alt="" width="48" height="48">
+          <span class="ap-bento-tag mono">ANDROID · NATIF</span>
+          <h3>Une seule installation.</h3>
+          <p>Les mises à jour du salon, des jeux et du design s’appliquent d’elles-mêmes sans repasser par un fichier APK.</p>
+        </div>
+      </article>
+
+      <article class="ap-bento-tile ap-tile-wide" data-scrub>
+        <img class="ap-bento-bg" src="/banners/tokyo.jpg" alt="" loading="lazy" decoding="async">
+        <div class="ap-bento-scrim"></div>
+        <div class="ap-bento-spotlight" aria-hidden="true"></div>
+        <div class="ap-bento-overlay">
+          <span class="ap-bento-tag mono">E2EE · ZÉRO COMPTE</span>
+          <h3>Chiffrée de bout en bout.</h3>
+          <p>Vos clés restent sur votre téléphone, même lors des mises à jour système.</p>
+        </div>
+      </article>
+
+      <article class="ap-bento-tile" data-scrub>
+        <img class="ap-bento-bg" src="/banners/ocean.jpg" alt="" loading="lazy" decoding="async">
+        <div class="ap-bento-scrim"></div>
+        <div class="ap-bento-spotlight" aria-hidden="true"></div>
+        <div class="ap-bento-overlay">
+          <span class="ap-bento-tag mono" id="bento-ota-badge">OTA · LIVE</span>
+          <h3>Instantanée.</h3>
+          <p>Détection continue dès l’ouverture.</p>
+        </div>
+      </article>
+
+      <article class="ap-bento-tile" data-scrub>
+        <img class="ap-bento-bg" src="/banners/palms.jpg" alt="" loading="lazy" decoding="async">
+        <div class="ap-bento-scrim"></div>
+        <div class="ap-bento-spotlight" aria-hidden="true"></div>
+        <div class="ap-bento-overlay">
+          <span class="ap-bento-tag mono">NOTIFICATIONS</span>
+          <h3>Temps réel.</h3>
+          <p>Messages, parties et défis sans latence.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- Act IV: Flickable CoverFlow 3D Filmstrip (Scroll + Drag Inertia) -->
+  <section class="ap-gallery-section" data-scrub aria-labelledby="gallery-title">
+    <div class="ap-section-intro">
+      <h2 id="gallery-title">Six atmosphères.</h2>
+      <p>Glissez ou faites défiler pour explorer les décors du salon.</p>
+    </div>
+
+    <div id="filmstrip-viewport" class="ap-filmstrip-viewport">
+      <div id="filmstrip-track" class="ap-filmstrip-track">
+        <figure class="ap-photo-card">
+          <img src="/banners/tokyo.jpg" alt="Ambiance Tokyo de nuit dans DUOVA" draggable="false" loading="lazy" decoding="async">
+          <figcaption>Tokyo</figcaption>
+        </figure>
+        <figure class="ap-photo-card">
+          <img src="/banners/stars.jpg" alt="Ambiance Voie lactée dans DUOVA" draggable="false" loading="lazy" decoding="async">
+          <figcaption>Voie lactée</figcaption>
+        </figure>
+        <figure class="ap-photo-card">
+          <img src="/banners/ocean.jpg" alt="Ambiance Océan dans DUOVA" draggable="false" loading="lazy" decoding="async">
+          <figcaption>Océan</figcaption>
+        </figure>
+        <figure class="ap-photo-card">
+          <img src="/banners/palms.jpg" alt="Ambiance Crépuscule dans DUOVA" draggable="false" loading="lazy" decoding="async">
+          <figcaption>Crépuscule</figcaption>
+        </figure>
+        <figure class="ap-photo-card">
+          <img src="/banners/clouds.jpg" alt="Ambiance Altitude dans DUOVA" draggable="false" loading="lazy" decoding="async">
+          <figcaption>Altitude</figcaption>
+        </figure>
+        <figure class="ap-photo-card">
+          <img src="/banners/linen.jpg" alt="Ambiance Atelier dans DUOVA" draggable="false" loading="lazy" decoding="async">
+          <figcaption>Atelier</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- Act V: Finale -->
+  <section class="ap-finale" data-scrub aria-labelledby="finale-title">
+    <div class="ap-finale-halo" aria-hidden="true"></div>
+    <img class="ap-finale-icon" src="/pwa-512x512.png" alt="" width="68" height="68">
+    <h2 id="finale-title" class="ap-finale-title">Prête pour votre duo.</h2>
+    <div class="ap-finale-actions">
+      <a id="dl-secondary-btn" class="ap-btn-primary" href="/api/apk/download">
+        <span id="dl-secondary-label">Télécharger DUOVA.apk</span>
+      </a>
+      <button id="copy-link-btn" class="ap-btn-quiet" type="button">Copier le lien</button>
+    </div>
+
+    <div class="ap-details-wrap">
+      <button id="toggle-specs-btn" class="ap-specs-toggle" type="button" aria-expanded="false" aria-controls="specs-drawer">
+        <span>Détails de la build</span>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+
+      <div id="specs-drawer" class="ap-specs-drawer" hidden>
+        <div class="ap-specs-grid">
+          <div><span>Version</span><strong id="spec-version" class="mono">—</strong></div>
+          <div><span>Taille</span><strong id="spec-size" class="mono">—</strong></div>
+          <div><span>Build OTA</span><strong id="spec-ota" class="mono">—</strong></div>
+          <div><span>Publication</span><strong id="spec-date">—</strong></div>
+        </div>
+        <div class="ap-sha-row">
+          <code id="spec-sha" class="mono">—</code>
+          <button id="copy-sha-btn" class="ap-mini-btn" type="button" hidden>Copier SHA-256</button>
+          <button id="dl-refresh-btn" class="ap-mini-btn" type="button">Actualiser</button>
+        </div>
+        <div id="dl-releases-list" class="ap-releases"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="ap-footer">
+  <span>DUOVA · Android</span>
+  <a href="/">Ouvrir sur le web</a>
+</footer>
+
+<div id="ap-toast" class="ap-toast" role="status" aria-live="polite" hidden></div>
+
+<script src="/cards.js" defer></script>
+<script src="/apk-dl/download.js" defer></script>
+</body>
+</html>

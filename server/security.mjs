@@ -982,7 +982,7 @@ function isProtectedPath(rawPath) {
   if (p === ADMIN_PATH || p.startsWith(`${ADMIN_PATH}/`)) return false;
   if (p === ADMIN_API_BASE || p.startsWith(`${ADMIN_API_BASE}/`)) return false;
   if (p.startsWith('/api/')) return true;
-  if (p === '/' || p === '/ludo' || p === '/ludo/' || p === '/pool' || p === '/pool/') return true;
+  if (p === '/' || p === '/ludo' || p === '/ludo/' || p === '/pool' || p === '/pool/' || p === '/download' || p === '/download/' || p === '/apk' || p === '/apk/') return true;
   // Extensionless paths fall back to serveApp in server.js
   if (!/\.[a-z0-9]{1,8}$/i.test(p)) return true;
   return false;

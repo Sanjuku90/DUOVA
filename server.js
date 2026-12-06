@@ -6,6 +6,7 @@ import {
   INDEX_HTML_PATH,
   LUDO_HTML_PATH,
   POOL_HTML_PATH,
+  DOWNLOAD_HTML_PATH,
   PUBLIC_DIR,
   CONSOLE_HTML_PATH,
   CONSOLE_CSS_PATH,
@@ -17,6 +18,7 @@ import {
 import * as security from './server/security.mjs';
 import * as telemetry from './server/telemetry.mjs';
 import * as roomsStore from './server/rooms.mjs';
+import { registerApkRoutes } from './server/apk.mjs';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -111,6 +113,20 @@ function servePool(_req, res) {
   }
 }
 
+function serveDownload(_req, res) {
+  const nonce = crypto.randomBytes(16).toString('base64');
+  security.setAppCsp(res, nonce);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  try {
+    const html = fs
+      .readFileSync(DOWNLOAD_HTML_PATH, 'utf8')
+      .replace('<meta name="apple-mobile-web-app-title" content="DUOVA">', `<meta name="apple-mobile-web-app-title" content="DUOVA">\n<meta name="duova-build" content="${APP_BUILD_ID}">`);
+    return res.type('html').send(html);
+  } catch {
+    return res.status(500).send('Erreur de chargement.');
+  }
+}
+
 function serveAdmin(_req, res) {
   const nonce = crypto.randomBytes(16).toString('base64');
   security.setAppCsp(res, nonce);
@@ -153,6 +169,7 @@ roomsStore.pruneRoomRuntimeCaches();
 telemetry.pruneTelemetryRuntime();
 
 roomsStore.registerRoomRoutes(app);
+registerApkRoutes(app);
 telemetry.registerAdminRoutes(app, { security, roomsStore });
 
 app.use('/api', (_req, res) => {
@@ -176,6 +193,10 @@ app.get('/ludo', serveLudo);
 app.get('/ludo/', serveLudo);
 app.get('/pool', servePool);
 app.get('/pool/', servePool);
+app.get('/download', serveDownload);
+app.get('/download/', serveDownload);
+app.get('/apk', serveDownload);
+app.get('/apk/', serveDownload);
 app.get('/', serveApp);
 app.use(serveApp);
 

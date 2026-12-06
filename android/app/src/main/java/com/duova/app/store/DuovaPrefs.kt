@@ -84,6 +84,11 @@ class DuovaPrefs(context: Context) {
         sp.edit().putString("server_url", url.trim().trimEnd('/')).apply()
     }
 
+    fun getOtaBuild(): String = sp.getString("ota_build", "").orEmpty().trim()
+    fun setOtaBuild(build: String) {
+        sp.edit().putString("ota_build", build.trim()).apply()
+    }
+
     @Synchronized
     fun getRooms(): List<String> {
         val raw = sp.getString("rooms_json", "[]").orEmpty()

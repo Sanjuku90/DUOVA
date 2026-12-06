@@ -592,6 +592,22 @@ async function runAutoNotifTest(reason='update'){
   AUTO_NOTIF_RUNNING=false;
  }
 }
+let NATIVE_APK_UPDATE=null;
+let NATIVE_APK_CHECKED=false;
+async function checkNativeApkUpdate(){
+ if(!IS_ANDROID_APK||NATIVE_APK_CHECKED)return;
+ NATIVE_APK_CHECKED=true;
+ try{
+  const cur=window.DUOVA_APP_VERSION?.()||{versionCode:1};
+  const res=await fetch('/api/apk/latest',{cache:'no-store'});
+  if(!res.ok)return;
+  const data=await res.json();
+  if(data?.available&&Number(data.versionCode)>Number(cur.versionCode||1)){
+   NATIVE_APK_UPDATE=data;
+   if(ready)render();
+  }
+ }catch{}
+}
 async function checkBuildAndSyncNotif(throttled=false){
  const now=Date.now();
  if(throttled&&now-LAST_VER_CHECK<20000)return;
@@ -601,9 +617,13 @@ async function checkBuildAndSyncNotif(throttled=false){
   if(!res.ok)return;
   const data=await res.json();
   const serverBuild=typeof data?.build==='string'?data.build:'';
-  if(serverBuild&&APP_BUILD_ID&&serverBuild!==APP_BUILD_ID&&!REC&&!VREC&&!LOCKED){
-   try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
-   location.reload();
+  if(serverBuild&&APP_BUILD_ID&&serverBuild!==APP_BUILD_ID){
+   if(IS_ANDROID_APK){
+    window.DuovaNative?.checkOtaNow?.();
+   }else if(!REC&&!VREC&&!LOCKED){
+    try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
+    location.reload();
+   }
   }
  }catch{}
 }
@@ -2761,6 +2781,11 @@ const ACT={
   const ok=window.DuovaNative.setServerUrl(u);
   if(ok)toast('Connexion au serveur…');else toast('URL serveur invalide.');
  },
+ openapkdl(){
+  const target=NATIVE_APK_UPDATE?.downloadUrl||(location.origin+'/api/apk/download');
+  if(window.DUOVA_OPEN_EXTERNAL?.(target))return;
+  location.href='/download';
+ },
  async mediafile(f){
   if($('fi'))$('fi').value='';
   if($('fmedia'))$('fmedia').value='';
@@ -4227,6 +4252,8 @@ function account(){
   <button class="row" data-a="togglesync">${icoWrap(svgPhone)}<span class="nm">Transférer mes duos<span class="pv">Clé chiffrée temporaire (24 h)</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
   ${syncBody}
   ${window.DuovaNative?.getServerUrl?`<div class="row" style="gap:8px;flex-wrap:wrap">${icoWrap(ICO.link)}<span class="nm" style="min-width:120px">Serveur DUOVA<span class="pv">Doit correspondre à la PWA/Web</span></span><div class="join-bar" style="width:100%"><input id="srvurl" maxlength="200" placeholder="https://duova.onrender.com" value="${esc(window.DuovaNative.getServerUrl()||location.origin)}"><button class="jbtn" data-a="setserverurl">Sauver</button></div></div>`:''}
+  ${IS_ANDROID_APK&&NATIVE_APK_UPDATE?`<button class="row" data-a="openapkdl">${icoWrap(svgDl)}<span class="nm">Mise à jour Android v${esc(NATIVE_APK_UPDATE.versionName||'')} disponible<span class="pv">${esc(NATIVE_APK_UPDATE.sizeLabel||'Installer la dernière build APK')}</span></span><span class="chev">›</span></button>`:''}
+  ${!IS_ANDROID_APK?`<a class="row" href="/download" style="text-decoration:none;color:inherit">${icoWrap(svgDl)}<span class="nm">Application Android (APK)<span class="pv">Télécharger &amp; mises à jour automatiques</span></span><span class="chev">›</span></a>`:''}
   ${canInstall?`<button class="row" data-a="installapp">${icoWrap(svgDl)}<span class="nm">Installer l’application</span><span class="chev">›</span></button>`:''}
  </section></div>
 
@@ -6437,8 +6464,17 @@ window.addEventListener('hashchange',()=>{
  }
 });
 window.__duovaResyncFromNative=()=>{if(ready&&!LOCKED)resyncActive()};
+window.__duovaOnOtaReady=build=>{
+ if(!build||build===APP_BUILD_ID)return;
+ try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
+ if(!REC&&!VREC&&!LOCKED){
+  location.reload();
+ }else{
+  toast('Mise à jour appliquée au prochain chargement');
+ }
+};
 window.addEventListener('error',()=>hideSplash(true));
-(()=>{try{ready=true;renderLock();if(!LOCKED){const natRoom=window.DuovaNative?.consumePendingRoom?.();if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else if(natRoom)ACT.open(natRoom);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
+(()=>{try{ready=true;renderLock();if(!LOCKED){const natRoom=window.DuovaNative?.consumePendingRoom?.();if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else if(natRoom)ACT.open(natRoom);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}if(IS_ANDROID_APK)setTimeout(checkNativeApkUpdate,1500)}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
 </script>
 </body>
 </html>

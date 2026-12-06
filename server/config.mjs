@@ -11,6 +11,8 @@ export const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR
 export const INDEX_HTML_PATH = path.join(ROOT_DIR, 'index.html');
 export const LUDO_HTML_PATH = path.join(ROOT_DIR, 'ludo.html');
 export const POOL_HTML_PATH = path.join(ROOT_DIR, 'pool.html');
+export const DOWNLOAD_HTML_PATH = path.join(ROOT_DIR, 'download.html');
+export const GRADLE_APP_PATH = path.join(ROOT_DIR, 'android', 'app', 'build.gradle.kts');
 export const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 export const CONSOLE_DIR = path.join(ROOT_DIR, 'console');
 export const CONSOLE_HTML_PATH = path.join(CONSOLE_DIR, 'index.html');
@@ -22,7 +24,7 @@ const RAW_ADMIN_SLUG = String(process.env.ADMIN_PATH || '/_duova-studio-7k9x')
   .replace(/^\/+|\/+$/g, '')
   .replace(/[^A-Za-z0-9_-]/g, '');
 const SAFE_ADMIN_SLUG =
-  RAW_ADMIN_SLUG && !['api', 'ludo', 'pool', 'admin', 'healthz'].includes(RAW_ADMIN_SLUG.toLowerCase())
+  RAW_ADMIN_SLUG && !['api', 'ludo', 'pool', 'download', 'apk', 'admin', 'healthz'].includes(RAW_ADMIN_SLUG.toLowerCase())
     ? RAW_ADMIN_SLUG
     : '_duova-studio-7k9x';
 
@@ -40,6 +42,7 @@ export const IPBANS_FILE = path.join(DATA_DIR, 'duova-ipbans.json');
 export const SECURITY_FILE = path.join(DATA_DIR, 'duova-security.json');
 export const TELEMETRY_FILE = path.join(DATA_DIR, 'duova-telemetry.json');
 export const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'duova-admin.json');
+export const APK_CACHE_FILE = path.join(DATA_DIR, 'duova-apk-cache.json');
 
 export const ADMIN_SESSION_SECRET = process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 export const ADMIN_TOKEN_TTL_MS = 8 * 60 * 60 * 1000;

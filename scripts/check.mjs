@@ -30,7 +30,7 @@ if (/\son(click|change|input|submit|load)=/i.test(html)) {
 }
 
 // 2. Cartes, télémétrie, console, serveur et modules serveur
-const jsTargets = ['server.js', 'public/cards.js', 'public/duova-telemetry.js', 'public/duova-native.js', 'public/duova-export.js', 'console/admin.js'];
+const jsTargets = ['server.js', 'public/cards.js', 'public/duova-telemetry.js', 'public/duova-native.js', 'public/duova-export.js', 'public/apk-dl/download.js', 'console/admin.js'];
 const serverDir = path.join(root, 'server');
 if (fs.existsSync(serverDir)) {
   for (const name of fs.readdirSync(serverDir)) {

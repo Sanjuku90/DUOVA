@@ -122,6 +122,10 @@ test('application native Android Kotlin + notifications FCM/SSE + workflow APK p
   assert.ok(mainKt.includes('getServerUrl'));
   assert.ok(mainKt.includes('setServerUrl'));
   assert.ok(mainKt.includes('__duovaHandleInviteUrl'));
+  assert.ok(mainKt.includes('checkAndSyncOtaBundle'));
+  assert.ok(mainKt.includes('ota_cache'));
+  assert.ok(mainKt.includes('getAppVersionJson'));
+  assert.ok(workflow.includes('tag_name: latest'));
   assert.ok(repoKt.includes('$base/#$clean.$rkey'));
   assert.equal(fs.existsSync(path.join(root, 'android/app/src/main/java/com/duova/app/ui/ChatScreen.kt')), false);
   assert.ok(nativeJs.includes('window.DuovaNative'));

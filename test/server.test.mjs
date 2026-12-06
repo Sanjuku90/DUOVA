@@ -788,3 +788,31 @@ test('pare-feu GeoIP, ban utilisateur, filtrage/ban pays, anti-VPN et anti-conto
   }
 });
 
+test('page de téléchargement APK /download, flux /api/apk/latest et manifeste OTA /api/ota/manifest', { skip: !hasDeps }, async () => {
+  const dlPage = await fetch(`${base}/download`);
+  assert.equal(dlPage.status, 200);
+  const dlHtml = await dlPage.text();
+  assert.ok(dlHtml.includes('Télécharger DUOVA.apk'));
+  assert.ok(dlHtml.includes('/apk-dl/download.js'));
+  assert.ok((await fetch(`${base}/apk`)).status === 200);
+  assert.ok((await fetch(`${base}/apk-dl/download.css`)).status === 200);
+  assert.ok((await fetch(`${base}/apk-dl/download.js`)).status === 200);
+
+  const apkRes = await fetch(`${base}/api/apk/latest`);
+  assert.equal(apkRes.status, 200);
+  const apkJson = await apkRes.json();
+  assert.equal(apkJson.directUrl, '/api/apk/download');
+  assert.match(apkJson.otaBuild, /^[a-f0-9]{12}$/);
+  assert.ok(Number(apkJson.versionCode) >= 1);
+
+  const otaRes = await fetch(`${base}/api/ota/manifest`);
+  assert.equal(otaRes.status, 200);
+  const otaJson = await otaRes.json();
+  assert.equal(otaJson.build, apkJson.otaBuild);
+  assert.ok(Array.isArray(otaJson.files));
+  assert.ok(otaJson.files.includes('/'));
+  assert.ok(otaJson.files.includes('/styles.css'));
+  assert.ok(otaJson.files.includes('/duova-native.js'));
+});
+
+
