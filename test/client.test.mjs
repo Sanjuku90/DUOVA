@@ -78,20 +78,37 @@ test('moteur 8-Ball Pool : casse déterministe, placement bille blanche et tir I
   assert.equal(r3.ok, true);
 });
 
-test('application native Android Kotlin + workflow APK GitHub Actions prêts', () => {
+test('application native Android Kotlin + notifications FCM/SSE + workflow APK prêts', () => {
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/android-apk.yml'), 'utf8');
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
   const cryptoKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/crypto/DuovaCrypto.kt'), 'utf8');
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+  const apiKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/data/DuovaApi.kt'), 'utf8');
+  const prefsKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/data/DuovaPrefs.kt'), 'utf8');
+  const repoKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/data/DuovaRepository.kt'), 'utf8');
+  const fcmKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaFirebaseMessagingService.kt'), 'utf8');
+  const liveKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaLiveService.kt'), 'utf8');
+  const regKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaPushRegistrar.kt'), 'utf8');
+  const serverFcm = fs.readFileSync(path.join(root, 'server/fcm.mjs'), 'utf8');
 
   assert.ok(workflow.includes('gradle assembleRelease'));
+  assert.ok(workflow.includes('GOOGLE_SERVICES_JSON_BASE64'));
   assert.ok(workflow.includes('DUOVA.apk'));
   assert.ok(gradleApp.includes('applicationId = "com.duova.app"'));
-  assert.ok(gradleApp.includes('androidx.compose.material3:material3'));
+  assert.ok(gradleApp.includes('firebase-messaging-ktx'));
   assert.ok(cryptoKt.includes('duova-join:'));
   assert.ok(cryptoKt.includes('duova-e2ee:'));
   assert.ok(cryptoKt.includes('AES/GCM/NoPadding'));
   assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
   assert.ok(manifest.includes('android.permission.RECORD_AUDIO'));
+  assert.ok(manifest.includes('DuovaFirebaseMessagingService'));
+  assert.ok(manifest.includes('DuovaLiveService'));
+  assert.ok(apiKt.includes('/fcm'));
+  assert.ok(prefsKt.includes('getFcmToken'));
+  assert.ok(repoKt.includes('syncFcmForAllRooms'));
+  assert.ok(fcmKt.includes('onMessageReceived'));
+  assert.ok(liveKt.includes('FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING'));
+  assert.ok(regKt.includes('FirebaseMessaging'));
+  assert.ok(serverFcm.includes('fcm.googleapis.com/v1/projects/'));
 });
 

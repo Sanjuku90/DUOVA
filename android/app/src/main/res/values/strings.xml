@@ -3,4 +3,8 @@
     <string name="app_name">DUOVA</string>
     <string name="notif_channel_messages">Messages DUOVA</string>
     <string name="notif_channel_messages_desc">Notifications de nouveaux messages, cartes et signes</string>
+    <string name="notif_channel_live_service">Veille temps réel DUOVA</string>
+    <string name="notif_channel_live_service_desc">Maintient la réception instantanée des messages en arrière-plan</string>
+    <string name="notif_live_service_text">Écoute des messages en temps réel</string>
+    <string name="notif_live_service_stop">Arrêter</string>
 </resources>

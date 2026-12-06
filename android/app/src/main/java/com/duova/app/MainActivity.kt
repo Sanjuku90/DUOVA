@@ -37,7 +37,9 @@ class MainActivity : ComponentActivity() {
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) {
+        vm.refreshNotificationStatus()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -101,6 +103,9 @@ class MainActivity : ComponentActivity() {
                             onLockNow = { vm.lockNow() },
                             onToggleDiscreet = { vm.toggleDiscreetPush(it) },
                             onToggleNotifications = { vm.toggleNotifications(it) },
+                            onToggleLiveService = { vm.toggleLiveService(it) },
+                            onTestNotification = { vm.sendTestNotification() },
+                            onRequestNotifPermission = { requestNotificationsIfNeeded() },
                             onSaveServerUrl = { vm.saveServerUrl(it) },
                             onShowToast = { vm.showToast(it) }
                         )
@@ -122,6 +127,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.refreshNotificationStatus()
     }
 
     override fun onStop() {

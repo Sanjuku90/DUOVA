@@ -382,4 +382,58 @@ test('envoi de message PUT : réponse légère, conflit 409 et persistance', { s
   assert.equal(getBody.state.msgs[0].t, 'Coucou rapide');
 });
 
+test('FCM Android : enregistrement, validation token, autorisation et suppression', { skip: !hasDeps }, async () => {
+  const code = 'FCM01';
+  const pid = 'player-fcm-1';
+  const sec = 'player-fcm-secret-1234567890';
+  const hdrs = { 'content-type': 'application/json', 'x-duova-pid': pid, 'x-duova-secret': sec };
+
+  const keyRes = await fetch(`${base}/api/push/key`);
+  assert.equal(keyRes.status, 200);
+  const keyBody = await keyRes.json();
+  assert.equal(keyBody.fcmConfigured, false);
+
+  const createRes = await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: hdrs,
+    body: JSON.stringify({ code, state: { players: [{ id: pid, name: 'Noah' }], host: pid, rev: 1, msgs: [] } }),
+  });
+  assert.equal(createRes.status, 201);
+
+  // Sans auth -> 403
+  const unauthRes = await fetch(`${base}/api/rooms/${code}/fcm`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ pid, token: 'fcm_valid_token_example_1234567890', discreet: false }),
+  });
+  assert.equal(unauthRes.status, 403);
+
+  // Token invalide -> 400
+  const badTokRes = await fetch(`${base}/api/rooms/${code}/fcm`, {
+    method: 'POST',
+    headers: hdrs,
+    body: JSON.stringify({ pid, token: 'short', discreet: false }),
+  });
+  assert.equal(badTokRes.status, 400);
+
+  // Token valide -> 200
+  const tok = 'dF9xK2L8:APA91bExampleTokenForDuovaNativeAndroidApp12345';
+  const okRes = await fetch(`${base}/api/rooms/${code}/fcm`, {
+    method: 'POST',
+    headers: hdrs,
+    body: JSON.stringify({ pid, token: tok, discreet: true }),
+  });
+  assert.equal(okRes.status, 200);
+  const okBody = await okRes.json();
+  assert.equal(okBody.ok, true);
+
+  // Suppression -> 200
+  const delRes = await fetch(`${base}/api/rooms/${code}/fcm`, {
+    method: 'DELETE',
+    headers: hdrs,
+    body: JSON.stringify({ pid, token: tok }),
+  });
+  assert.equal(delRes.status, 200);
+});
+
 

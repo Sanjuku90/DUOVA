@@ -4,7 +4,9 @@ import android.app.Application
 import com.duova.app.data.DuovaApi
 import com.duova.app.data.DuovaPrefs
 import com.duova.app.data.DuovaRepository
+import com.duova.app.notifications.DuovaLiveService
 import com.duova.app.notifications.DuovaNotifier
+import com.duova.app.notifications.DuovaPushRegistrar
 import com.duova.app.notifications.DuovaSyncWorker
 
 class DuovaApplication : Application() {
@@ -22,5 +24,7 @@ class DuovaApplication : Application() {
         repo = DuovaRepository(prefs, api)
         DuovaNotifier.ensureChannel(this)
         DuovaSyncWorker.schedule(this)
+        DuovaPushRegistrar.syncToken(this)
+        DuovaLiveService.syncState(this)
     }
 }

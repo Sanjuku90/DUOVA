@@ -30,6 +30,7 @@ class DuovaSyncWorker(
         val discreet = prefs.isDiscreetPush()
 
         for (code in rooms) {
+            if (DuovaLiveState.activeRoomCode == code) continue
             try {
                 val rkey = prefs.getRoomKey(code)
                 val tok = if (rkey.isNotBlank()) DuovaCrypto.deriveJoinToken(rkey) else ""
@@ -71,6 +72,11 @@ class DuovaSyncWorker(
         private const val WORK_NAME = "duova_background_sync"
 
         fun schedule(context: Context) {
+            val prefs = DuovaPrefs(context.applicationContext)
+            if (!prefs.isNotificationsEnabled()) {
+                cancel(context)
+                return
+            }
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
@@ -82,6 +88,10 @@ class DuovaSyncWorker(
                 ExistingPeriodicWorkPolicy.KEEP,
                 req
             )
+        }
+
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         }
     }
 }

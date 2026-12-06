@@ -1,6 +1,7 @@
 package com.duova.app.notifications
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -14,13 +15,19 @@ import androidx.core.content.ContextCompat
 import com.duova.app.MainActivity
 import com.duova.app.R
 
+object DuovaLiveState {
+    @Volatile
+    var activeRoomCode: String? = null
+}
+
 object DuovaNotifier {
     const val CHANNEL_ID = "duova_messages"
+    const val CHANNEL_SERVICE_ID = "duova_live_service"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            val channel = NotificationChannel(
+            val msgChannel = NotificationChannel(
                 CHANNEL_ID,
                 context.getString(R.string.notif_channel_messages),
                 NotificationManager.IMPORTANCE_HIGH
@@ -28,7 +35,27 @@ object DuovaNotifier {
                 description = context.getString(R.string.notif_channel_messages_desc)
                 enableVibration(true)
             }
-            mgr.createNotificationChannel(channel)
+            val serviceChannel = NotificationChannel(
+                CHANNEL_SERVICE_ID,
+                context.getString(R.string.notif_channel_live_service),
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = context.getString(R.string.notif_channel_live_service_desc)
+                setShowBadge(false)
+            }
+            mgr.createNotificationChannel(msgChannel)
+            mgr.createNotificationChannel(serviceChannel)
+        }
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
         }
     }
 
@@ -38,13 +65,7 @@ object DuovaNotifier {
         title: String,
         body: String
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
-        }
+        if (!hasNotificationPermission(context)) return
         ensureChannel(context)
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -58,15 +79,52 @@ object DuovaNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val cleanTitle = title.ifBlank { "DUOVA" }
+        val cleanBody = body.ifBlank { "Nouveau message" }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_flame)
-            .setContentTitle(title.ifBlank { "DUOVA" })
-            .setContentText(body.ifBlank { "Nouveau message" })
+            .setContentTitle(cleanTitle)
+            .setContentText(cleanBody)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(cleanBody))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(pi)
             .build()
 
         NotificationManagerCompat.from(context).notify(roomCode.hashCode(), notification)
+    }
+
+    fun buildLiveServiceNotification(context: Context): Notification {
+        ensureChannel(context)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openPi = PendingIntent.getActivity(
+            context,
+            1001,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = Intent(context, DuovaLiveService::class.java).apply {
+            action = DuovaLiveService.ACTION_STOP
+        }
+        val stopPi = PendingIntent.getService(
+            context,
+            1002,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(context, CHANNEL_SERVICE_ID)
+            .setSmallIcon(R.drawable.ic_notif_flame)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(context.getString(R.string.notif_live_service_text))
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(openPi)
+            .addAction(0, context.getString(R.string.notif_live_service_stop), stopPi)
+            .build()
     }
 }

@@ -206,6 +206,7 @@ function shutdown() {
   roomsStore.persistAuth();
   roomsStore.persistProfiles();
   roomsStore.persistPush();
+  roomsStore.persistFcm();
   roomsStore.persistDeleted();
   security.persistIpBans();
   telemetry.persistTelemetryNow();

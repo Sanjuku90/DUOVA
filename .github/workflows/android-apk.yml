@@ -8,8 +8,9 @@ on:
     paths:
       - 'android/**'
       - '.github/workflows/android-apk.yml'
-    tags:
-      - 'v*'
+  release:
+    types:
+      - published
   workflow_dispatch:
 
 jobs:
@@ -38,10 +39,22 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Decode optional release keystore
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         shell: bash
         run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > android/app/release.jks
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > android/app/release.jks
+          fi
+
+      - name: Decode optional Google Services config (FCM)
+        env:
+          GS_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        shell: bash
+        run: |
+          if [ -n "$GS_B64" ]; then
+            printf '%s' "$GS_B64" | tr -d '\r\n ' | base64 -d > android/app/google-services.json
+          fi
 
       - name: Build Android APK
         working-directory: android
@@ -61,7 +74,7 @@ jobs:
           retention-days: 30
 
       - name: Attach APK to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'release'
         uses: softprops/action-gh-release@v2
         with:
           files: DUOVA.apk

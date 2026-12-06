@@ -6,6 +6,7 @@ import {
   AUTH_FILE,
   PROFILES_FILE,
   PUSH_FILE,
+  FCM_FILE,
   VAPID_FILE,
   DELETED_FILE,
   DAY_MS,
@@ -34,11 +35,13 @@ import {
   isValidTimeZone,
 } from './security.mjs';
 import { pushStats, recordServerEvent, ingestClientTelemetry } from './telemetry.mjs';
+import { isFcmConfigured, sendFcmMessages } from './fcm.mjs';
 
 export const rooms = new Map();
 export const roomAuth = new Map();
 export const profiles = new Map();
 export const pushSubs = new Map();
+export const fcmSubs = new Map();
 export const deletedRooms = new Map();
 export const listeners = new Map();
 export const presenceState = new Map();
@@ -49,6 +52,7 @@ loadJsonMap(ROOMS_FILE, rooms);
 loadJsonMap(AUTH_FILE, roomAuth);
 loadJsonMap(PROFILES_FILE, profiles);
 loadJsonMap(PUSH_FILE, pushSubs);
+loadJsonMap(FCM_FILE, fcmSubs);
 loadJsonMap(DELETED_FILE, deletedRooms);
 
 let vapidKeys = null;
@@ -92,6 +96,14 @@ export function persistPush() {
 
 export function persistPushAsync() {
   scheduleAtomicWrite(PUSH_FILE, () => JSON.stringify(Object.fromEntries(pushSubs)));
+}
+
+export function persistFcm() {
+  atomicWrite(FCM_FILE, fcmSubs);
+}
+
+export function persistFcmAsync() {
+  scheduleAtomicWrite(FCM_FILE, () => JSON.stringify(Object.fromEntries(fcmSubs)));
 }
 
 const PUSH_OPTIONS = { urgency: 'high', TTL: 86400, timeout: 8000 };
@@ -225,11 +237,13 @@ export function expireRoom(code) {
   roomAuth.delete(code);
   presenceState.delete(code);
   pushSubs.delete(code);
+  fcmSubs.delete(code);
   lastTouchSave.delete(code);
   deletedRooms.set(code, { ts: Date.now(), reason: 'expired' });
   persistRooms();
   persistAuth();
   persistPush();
+  persistFcm();
   persistDeleted();
   broadcast(code, { type: 'deleted', reason: 'expired' });
   recordServerEvent('room', 'room_expire', { roomCode: code });
@@ -301,10 +315,12 @@ function getTzClockParts(tz, now = new Date()) {
 }
 
 export async function runRitualPushTick() {
-  if (!vapidKeys) return;
+  const fcmReady = isFcmConfigured();
+  if (!vapidKeys && !fcmReady) return;
   const now = new Date();
   let authChanged = false;
   let pushChanged = false;
+  let fcmChanged = false;
   for (const [code, auth] of roomAuth.entries()) {
     const r = auth?.ritual;
     if (!r || !r.enabled || !rooms.has(code)) continue;
@@ -318,11 +334,11 @@ export async function runRitualPushTick() {
     r.lastSentDay = clk.day;
     authChanged = true;
 
-    const roomMap = pushSubs.get(code);
-    if (!roomMap) continue;
+    const normalTitle = 'DUOVA · Carte du jour';
+    const normalBody = 'La carte du jour est prête — réponds quand tu veux.';
     const normalPayload = JSON.stringify({
-      title: 'DUOVA · Carte du jour',
-      body: 'La carte du jour est prête — réponds quand tu veux.',
+      title: normalTitle,
+      body: normalBody,
       url: `/?join=${code}`,
       tag: `duova-ritual-${code}`,
     });
@@ -332,44 +348,99 @@ export async function runRitualPushTick() {
       url: `/?join=${code}`,
       tag: `duova-ritual-${code}`,
     });
-    const deliveries = [];
-    for (const [pid, list] of Object.entries(roomMap)) {
-      if (!Array.isArray(list)) continue;
-      for (const item of list) {
-        const targetSub = item?.sub || item;
-        if (!targetSub?.endpoint || !isSafePushUrl(targetSub.endpoint)) continue;
-        deliveries.push({ pid, item, targetSub });
-      }
-    }
-    const results = await Promise.allSettled(
-      deliveries.map((d) =>
-        webpush.sendNotification(d.targetSub, d.item?.discreet ? discreetPayload : normalPayload, PUSH_OPTIONS)
-      )
-    );
-    const deadEndpoints = new Set();
-    results.forEach((r, idx) => {
-      if (r.status === 'fulfilled') {
-        pushStats.sent += 1;
-      } else {
-        const err = r.reason;
-        if (err && (err.statusCode === 404 || err.statusCode === 410)) {
-          pushStats.expiredCleaned += 1;
-          deadEndpoints.add(`${deliveries[idx].pid}|${deliveries[idx].targetSub.endpoint}`);
-          pushChanged = true;
-        } else {
-          pushStats.failed += 1;
-        }
-      }
-    });
-    if (deadEndpoints.size) {
+
+    const roomMap = vapidKeys ? pushSubs.get(code) : null;
+    if (roomMap) {
+      const deliveries = [];
       for (const [pid, list] of Object.entries(roomMap)) {
         if (!Array.isArray(list)) continue;
-        roomMap[pid] = list.filter((item) => !deadEndpoints.has(`${pid}|${(item?.sub || item)?.endpoint || ''}`));
+        for (const item of list) {
+          const targetSub = item?.sub || item;
+          if (!targetSub?.endpoint || !isSafePushUrl(targetSub.endpoint)) continue;
+          deliveries.push({ pid, item, targetSub });
+        }
+      }
+      if (deliveries.length) {
+        const results = await Promise.allSettled(
+          deliveries.map((d) =>
+            webpush.sendNotification(d.targetSub, d.item?.discreet ? discreetPayload : normalPayload, PUSH_OPTIONS)
+          )
+        );
+        const deadEndpoints = new Set();
+        results.forEach((r, idx) => {
+          if (r.status === 'fulfilled') {
+            pushStats.sent += 1;
+          } else {
+            const err = r.reason;
+            if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+              pushStats.expiredCleaned += 1;
+              deadEndpoints.add(`${deliveries[idx].pid}|${deliveries[idx].targetSub.endpoint}`);
+              pushChanged = true;
+            } else {
+              pushStats.failed += 1;
+            }
+          }
+        });
+        if (deadEndpoints.size) {
+          for (const [pid, list] of Object.entries(roomMap)) {
+            if (!Array.isArray(list)) continue;
+            roomMap[pid] = list.filter((item) => !deadEndpoints.has(`${pid}|${(item?.sub || item)?.endpoint || ''}`));
+          }
+        }
+      }
+    }
+
+    const fcmMap = fcmReady ? fcmSubs.get(code) : null;
+    if (fcmMap) {
+      const fcmDeliveries = [];
+      for (const [pid, list] of Object.entries(fcmMap)) {
+        if (!Array.isArray(list)) continue;
+        for (const item of list) {
+          if (!item?.token) continue;
+          fcmDeliveries.push({
+            pid,
+            token: item.token,
+            data: {
+              roomCode: code,
+              type: 'ritual',
+              title: item.discreet ? 'DUOVA' : normalTitle,
+              body: item.discreet ? 'Nouveau message' : normalBody,
+              discreet: item.discreet ? '1' : '0',
+              tag: `duova-ritual-${code}`,
+            },
+          });
+        }
+      }
+      if (fcmDeliveries.length) {
+        try {
+          const fcmRes = await sendFcmMessages(fcmDeliveries);
+          const deadTokens = new Set();
+          fcmRes.forEach((r) => {
+            if (r.ok) {
+              pushStats.sent += 1;
+            } else if (r.unregistered) {
+              pushStats.expiredCleaned += 1;
+              deadTokens.add(`${r.delivery.pid}|${r.delivery.token}`);
+              fcmChanged = true;
+            } else {
+              pushStats.failed += 1;
+            }
+          });
+          if (deadTokens.size) {
+            for (const [pid, list] of Object.entries(fcmMap)) {
+              if (!Array.isArray(list)) continue;
+              fcmMap[pid] = list.filter((item) => !deadTokens.has(`${pid}|${item?.token || ''}`));
+            }
+          }
+        } catch {
+          pushStats.failed += fcmDeliveries.length;
+        }
       }
     }
   }
   if (authChanged) persistAuthAsync();
   if (pushChanged) persistPushAsync();
+  if (fcmChanged) persistFcmAsync();
 }
 
 function isMemberAuthorized(code, current, creds) {
@@ -432,11 +503,15 @@ function pushSummary(msg) {
 }
 
 async function notifyPush(code, prevState, nextState) {
-  if (!vapidKeys) return;
-  const roomMap = pushSubs.get(code);
-  if (!roomMap) return;
+  const fcmReady = isFcmConfigured();
+  if (!vapidKeys && !fcmReady) return;
+  const roomMap = vapidKeys ? pushSubs.get(code) : null;
+  const fcmMap = fcmReady ? fcmSubs.get(code) : null;
+  if (!roomMap && !fcmMap) return;
 
   let senderId = '';
+  let msgId = '';
+  let msgKind = 'm';
   let normalBody = 'Nouveau message';
 
   if (nextState?.cipher) {
@@ -444,7 +519,9 @@ async function notifyPush(code, prevState, nextState) {
     const nextId = nextState.cipher.lastId || '';
     if (!nextId || nextId === prevId || !nextState.cipher.lastBy) return;
     senderId = nextState.cipher.lastBy;
-    const k = nextState.cipher.lastKind;
+    msgId = nextId;
+    const k = nextState.cipher.lastKind || 'm';
+    msgKind = k;
     normalBody =
       k === 'quiz' ? 'Nouveau quiz « Qui me connaît ? »' :
       k === 'duel' ? 'Duel chrono lancé !' :
@@ -462,57 +539,113 @@ async function notifyPush(code, prevState, nextState) {
     if (!newMsgs.length) return;
     const latest = newMsgs[newMsgs.length - 1];
     senderId = latest.by;
+    msgId = String(latest.id || '');
+    msgKind = String(latest.k || 'm');
     normalBody = pushSummary(latest);
   }
 
   const sender = (nextState.players || []).find((p) => p.id === senderId);
-  const normalPayload = JSON.stringify({
-    title: sender?.name || 'DUOVA',
-    body: normalBody,
-    url: `/?join=${code}`,
-    tag: `duova-${code}`,
-  });
-  const discreetPayload = JSON.stringify({
-    title: 'DUOVA',
-    body: 'Nouveau message',
-    url: `/?join=${code}`,
-    tag: `duova-${code}`,
-  });
+  const senderTitle = sender?.name || 'DUOVA';
 
-  const deliveries = [];
-  for (const [pid, list] of Object.entries(roomMap)) {
-    if (pid === senderId || !Array.isArray(list)) continue;
-    for (const item of list) {
-      const targetSub = item?.sub || item;
-      if (!targetSub?.endpoint || !isSafePushUrl(targetSub.endpoint)) continue;
-      deliveries.push({ pid, item, targetSub, payload: item?.discreet ? discreetPayload : normalPayload });
-    }
-  }
-  if (!deliveries.length) return;
+  if (roomMap) {
+    const normalPayload = JSON.stringify({
+      title: senderTitle,
+      body: normalBody,
+      url: `/?join=${code}`,
+      tag: `duova-${code}`,
+    });
+    const discreetPayload = JSON.stringify({
+      title: 'DUOVA',
+      body: 'Nouveau message',
+      url: `/?join=${code}`,
+      tag: `duova-${code}`,
+    });
 
-  const results = await Promise.allSettled(
-    deliveries.map((d) => webpush.sendNotification(d.targetSub, d.payload, PUSH_OPTIONS))
-  );
-  const deadEndpoints = new Set();
-  results.forEach((r, idx) => {
-    if (r.status === 'fulfilled') {
-      pushStats.sent += 1;
-    } else {
-      const err = r.reason;
-      if (err && (err.statusCode === 404 || err.statusCode === 410)) {
-        pushStats.expiredCleaned += 1;
-        deadEndpoints.add(`${deliveries[idx].pid}|${deliveries[idx].targetSub.endpoint}`);
-      } else {
-        pushStats.failed += 1;
+    const deliveries = [];
+    for (const [pid, list] of Object.entries(roomMap)) {
+      if (pid === senderId || !Array.isArray(list)) continue;
+      for (const item of list) {
+        const targetSub = item?.sub || item;
+        if (!targetSub?.endpoint || !isSafePushUrl(targetSub.endpoint)) continue;
+        deliveries.push({ pid, item, targetSub, payload: item?.discreet ? discreetPayload : normalPayload });
       }
     }
-  });
-  if (deadEndpoints.size) {
-    for (const [pid, list] of Object.entries(roomMap)) {
-      if (!Array.isArray(list)) continue;
-      roomMap[pid] = list.filter((item) => !deadEndpoints.has(`${pid}|${(item?.sub || item)?.endpoint || ''}`));
+    if (deliveries.length) {
+      const results = await Promise.allSettled(
+        deliveries.map((d) => webpush.sendNotification(d.targetSub, d.payload, PUSH_OPTIONS))
+      );
+      const deadEndpoints = new Set();
+      results.forEach((r, idx) => {
+        if (r.status === 'fulfilled') {
+          pushStats.sent += 1;
+        } else {
+          const err = r.reason;
+          if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+            pushStats.expiredCleaned += 1;
+            deadEndpoints.add(`${deliveries[idx].pid}|${deliveries[idx].targetSub.endpoint}`);
+          } else {
+            pushStats.failed += 1;
+          }
+        }
+      });
+      if (deadEndpoints.size) {
+        for (const [pid, list] of Object.entries(roomMap)) {
+          if (!Array.isArray(list)) continue;
+          roomMap[pid] = list.filter((item) => !deadEndpoints.has(`${pid}|${(item?.sub || item)?.endpoint || ''}`));
+        }
+        persistPushAsync();
+      }
     }
-    persistPushAsync();
+  }
+
+  if (fcmMap) {
+    const fcmDeliveries = [];
+    for (const [pid, list] of Object.entries(fcmMap)) {
+      if (pid === senderId || !Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item?.token) continue;
+        fcmDeliveries.push({
+          pid,
+          token: item.token,
+          data: {
+            roomCode: code,
+            type: 'message',
+            kind: msgKind,
+            msgId,
+            senderId,
+            title: item.discreet ? 'DUOVA' : senderTitle,
+            body: item.discreet ? 'Nouveau message' : normalBody,
+            discreet: item.discreet ? '1' : '0',
+            tag: `duova-${code}`,
+          },
+        });
+      }
+    }
+    if (fcmDeliveries.length) {
+      try {
+        const fcmRes = await sendFcmMessages(fcmDeliveries);
+        const deadTokens = new Set();
+        fcmRes.forEach((r) => {
+          if (r.ok) {
+            pushStats.sent += 1;
+          } else if (r.unregistered) {
+            pushStats.expiredCleaned += 1;
+            deadTokens.add(`${r.delivery.pid}|${r.delivery.token}`);
+          } else {
+            pushStats.failed += 1;
+          }
+        });
+        if (deadTokens.size) {
+          for (const [pid, list] of Object.entries(fcmMap)) {
+            if (!Array.isArray(list)) continue;
+            fcmMap[pid] = list.filter((item) => !deadTokens.has(`${pid}|${item?.token || ''}`));
+          }
+          persistFcmAsync();
+        }
+      } catch {
+        pushStats.failed += fcmDeliveries.length;
+      }
+    }
   }
 }
 
@@ -672,8 +805,9 @@ export function initRoomsMeta() {
 
 export function registerRoomRoutes(app) {
   app.get('/api/push/key', (_req, res) => {
-    if (!vapidKeys) return res.status(503).json({ error: 'Push indisponible.' });
-    return res.json({ publicKey: vapidKeys.publicKey });
+    const fcmConfigured = isFcmConfigured();
+    if (!vapidKeys && !fcmConfigured) return res.status(503).json({ error: 'Push indisponible.' });
+    return res.json({ publicKey: vapidKeys?.publicKey || '', fcmConfigured });
   });
 
   app.post('/api/rooms/:code/push', rateLimit('push', 40, 60000), (req, res) => {
@@ -743,6 +877,65 @@ export function registerRoomRoutes(app) {
     if (roomMap && pid && Array.isArray(roomMap[pid])) {
       roomMap[pid] = endpoint ? roomMap[pid].filter((s) => (s?.endpoint || s?.sub?.endpoint) !== endpoint) : [];
       persistPushAsync();
+    }
+    return res.json({ ok: true });
+  });
+
+  app.post('/api/rooms/:code/fcm', rateLimit('fcm', 40, 60000), (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    const { pid, token, discreet } = req.body || {};
+    const creds = readCallerCreds(req);
+    const current = rooms.get(code);
+    if (!/^[A-Z0-9]{5}$/.test(code) || !current) {
+      if (deletedRooms.has(code)) return res.status(410).json(deletedErrorPayload(code));
+      return res.status(404).json({ error: 'Duo introuvable.' });
+    }
+    if (isRoomExpired(code)) {
+      expireRoom(code);
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    if (!isMemberAuthorized(code, current, creds) || pid !== creds.pid) {
+      return res.status(403).json({ error: 'Accès refusé.' });
+    }
+    const cleanToken = typeof token === 'string' ? token.trim() : '';
+    if (cleanToken.length < 20 || cleanToken.length > 512 || !/^[A-Za-z0-9:._-]+$/.test(cleanToken)) {
+      return res.status(400).json({ error: 'Token FCM invalide.' });
+    }
+    let roomMap = fcmSubs.get(code);
+    if (!roomMap) {
+      roomMap = {};
+      fcmSubs.set(code, roomMap);
+    }
+    const list = Array.isArray(roomMap[pid]) ? roomMap[pid] : [];
+    const filtered = list.filter((s) => s?.token !== cleanToken);
+    filtered.push({ token: cleanToken, discreet: !!discreet, updatedAt: Date.now() });
+    roomMap[pid] = filtered.slice(-5);
+    persistFcmAsync();
+    recordServerEvent('system', 'fcm_register', { roomCode: code, pid, discreet: Boolean(discreet) });
+    return res.json({ ok: true, fcmConfigured: isFcmConfigured() });
+  });
+
+  app.delete('/api/rooms/:code/fcm', (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    const { pid, token } = req.body || {};
+    const creds = readCallerCreds(req);
+    const current = rooms.get(code);
+    if (!/^[A-Z0-9]{5}$/.test(code) || !current) {
+      if (deletedRooms.has(code)) return res.status(410).json(deletedErrorPayload(code));
+      return res.status(404).json({ error: 'Duo introuvable.' });
+    }
+    if (isRoomExpired(code)) {
+      expireRoom(code);
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    if (!isMemberAuthorized(code, current, creds) || pid !== creds.pid) {
+      return res.status(403).json({ error: 'Accès refusé.' });
+    }
+    const roomMap = fcmSubs.get(code);
+    if (roomMap && pid && Array.isArray(roomMap[pid])) {
+      const cleanToken = typeof token === 'string' ? token.trim() : '';
+      roomMap[pid] = cleanToken ? roomMap[pid].filter((s) => s?.token !== cleanToken) : [];
+      persistFcmAsync();
     }
     return res.json({ ok: true });
   });
@@ -1053,11 +1246,13 @@ export function registerRoomRoutes(app) {
     roomAuth.delete(code);
     presenceState.delete(code);
     pushSubs.delete(code);
+    fcmSubs.delete(code);
     lastTouchSave.delete(code);
     deletedRooms.set(code, { ts: Date.now(), reason: 'deleted' });
     persistRooms();
     persistAuth();
     persistPush();
+    persistFcm();
     persistDeleted();
     broadcast(code, { type: 'deleted', reason: 'deleted' });
     recordServerEvent('room', 'room_delete', { roomCode: code, pid: creds.pid });

@@ -33,6 +33,7 @@ export const ROOMS_FILE = path.join(DATA_DIR, 'duova-rooms.json');
 export const AUTH_FILE = path.join(DATA_DIR, 'duova-auth.json');
 export const PROFILES_FILE = path.join(DATA_DIR, 'duova-profiles.json');
 export const PUSH_FILE = path.join(DATA_DIR, 'duova-push.json');
+export const FCM_FILE = path.join(DATA_DIR, 'duova-fcm.json');
 export const VAPID_FILE = path.join(DATA_DIR, 'duova-vapid.json');
 export const DELETED_FILE = path.join(DATA_DIR, 'duova-deleted.json');
 export const IPBANS_FILE = path.join(DATA_DIR, 'duova-ipbans.json');
@@ -193,6 +194,7 @@ export function getDiskStorageStats() {
     ['duova-auth.json', AUTH_FILE],
     ['duova-telemetry.json', TELEMETRY_FILE],
     ['duova-push.json', PUSH_FILE],
+    ['duova-fcm.json', FCM_FILE],
     ['duova-profiles.json', PROFILES_FILE],
     ['duova-deleted.json', DELETED_FILE],
     ['duova-ipbans.json', IPBANS_FILE],

@@ -9,6 +9,11 @@ import com.duova.app.crypto.DuovaCrypto
 import com.duova.app.data.ApiException
 import com.duova.app.data.DuovaRepository
 import com.duova.app.data.SseEvent
+import com.duova.app.notifications.DuovaLiveService
+import com.duova.app.notifications.DuovaLiveState
+import com.duova.app.notifications.DuovaNotifier
+import com.duova.app.notifications.DuovaPushRegistrar
+import com.duova.app.notifications.DuovaSyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,6 +56,10 @@ data class DuovaUiState(
     val hasPin: Boolean = false,
     val discreetPush: Boolean = false,
     val notificationsEnabled: Boolean = true,
+    val liveServiceEnabled: Boolean = false,
+    val fcmAvailable: Boolean = false,
+    val serverFcmConfigured: Boolean = false,
+    val notifPermGranted: Boolean = true,
     val serverUrl: String = "",
     val rooms: List<RoomSummary> = emptyList(),
     val activeRoomCode: String? = null,
@@ -79,6 +88,9 @@ class DuovaViewModel(application: Application) : AndroidViewModel(application) {
             hasPin = prefs.getPinHash().isNotBlank(),
             discreetPush = prefs.isDiscreetPush(),
             notificationsEnabled = prefs.isNotificationsEnabled(),
+            liveServiceEnabled = prefs.isLiveServiceEnabled(),
+            fcmAvailable = DuovaPushRegistrar.isFcmAvailable(application),
+            notifPermGranted = DuovaNotifier.hasNotificationPermission(application),
             serverUrl = prefs.getServerUrl()
         )
     )
@@ -91,6 +103,7 @@ class DuovaViewModel(application: Application) : AndroidViewModel(application) {
     private var typingResetJob: Job? = null
 
     init {
+        refreshNotificationStatus()
         if (prefs.getName().isNotBlank()) {
             loadHome()
         }
@@ -145,14 +158,71 @@ class DuovaViewModel(application: Application) : AndroidViewModel(application) {
         _ui.update { it.copy(hasPin = false, isLocked = false, toast = "Code PIN désactivé") }
     }
 
+    fun refreshNotificationStatus() {
+        val perm = DuovaNotifier.hasNotificationPermission(app)
+        val fcmOk = DuovaPushRegistrar.isFcmAvailable(app)
+        _ui.update {
+            it.copy(
+                notifPermGranted = perm,
+                fcmAvailable = fcmOk,
+                liveServiceEnabled = prefs.isLiveServiceEnabled()
+            )
+        }
+        DuovaSyncWorker.schedule(app)
+        DuovaPushRegistrar.syncToken(app)
+        DuovaLiveService.syncState(app)
+        viewModelScope.launch {
+            try {
+                val cfg = api.getPushConfig()
+                _ui.update { it.copy(serverFcmConfigured = cfg.optBoolean("fcmConfigured", false)) }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun toggleDiscreetPush(enabled: Boolean) {
         prefs.setDiscreetPush(enabled)
         _ui.update { it.copy(discreetPush = enabled) }
+        DuovaPushRegistrar.syncToken(app)
     }
 
     fun toggleNotifications(enabled: Boolean) {
         prefs.setNotificationsEnabled(enabled)
         _ui.update { it.copy(notificationsEnabled = enabled) }
+        if (enabled) {
+            DuovaSyncWorker.schedule(app)
+            DuovaPushRegistrar.syncToken(app)
+        } else {
+            DuovaSyncWorker.cancel(app)
+            DuovaPushRegistrar.unregister(app)
+        }
+        DuovaLiveService.syncState(app)
+    }
+
+    fun toggleLiveService(enabled: Boolean) {
+        if (enabled && !DuovaNotifier.hasNotificationPermission(app)) {
+            showToast("Autorise d'abord les notifications.")
+            return
+        }
+        prefs.setLiveServiceEnabled(enabled)
+        _ui.update { it.copy(liveServiceEnabled = enabled) }
+        DuovaLiveService.syncState(app)
+        showToast(if (enabled) "Veille temps réel activée" else "Veille temps réel arrêtée")
+    }
+
+    fun sendTestNotification() {
+        if (!DuovaNotifier.hasNotificationPermission(app)) {
+            showToast("Autorise les notifications pour effectuer le test.")
+            return
+        }
+        val targetCode = prefs.getRooms().firstOrNull() ?: "DUOVA"
+        DuovaNotifier.showMessageNotification(
+            context = app,
+            roomCode = targetCode,
+            title = "DUOVA",
+            body = "Les notifications natives sont prêtes !"
+        )
+        showToast("Notification de test envoyée")
     }
 
     fun saveServerUrl(url: String) {
@@ -163,6 +233,7 @@ class DuovaViewModel(application: Application) : AndroidViewModel(application) {
         }
         prefs.setServerUrl(clean)
         _ui.update { it.copy(serverUrl = prefs.getServerUrl(), toast = "Serveur mis à jour") }
+        refreshNotificationStatus()
         loadHome()
     }
 
@@ -201,6 +272,7 @@ class DuovaViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             _ui.update { it.copy(rooms = updated.sortedByDescending { r -> r.lastTs }) }
+            DuovaLiveService.syncState(app)
         }
     }
 
@@ -308,6 +380,7 @@ class DuovaViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun enterRoom(code: String, state: JSONObject, initialPresence: Map<String, String>) {
+        DuovaLiveState.activeRoomCode = code
         markLatestMsgSeen(code, state)
         _ui.update {
             it.copy(
@@ -324,6 +397,7 @@ class DuovaViewModel(application: Application) : AndroidViewModel(application) {
 
     fun leaveRoom() {
         val prev = _ui.value.activeRoomCode
+        DuovaLiveState.activeRoomCode = null
         stopSse()
         typingResetJob?.cancel()
         typingLive = false
@@ -852,6 +926,7 @@ class DuovaViewModel(application: Application) : AndroidViewModel(application) {
     fun getInviteUrl(code: String): String = repo.inviteUrl(code)
 
     override fun onCleared() {
+        DuovaLiveState.activeRoomCode = null
         stopSse()
         super.onCleared()
     }

@@ -80,6 +80,9 @@ fun HomeScreen(
     onLockNow: () -> Unit,
     onToggleDiscreet: (Boolean) -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
+    onToggleLiveService: (Boolean) -> Unit,
+    onTestNotification: () -> Unit,
+    onRequestNotifPermission: () -> Unit,
     onSaveServerUrl: (String) -> Unit,
     onShowToast: (String) -> Unit
 ) {
@@ -224,6 +227,9 @@ fun HomeScreen(
             onClearPin = onClearPin,
             onToggleDiscreet = onToggleDiscreet,
             onToggleNotifications = onToggleNotifications,
+            onToggleLiveService = onToggleLiveService,
+            onTestNotification = onTestNotification,
+            onRequestNotifPermission = onRequestNotifPermission,
             onSaveServerUrl = onSaveServerUrl,
             onShowToast = onShowToast
         )
@@ -440,6 +446,9 @@ private fun AccountSheet(
     onClearPin: () -> Unit,
     onToggleDiscreet: (Boolean) -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
+    onToggleLiveService: (Boolean) -> Unit,
+    onTestNotification: () -> Unit,
+    onRequestNotifPermission: () -> Unit,
     onSaveServerUrl: (String) -> Unit,
     onShowToast: (String) -> Unit
 ) {
@@ -514,8 +523,24 @@ private fun AccountSheet(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Notifications", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                val statusLabel = when {
+                    !ui.notifPermGranted -> "Permission système requise sur Android"
+                    ui.fcmAvailable && ui.serverFcmConfigured -> "Push instantané FCM actif (même app fermée)"
+                    ui.liveServiceEnabled -> "Veille temps réel active (instantané sans Firebase)"
+                    else -> "Synchronisation périodique (~15 min)"
+                }
+                Text(
+                    text = statusLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!ui.notifPermGranted) {
+                    Button(onClick = onRequestNotifPermission, modifier = Modifier.fillMaxWidth()) {
+                        Text("Autoriser les notifications")
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -531,6 +556,24 @@ private fun AccountSheet(
                 ) {
                     Text("Notifications discrètes (masquer contenu)")
                     Switch(checked = ui.discreetPush, onCheckedChange = onToggleDiscreet)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Veille temps réel (sans Firebase)")
+                        Text(
+                            "Réception instantanée même app réduite",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(checked = ui.liveServiceEnabled, onCheckedChange = onToggleLiveService)
+                }
+                OutlinedButton(onClick = onTestNotification, modifier = Modifier.fillMaxWidth()) {
+                    Text("Tester une notification")
                 }
             }
 
