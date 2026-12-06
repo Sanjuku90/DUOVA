@@ -12,7 +12,14 @@ const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
 const INDEX_HTML_PATH = path.join(__dirname, 'index.html');
 const LUDO_HTML_PATH = path.join(__dirname, 'ludo.html');
-const ADMIN_HTML_PATH = path.join(__dirname, 'admin.html');
+const CONSOLE_DIR = path.join(__dirname, 'console');
+const CONSOLE_HTML_PATH = path.join(CONSOLE_DIR, 'index.html');
+const CONSOLE_CSS_PATH = path.join(CONSOLE_DIR, 'admin.css');
+const CONSOLE_JS_PATH = path.join(CONSOLE_DIR, 'admin.js');
+const RAW_ADMIN_SLUG = String(process.env.ADMIN_PATH || '/_duova-studio-7k9x').trim().replace(/^\/+|\/+$/g, '').replace(/[^A-Za-z0-9_-]/g, '');
+const SAFE_ADMIN_SLUG = RAW_ADMIN_SLUG && !['api', 'ludo', 'admin', 'healthz', 'vendor'].includes(RAW_ADMIN_SLUG.toLowerCase()) ? RAW_ADMIN_SLUG : '_duova-studio-7k9x';
+const ADMIN_PATH = `/${SAFE_ADMIN_SLUG}`;
+const ADMIN_API_BASE = `/api${ADMIN_PATH}`;
 const ROOMS_FILE = path.join(DATA_DIR, 'duova-rooms.json');
 const AUTH_FILE = path.join(DATA_DIR, 'duova-auth.json');
 const PROFILES_FILE = path.join(DATA_DIR, 'duova-profiles.json');
@@ -32,6 +39,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const TRANSFER_FAIL_WINDOW_MS = 15 * 60 * 1000;
 const TRANSFER_MAX_FAILS = 5;
 const TRANSFER_BLOCK_DURATIONS_MS = [15 * 60 * 1000, 2 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
+const ADMIN_MAX_FAILS = 3;
+const ADMIN_BLOCK_DURATIONS_MS = [30 * 60 * 1000, 2 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
 const TRANSFER_STRIKE_DECAY_MS = 24 * 60 * 60 * 1000;
 const TRANSFER_MAX_CODE_FAILS = 8;
 
@@ -877,11 +886,13 @@ function recordIpFailure(scope, ip) {
   }
   rec.fails += 1;
   rec.lastFailAt = now;
+  const maxFails = scope === 'admin' ? ADMIN_MAX_FAILS : TRANSFER_MAX_FAILS;
+  const blockDurations = scope === 'admin' ? ADMIN_BLOCK_DURATIONS_MS : TRANSFER_BLOCK_DURATIONS_MS;
 
-  if (rec.fails >= TRANSFER_MAX_FAILS) {
+  if (rec.fails >= maxFails) {
     rec.strikes = (rec.strikes || 0) + 1;
-    const idx = Math.min(rec.strikes - 1, TRANSFER_BLOCK_DURATIONS_MS.length - 1);
-    const dur = TRANSFER_BLOCK_DURATIONS_MS[idx];
+    const idx = Math.min(rec.strikes - 1, blockDurations.length - 1);
+    const dur = blockDurations[idx];
     rec.blockedUntil = now + dur;
     rec.fails = 0;
     rec.windowStart = now;
@@ -901,7 +912,7 @@ function recordIpFailure(scope, ip) {
   persistIpBans();
   return {
     blocked: false,
-    remainingAttempts: Math.max(0, TRANSFER_MAX_FAILS - rec.fails),
+    remainingAttempts: Math.max(0, maxFails - rec.fails),
     strikes: rec.strikes || 0,
   };
 }
@@ -1389,12 +1400,29 @@ function serveAdmin(_req, res) {
   const nonce = crypto.randomBytes(16).toString('base64');
   setAppCsp(res, nonce);
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
   try {
-    const html = fs.readFileSync(ADMIN_HTML_PATH, 'utf8');
+    const html = fs
+      .readFileSync(CONSOLE_HTML_PATH, 'utf8')
+      .replace(/__CONSOLE_PATH__/g, ADMIN_PATH)
+      .replace(/__API_BASE__/g, ADMIN_API_BASE);
     return res.type('html').send(html);
   } catch {
     return res.status(500).send('Erreur de chargement.');
   }
+}
+
+function serveConsoleAsset(filePath, contentType) {
+  return (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    try {
+      const body = fs.readFileSync(filePath, 'utf8');
+      return res.type(contentType).send(body);
+    } catch {
+      return res.status(404).end();
+    }
+  };
 }
 
 app.get('/healthz', (_req, res) => {
@@ -2065,20 +2093,23 @@ app.post('/api/telemetry', rateLimit('telemetry', 140, 60000), (req, res) => {
   return res.status(202).json({ ok: true, ...result });
 });
 
-app.get('/api/admin/status', (_req, res) => {
+app.get(`${ADMIN_API_BASE}/status`, (_req, res) => {
   return res.json({
     configured: isAdminConfigured(),
     envLocked: Boolean(String(process.env.ADMIN_PASSCODE || '').trim()),
   });
 });
 
-app.post('/api/admin/claim', rateLimit('admin-claim', 15, 60000), (req, res) => {
+app.post(`${ADMIN_API_BASE}/claim`, rateLimit('admin-claim', 10, 60000), (req, res) => {
+  if (String(process.env.ADMIN_PASSCODE || '').trim()) {
+    return res.status(403).json({ error: 'Initialisation désactivée côté serveur.' });
+  }
   if (isAdminConfigured()) {
     return res.status(409).json({ error: 'Code administrateur déjà configuré.' });
   }
   const passcode = String(req.body?.passcode || '');
-  if (passcode.length < 6 || passcode.length > 128) {
-    return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 6 caractères.' });
+  if (passcode.length < 8 || passcode.length > 128) {
+    return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 8 caractères.' });
   }
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(passcode, salt, 64).toString('hex');
@@ -2089,7 +2120,7 @@ app.post('/api/admin/claim', rateLimit('admin-claim', 15, 60000), (req, res) => 
   return res.status(201).json(sess);
 });
 
-app.post('/api/admin/login', rateLimit('admin-login', 20, 60000), (req, res) => {
+app.post(`${ADMIN_API_BASE}/login`, rateLimit('admin-login', 15, 60000), (req, res) => {
   const ip = getClientIp(req);
   const blockStatus = getIpBlockStatus('admin', ip);
   if (blockStatus) return sendIpBlocked(res, blockStatus);
@@ -2112,7 +2143,7 @@ app.post('/api/admin/login', rateLimit('admin-login', 20, 60000), (req, res) => 
   return res.json(sess);
 });
 
-app.get('/api/admin/overview', requireAdmin, (_req, res) => {
+app.get(`${ADMIN_API_BASE}/overview`, requireAdmin, (_req, res) => {
   const now = Date.now();
   const issuesList = Object.values(telemetryStore.issues);
   const openIssues = issuesList.filter((i) => i.status === 'open');
@@ -2210,7 +2241,7 @@ app.get('/api/admin/overview', requireAdmin, (_req, res) => {
   });
 });
 
-app.get('/api/admin/issues', requireAdmin, (req, res) => {
+app.get(`${ADMIN_API_BASE}/issues`, requireAdmin, (req, res) => {
   const status = String(req.query.status || 'all');
   const severity = String(req.query.severity || 'all');
   const model = String(req.query.model || '').trim().toLowerCase();
@@ -2230,14 +2261,14 @@ app.get('/api/admin/issues', requireAdmin, (req, res) => {
   return res.json({ issues: list });
 });
 
-app.get('/api/admin/issues/:id', requireAdmin, (req, res) => {
+app.get(`${ADMIN_API_BASE}/issues/:id`, requireAdmin, (req, res) => {
   const id = String(req.params.id || '');
   const issue = telemetryStore.issues[id];
   if (!issue) return res.status(404).json({ error: 'Incident introuvable.' });
   return res.json({ issue });
 });
 
-app.patch('/api/admin/issues/:id', requireAdmin, (req, res) => {
+app.patch(`${ADMIN_API_BASE}/issues/:id`, requireAdmin, (req, res) => {
   const id = String(req.params.id || '');
   const issue = telemetryStore.issues[id];
   if (!issue) return res.status(404).json({ error: 'Incident introuvable.' });
@@ -2251,7 +2282,7 @@ app.patch('/api/admin/issues/:id', requireAdmin, (req, res) => {
   return res.json({ ok: true, issue });
 });
 
-app.delete('/api/admin/issues', requireAdmin, (req, res) => {
+app.delete(`${ADMIN_API_BASE}/issues`, requireAdmin, (req, res) => {
   const scope = String(req.query.scope || 'resolved');
   let removed = 0;
   for (const [id, issue] of Object.entries(telemetryStore.issues)) {
@@ -2264,7 +2295,7 @@ app.delete('/api/admin/issues', requireAdmin, (req, res) => {
   return res.json({ ok: true, removed });
 });
 
-app.get('/api/admin/events', requireAdmin, (req, res) => {
+app.get(`${ADMIN_API_BASE}/events`, requireAdmin, (req, res) => {
   const category = String(req.query.category || 'all');
   const source = String(req.query.source || 'all');
   const severity = String(req.query.severity || 'all');
@@ -2285,14 +2316,14 @@ app.get('/api/admin/events', requireAdmin, (req, res) => {
   return res.json({ events: list.slice(0, limit), total: telemetryStore.events.length });
 });
 
-app.delete('/api/admin/events', requireAdmin, (_req, res) => {
+app.delete(`${ADMIN_API_BASE}/events`, requireAdmin, (_req, res) => {
   const prev = telemetryStore.events.length;
   telemetryStore.events = [];
   persistTelemetryNow();
   return res.json({ ok: true, removed: prev });
 });
 
-app.get('/api/admin/devices', requireAdmin, (_req, res) => {
+app.get(`${ADMIN_API_BASE}/devices`, requireAdmin, (_req, res) => {
   const list = Object.values(telemetryStore.devices)
     .map((d) => ({
       ...d,
@@ -2304,7 +2335,7 @@ app.get('/api/admin/devices', requireAdmin, (_req, res) => {
   return res.json({ devices: list });
 });
 
-app.get('/api/admin/rooms', requireAdmin, (_req, res) => {
+app.get(`${ADMIN_API_BASE}/rooms`, requireAdmin, (_req, res) => {
   const now = Date.now();
   const roomList = [];
   for (const [code, state] of rooms.entries()) {
@@ -2346,7 +2377,7 @@ app.get('/api/admin/rooms', requireAdmin, (_req, res) => {
   return res.json({ rooms: roomList, ipBans: bans });
 });
 
-app.delete('/api/admin/ipbans/:key', requireAdmin, (req, res) => {
+app.delete(`${ADMIN_API_BASE}/ipbans/:key`, requireAdmin, (req, res) => {
   const key = String(req.params.key || '');
   if (!ipBans.has(key)) return res.status(404).json({ error: 'Blocage introuvable.' });
   ipBans.delete(key);
@@ -2355,7 +2386,7 @@ app.delete('/api/admin/ipbans/:key', requireAdmin, (req, res) => {
   return res.json({ ok: true });
 });
 
-app.get('/api/admin/export', requireAdmin, (_req, res) => {
+app.get(`${ADMIN_API_BASE}/export`, requireAdmin, (_req, res) => {
   return res.json({
     exportedAt: new Date().toISOString(),
     nodeVersion: process.version,
@@ -2366,7 +2397,7 @@ app.get('/api/admin/export', requireAdmin, (_req, res) => {
   });
 });
 
-app.post('/api/admin/sse-token', requireAdmin, (_req, res) => {
+app.post(`${ADMIN_API_BASE}/sse-token`, requireAdmin, (_req, res) => {
   const now = Date.now();
   if (adminSseTickets.size > 200) {
     for (const [k, v] of adminSseTickets.entries()) {
@@ -2378,7 +2409,7 @@ app.post('/api/admin/sse-token', requireAdmin, (_req, res) => {
   return res.json({ ticket });
 });
 
-app.get('/api/admin/events/stream', (req, res) => {
+app.get(`${ADMIN_API_BASE}/events/stream`, (req, res) => {
   const ticket = String(req.query?.t || '');
   const entry = ticket ? adminSseTickets.get(ticket) : null;
   if (ticket) adminSseTickets.delete(ticket);
@@ -2430,8 +2461,10 @@ app.use((err, req, res, _next) => {
   return res.status(500).json({ error: 'Erreur serveur.' });
 });
 
-app.get('/admin', serveAdmin);
-app.get('/admin/', serveAdmin);
+app.get(ADMIN_PATH, serveAdmin);
+app.get(`${ADMIN_PATH}/`, serveAdmin);
+app.get(`${ADMIN_PATH}/admin.css`, serveConsoleAsset(CONSOLE_CSS_PATH, 'text/css'));
+app.get(`${ADMIN_PATH}/admin.js`, serveConsoleAsset(CONSOLE_JS_PATH, 'application/javascript'));
 app.get('/ludo', serveLudo);
 app.get('/ludo/', serveLudo);
 app.get('/', serveApp);

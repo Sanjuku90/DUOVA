@@ -1,7 +1,7 @@
 // DUOVA Client Telemetry & Crashlytics Reporter (Zero-Knowledge: never reads keys, PINs, or message plaintext)
 (function () {
   'use strict';
-  if (typeof window === 'undefined' || window.location.pathname.startsWith('/admin')) return;
+  if (typeof window === 'undefined' || (document && document.querySelector && document.querySelector('meta[name="duova-console"]'))) return;
 
   var MAX_BREADCRUMBS = 28;
   var MAX_QUEUE = 25;

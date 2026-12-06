@@ -1,6 +1,7 @@
 (function () {
   'use strict';
 
+  var API_BASE = (document.body && document.body.dataset && document.body.dataset.apiBase) || '';
   var root = document.getElementById('admin-root');
   var toastEl = document.getElementById('admin-toast');
   var toastTimer = 0;
@@ -91,11 +92,11 @@
     return m + 'm ' + (sec % 60) + 's';
   }
 
-  async function api(url, opts) {
+  async function api(subpath, opts) {
     opts = opts || {};
     var headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
     if (state.token) headers.Authorization = 'Bearer ' + state.token;
-    var res = await fetch(url, Object.assign({}, opts, { headers: headers }));
+    var res = await fetch(API_BASE + subpath, Object.assign({}, opts, { headers: headers }));
     var data = await res.json().catch(function () { return {}; });
     if (res.status === 401 && state.token) {
       state.token = '';
@@ -132,9 +133,9 @@
     closeSse();
     if (!state.token || !state.live) return;
     try {
-      var res = await api('/api/admin/sse-token', { method: 'POST', body: '{}' });
+      var res = await api('/sse-token', { method: 'POST', body: '{}' });
       if (!res.ticket || !state.token || !state.live) return;
-      var es = new EventSource('/api/admin/events/stream?t=' + encodeURIComponent(res.ticket));
+      var es = new EventSource(API_BASE + '/events/stream?t=' + encodeURIComponent(res.ticket));
       sse = es;
       es.onopen = function () {
         state.sseConnected = true;
@@ -175,25 +176,25 @@
     if (!silent) { state.loading = true; render(); }
     try {
       if (state.tab === 'overview') {
-        state.overview = await api('/api/admin/overview');
+        state.overview = await api('/overview');
       } else if (state.tab === 'crashlytics') {
         var f = state.filters;
         var q = new URLSearchParams({ status: f.issueStatus, severity: f.issueSeverity, model: f.issueModel, q: f.issueQ });
-        var resI = await api('/api/admin/issues?' + q.toString());
+        var resI = await api('/issues?' + q.toString());
         state.issues = resI.issues || [];
       } else if (state.tab === 'events') {
         var fe = state.filters;
         var qe = new URLSearchParams({ category: fe.evCategory, source: fe.evSource, severity: fe.evSeverity, model: fe.evModel, q: fe.evQ, limit: '250' });
-        var resE = await api('/api/admin/events?' + qe.toString());
+        var resE = await api('/events?' + qe.toString());
         state.events = resE.events || [];
       } else if (state.tab === 'devices') {
-        var resD = await api('/api/admin/devices');
+        var resD = await api('/devices');
         state.devices = resD.devices || [];
       } else if (state.tab === 'rooms') {
-        state.roomsData = await api('/api/admin/rooms');
+        state.roomsData = await api('/rooms');
       }
       if (!state.overview) {
-        state.overview = await api('/api/admin/overview');
+        state.overview = await api('/overview');
       }
     } catch (e) {
       if (!silent) toast(e.message || 'Erreur de chargement');
@@ -207,14 +208,14 @@
     var claimMode = !state.configured;
     root.innerHTML =
       '<div class="adm-auth-wrap"><form id="adm-auth-form" class="adm-auth-card">' +
-      '<div class="adm-brand"><h1 class="adm-brand-title">DUOVA Console</h1><span class="adm-badge gold">Observabilité</span></div>' +
+      '<div class="adm-brand"><h1 class="adm-brand-title">DUOVA Console</h1><span class="adm-badge gold">Privé</span></div>' +
       '<p class="adm-muted">' +
       (claimMode
-        ? 'Première ouverture : choisis un mot de passe administrateur (6 caractères min.) pour verrouiller l’accès à Crashlytics, aux événements et aux appareils.'
-        : 'Entre ton mot de passe administrateur pour consulter les crashs, modèles de téléphone, événements et l’activité du projet.') +
+        ? 'Première initialisation : définis un mot de passe administrateur robuste (8 caractères min.) pour verrouiller l’accès.'
+        : 'Accès restreint. Entre ton mot de passe administrateur pour consulter les diagnostics.') +
       '</p>' +
-      '<input id="adm-pass" class="adm-inp" type="password" autocomplete="' + (claimMode ? 'new-password' : 'current-password') + '" placeholder="' + (claimMode ? 'Créer le mot de passe console (6+ car.)' : 'Mot de passe console') + '" required minlength="6">' +
-      '<button type="submit" class="adm-btn">' + (claimMode ? 'Activer et accéder à la console' : 'Déverrouiller la console') + '</button>' +
+      '<input id="adm-pass" class="adm-inp" type="password" autocomplete="' + (claimMode ? 'new-password' : 'current-password') + '" placeholder="' + (claimMode ? 'Créer le mot de passe (8+ car.)' : 'Mot de passe') + '" required minlength="8">' +
+      '<button type="submit" class="adm-btn">' + (claimMode ? 'Verrouiller et accéder' : 'Déverrouiller') + '</button>' +
       '<a class="adm-btn line" href="/">Retour à DUOVA</a>' +
       '</form></div>';
 
@@ -223,7 +224,7 @@
       e.preventDefault();
       var pass = document.getElementById('adm-pass').value || '';
       try {
-        var endpoint = claimMode ? '/api/admin/claim' : '/api/admin/login';
+        var endpoint = claimMode ? '/claim' : '/login';
         var res = await api(endpoint, { method: 'POST', body: JSON.stringify({ passcode: pass }) });
         state.token = res.token;
         state.configured = true;
@@ -416,7 +417,7 @@
       '<div class="adm-kv-box"><small>Flux temps réel (SSE)</small><div style="display:flex;gap:6px;margin-top:6px"><button class="adm-btn sm ' + (state.live ? '' : 'line') + '" id="toggle-live">' + (state.live ? 'Activé' : 'En pause') + '</button></div></div>' +
       '<div class="adm-kv-box"><small>Export diagnostic</small><div style="display:flex;gap:6px;margin-top:6px"><button class="adm-btn line sm" id="export-json-2">Télécharger JSON</button></div></div>' +
       '</div>' +
-      '<p class="adm-muted">Conseil production : définis la variable d’environnement <span class="adm-mono">ADMIN_PASSCODE</span> dans les secrets du déploiement pour verrouiller l’accès avec un secret serveur dédié.</p>' +
+      '<p class="adm-muted">Sécurité recommandée : définis <span class="adm-mono">ADMIN_PASSCODE</span> et personnalise <span class="adm-mono">ADMIN_PATH</span> dans les variables secrètes du serveur pour déplacer et verrouiller la console.</p>' +
       '</section>';
   }
 
@@ -537,7 +538,7 @@
 
     async function doExport() {
       try {
-        var data = await api('/api/admin/export');
+        var data = await api('/export');
         var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
@@ -582,7 +583,7 @@
     if (purgeBtn) {
       purgeBtn.addEventListener('click', async function () {
         try {
-          var r = await api('/api/admin/issues?scope=resolved', { method: 'DELETE' });
+          var r = await api('/issues?scope=resolved', { method: 'DELETE' });
           toast((r.removed || 0) + ' incident(s) purgé(s)');
           loadTabData(false);
         } catch (e) { toast(e.message); }
@@ -593,7 +594,7 @@
     if (clearEvBtn) {
       clearEvBtn.addEventListener('click', async function () {
         try {
-          var r = await api('/api/admin/events', { method: 'DELETE' });
+          var r = await api('/events', { method: 'DELETE' });
           toast((r.removed || 0) + ' événement(s) vidé(s)');
           loadTabData(false);
         } catch (e) { toast(e.message); }
@@ -603,7 +604,7 @@
     root.querySelectorAll('[data-issue]').forEach(function (el) {
       el.addEventListener('click', async function () {
         try {
-          var d = await api('/api/admin/issues/' + encodeURIComponent(el.dataset.issue));
+          var d = await api('/issues/' + encodeURIComponent(el.dataset.issue));
           state.selectedIssue = d.issue;
           state.selectedSampleIdx = 0;
           render();
@@ -631,7 +632,7 @@
     root.querySelectorAll('[data-unban]').forEach(function (el) {
       el.addEventListener('click', async function () {
         try {
-          await api('/api/admin/ipbans/' + encodeURIComponent(el.dataset.unban), { method: 'DELETE' });
+          await api('/ipbans/' + encodeURIComponent(el.dataset.unban), { method: 'DELETE' });
           toast('IP débloquée');
           loadTabData(false);
         } catch (e) { toast(e.message); }
@@ -685,7 +686,7 @@
       el.addEventListener('click', async function () {
         if (!state.selectedIssue) return;
         try {
-          var r = await api('/api/admin/issues/' + encodeURIComponent(state.selectedIssue.id), {
+          var r = await api('/issues/' + encodeURIComponent(state.selectedIssue.id), {
             method: 'PATCH',
             body: JSON.stringify({ status: el.dataset.setIssue }),
           });
@@ -722,7 +723,7 @@
 
   async function init() {
     try {
-      var st = await fetch('/api/admin/status').then(function (r) { return r.json(); });
+      var st = await fetch(API_BASE + '/status').then(function (r) { return r.json(); });
       state.configured = Boolean(st.configured);
       state.envLocked = Boolean(st.envLocked);
     } catch (e) {

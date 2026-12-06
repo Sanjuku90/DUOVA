@@ -114,18 +114,35 @@ test('rituel quotidien : création de salon et mise à jour de l\'horaire', { sk
   assert.equal(roomData.ritual.hour, 21);
 });
 
-test('console admin & Crashlytics : ingestion télémétrie, modèle de téléphone et auth', { skip: !hasDeps }, async () => {
-  const pageRes = await fetch(`${base}/admin`);
+test('console privée & Crashlytics : chemins /admin masqués, ingestion télémétrie, modèle de téléphone et auth', { skip: !hasDeps }, async () => {
+  const adminPath = '/_duova-studio-7k9x';
+  const adminApi = `/api${adminPath}`;
+
+  // Les routes évidentes /admin et /api/admin/* ne doivent pas exposer la console
+  assert.equal((await fetch(`${base}/api/admin/overview`)).status, 404);
+  const publicAdminPage = await fetch(`${base}/admin`).then((r) => r.text());
+  assert.ok(!publicAdminPage.includes('duova-console'));
+  const leakedJs = await fetch(`${base}/admin.js`).then((r) => r.text());
+  assert.ok(!leakedJs.includes('DUOVA Console'));
+
+  const pageRes = await fetch(`${base}${adminPath}`);
   assert.equal(pageRes.status, 200);
   const csp = pageRes.headers.get('content-security-policy') || '';
   assert.ok(csp.includes("script-src 'self'"));
+  assert.equal(pageRes.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
+  const pageHtml = await pageRes.text();
+  assert.ok(pageHtml.includes(`data-api-base="${adminApi}"`));
 
-  assert.equal((await fetch(`${base}/api/admin/overview`)).status, 401);
-  assert.equal((await fetch(`${base}/api/admin/issues`)).status, 401);
-  assert.equal((await fetch(`${base}/api/admin/events`)).status, 401);
-  assert.equal((await fetch(`${base}/api/admin/devices`)).status, 401);
+  const assetRes = await fetch(`${base}${adminPath}/admin.js`);
+  assert.equal(assetRes.status, 200);
+  assert.equal(assetRes.headers.get('x-robots-tag'), 'noindex, nofollow, noarchive');
 
-  const stRes = await fetch(`${base}/api/admin/status`);
+  assert.equal((await fetch(`${base}${adminApi}/overview`)).status, 401);
+  assert.equal((await fetch(`${base}${adminApi}/issues`)).status, 401);
+  assert.equal((await fetch(`${base}${adminApi}/events`)).status, 401);
+  assert.equal((await fetch(`${base}${adminApi}/devices`)).status, 401);
+
+  const stRes = await fetch(`${base}${adminApi}/status`);
   assert.equal(stRes.status, 200);
   const stData = await stRes.json();
   assert.equal(stData.configured, false);
@@ -168,7 +185,14 @@ test('console admin & Crashlytics : ingestion télémétrie, modèle de téléph
   const telBody = await telRes.json();
   assert.equal(telBody.accepted, 2);
 
-  const claimRes = await fetch(`${base}/api/admin/claim`, {
+  const shortClaim = await fetch(`${base}${adminApi}/claim`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ passcode: '123456' }),
+  });
+  assert.equal(shortClaim.status, 400);
+
+  const claimRes = await fetch(`${base}${adminApi}/claim`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ passcode: 'secret-admin-2026' }),
@@ -177,14 +201,7 @@ test('console admin & Crashlytics : ingestion télémétrie, modèle de téléph
   const claimBody = await claimRes.json();
   assert.ok(claimBody.token);
 
-  const badLogin = await fetch(`${base}/api/admin/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ passcode: 'wrong-pass' }),
-  });
-  assert.equal(badLogin.status, 403);
-
-  const loginRes = await fetch(`${base}/api/admin/login`, {
+  const loginRes = await fetch(`${base}${adminApi}/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ passcode: 'secret-admin-2026' }),
@@ -193,17 +210,17 @@ test('console admin & Crashlytics : ingestion télémétrie, modèle de téléph
   const { token } = await loginRes.json();
   const hdrs = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
 
-  const ov = await fetch(`${base}/api/admin/overview`, { headers: hdrs }).then((r) => r.json());
+  const ov = await fetch(`${base}${adminApi}/overview`, { headers: hdrs }).then((r) => r.json());
   assert.equal(ov.kpis.openIssues, 1);
   assert.ok(ov.topModels.some((m) => m.model === 'SM-S918B' && m.crashes === 1));
 
-  const issuesBody = await fetch(`${base}/api/admin/issues?model=SM-S918B`, { headers: hdrs }).then((r) => r.json());
+  const issuesBody = await fetch(`${base}${adminApi}/issues?model=SM-S918B`, { headers: hdrs }).then((r) => r.json());
   assert.equal(issuesBody.issues.length, 1);
   const issueId = issuesBody.issues[0].id;
   assert.equal(issuesBody.issues[0].samples[0].device.model, 'SM-S918B');
   assert.equal(issuesBody.issues[0].samples[0].breadcrumbs[0].label, 'tap:open');
 
-  const patchRes = await fetch(`${base}/api/admin/issues/${issueId}`, {
+  const patchRes = await fetch(`${base}${adminApi}/issues/${issueId}`, {
     method: 'PATCH',
     headers: hdrs,
     body: JSON.stringify({ status: 'resolved' }),
@@ -212,10 +229,15 @@ test('console admin & Crashlytics : ingestion télémétrie, modèle de téléph
   const patched = await patchRes.json();
   assert.equal(patched.issue.status, 'resolved');
 
-  const devsBody = await fetch(`${base}/api/admin/devices`, { headers: hdrs }).then((r) => r.json());
+  const devsBody = await fetch(`${base}${adminApi}/devices`, { headers: hdrs }).then((r) => r.json());
   assert.ok(devsBody.devices.some((d) => d.model === 'SM-S918B' && d.displayMode === 'pwa'));
 
-  const evBody = await fetch(`${base}/api/admin/events?model=SM-S918B`, { headers: hdrs }).then((r) => r.json());
+  const evBody = await fetch(`${base}${adminApi}/events?model=SM-S918B`, { headers: hdrs }).then((r) => r.json());
   assert.ok(evBody.events.length >= 2);
+
+  // Vérifie le blocage IP après 3 mauvais mots de passe
+  assert.equal((await fetch(`${base}${adminApi}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'bad1' }) })).status, 403);
+  assert.equal((await fetch(`${base}${adminApi}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'bad2' }) })).status, 403);
+  assert.equal((await fetch(`${base}${adminApi}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'bad3' }) })).status, 429);
 });
 
