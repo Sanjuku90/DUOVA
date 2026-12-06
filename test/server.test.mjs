@@ -161,12 +161,18 @@ test('console privée & Crashlytics : chemins /admin masqués, ingestion télém
         displayMode: 'pwa',
         screen: '1440x3088 @3x',
         viewport: '412x915',
+        cores: 8,
+        memory: 8,
+        battery: '82%',
+        perms: { notif: 'granted', mic: 'granted', cam: 'prompt' },
         network: '4g',
         online: true,
       },
       app: { view: 'chat', design: 'glass', theme: 'dark', roomCode: 'TESTR' },
       items: [
-        { kind: 'event', ts: Date.now(), category: 'room', name: 'room_join', severity: 'info', meta: { ok: true } },
+        { kind: 'event', ts: Date.now() - 1000, category: 'room', name: 'room_join', severity: 'info', meta: { ok: true } },
+        { kind: 'vitals', ts: Date.now() - 500, ttfbMs: 95, fcpMs: 420, lcpMs: 890, cls: 0.02, loadMs: 1150, longTasks: 0 },
+        { kind: 'perf', ts: Date.now() - 200, path: '/api/rooms/TESTR', method: 'GET', status: 200, durationMs: 48 },
         {
           kind: 'crash',
           ts: Date.now(),
@@ -183,7 +189,7 @@ test('console privée & Crashlytics : chemins /admin masqués, ingestion télém
   });
   assert.equal(telRes.status, 202);
   const telBody = await telRes.json();
-  assert.equal(telBody.accepted, 2);
+  assert.equal(telBody.accepted, 4);
 
   const shortClaim = await fetch(`${base}${adminApi}/claim`, {
     method: 'POST',
@@ -213,6 +219,7 @@ test('console privée & Crashlytics : chemins /admin masqués, ingestion télém
   const ov = await fetch(`${base}${adminApi}/overview`, { headers: hdrs }).then((r) => r.json());
   assert.equal(ov.kpis.openIssues, 1);
   assert.ok(ov.topModels.some((m) => m.model === 'SM-S918B' && m.crashes === 1));
+  assert.ok(ov.profiler.totalRequests >= 1);
 
   const issuesBody = await fetch(`${base}${adminApi}/issues?model=SM-S918B`, { headers: hdrs }).then((r) => r.json());
   assert.equal(issuesBody.issues.length, 1);
@@ -220,24 +227,91 @@ test('console privée & Crashlytics : chemins /admin masqués, ingestion télém
   assert.equal(issuesBody.issues[0].samples[0].device.model, 'SM-S918B');
   assert.equal(issuesBody.issues[0].samples[0].breadcrumbs[0].label, 'tap:open');
 
+  // Sauvegarde d'une note développeur + résolution, puis test de régression
   const patchRes = await fetch(`${base}${adminApi}/issues/${issueId}`, {
     method: 'PATCH',
     headers: hdrs,
-    body: JSON.stringify({ status: 'resolved' }),
+    body: JSON.stringify({ status: 'resolved', note: 'Correctif prévu v2' }),
   });
   assert.equal(patchRes.status, 200);
   const patched = await patchRes.json();
   assert.equal(patched.issue.status, 'resolved');
+  assert.equal(patched.issue.note, 'Correctif prévu v2');
 
+  // Récurrence -> doit marquer l'incident comme régression
+  await fetch(`${base}/api/telemetry`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'sess-s23-2',
+      pid: 'player-tel-2',
+      device: { model: 'SM-S918B', os: 'Android 14', browser: 'Chrome 124', displayMode: 'pwa' },
+      items: [{
+        kind: 'crash',
+        ts: Date.now(),
+        crashKind: 'error',
+        severity: 'fatal',
+        title: 'TypeError',
+        message: 'Cannot read properties of undefined (reading id)',
+        source: 'index.html:1420:12',
+        stack: 'TypeError: Cannot read properties of undefined\n    at renderChat (index.html:1420:12)',
+      }],
+    }),
+  });
+  const regressedIssue = await fetch(`${base}${adminApi}/issues/${issueId}`, { headers: hdrs }).then((r) => r.json());
+  assert.equal(regressedIssue.issue.status, 'open');
+  assert.equal(regressedIssue.issue.regressed, true);
+
+  // Analytique & Perf
+  const anBody = await fetch(`${base}${adminApi}/analytics`, { headers: hdrs }).then((r) => r.json());
+  assert.equal(anBody.vitalsSummary.samplesCount, 1);
+  assert.equal(anBody.vitalsSummary.lcp.p75, 890);
+  assert.ok(anBody.clientApiStats.some((r) => r.route.includes('/api/rooms/TESTR')));
+
+  // Sessions & Timeline
+  const sessList = await fetch(`${base}${adminApi}/sessions`, { headers: hdrs }).then((r) => r.json());
+  assert.ok(sessList.sessions.some((s) => s.sessionId === 'sess-s23-1'));
+  const sessDetail = await fetch(`${base}${adminApi}/sessions/sess-s23-1`, { headers: hdrs }).then((r) => r.json());
+  assert.ok(sessDetail.session.timeline.length >= 2);
+  assert.equal(sessDetail.session.vitals.lcpMs, 890);
+
+  // Appareils & Permissions
   const devsBody = await fetch(`${base}${adminApi}/devices`, { headers: hdrs }).then((r) => r.json());
-  assert.ok(devsBody.devices.some((d) => d.model === 'SM-S918B' && d.displayMode === 'pwa'));
+  assert.ok(devsBody.devices.some((d) => d.model === 'SM-S918B' && d.perms?.notif === 'granted'));
 
   const evBody = await fetch(`${base}${adminApi}/events?model=SM-S918B`, { headers: hdrs }).then((r) => r.json());
   assert.ok(evBody.events.length >= 2);
+
+  // Salons, stockage & maintenance
+  const roomsAdm = await fetch(`${base}${adminApi}/rooms`, { headers: hdrs }).then((r) => r.json());
+  assert.ok(roomsAdm.rooms.some((r) => r.code === 'TESTR'));
+  assert.ok(Array.isArray(roomsAdm.storage?.files));
+
+  const maintRes = await fetch(`${base}${adminApi}/maintenance/purge-rooms`, { method: 'POST', headers: hdrs, body: '{}' });
+  assert.equal(maintRes.status, 200);
+  const kickRes = await fetch(`${base}${adminApi}/rooms/TESTR/kick-sse`, { method: 'POST', headers: hdrs, body: '{}' });
+  assert.equal(kickRes.status, 200);
+  const delRoomRes = await fetch(`${base}${adminApi}/rooms/TESTR`, { method: 'DELETE', headers: hdrs });
+  assert.equal(delRoomRes.status, 200);
+
+  // Rotation du mot de passe administrateur
+  const pwRes = await fetch(`${base}${adminApi}/password`, {
+    method: 'POST',
+    headers: hdrs,
+    body: JSON.stringify({ currentPasscode: 'secret-admin-2026', newPasscode: 'nouveau-secret-2026' }),
+  });
+  assert.equal(pwRes.status, 200);
+  const reloginRes = await fetch(`${base}${adminApi}/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ passcode: 'nouveau-secret-2026' }),
+  });
+  assert.equal(reloginRes.status, 200);
 
   // Vérifie le blocage IP après 3 mauvais mots de passe
   assert.equal((await fetch(`${base}${adminApi}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'bad1' }) })).status, 403);
   assert.equal((await fetch(`${base}${adminApi}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'bad2' }) })).status, 403);
   assert.equal((await fetch(`${base}${adminApi}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'bad3' }) })).status, 429);
 });
+
 

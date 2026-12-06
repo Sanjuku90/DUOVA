@@ -753,27 +753,45 @@ function computeTrophies(m,players){
   {title:'Roi du joker',winner:pickWin('joker')}
  ];
 }
+let PAGE_UNLOADING=false;
+window.addEventListener('pagehide',()=>{PAGE_UNLOADING=true});
+window.addEventListener('pageshow',()=>{PAGE_UNLOADING=false});
 async function api(url,opts){
- const {headers,timeoutMs=12000,...rest}=opts||{};
+ const {headers,timeoutMs=12000,_retried=false,...rest}=opts||{};
  const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
  const timer=ctrl?setTimeout(()=>ctrl.abort(),timeoutMs):null;
+ const t0=typeof performance!=='undefined'?performance.now():Date.now();
+ const method=(rest.method||'GET').toUpperCase();
+ const cleanUrl=String(url).split('?')[0];
  try{
   const res=await fetch(url,{...rest,signal:ctrl?.signal,headers:{'Content-Type':'application/json',...(headers||{})}});
+  const dur=Math.round((typeof performance!=='undefined'?performance.now():Date.now())-t0);
+  if(!cleanUrl.includes('/api/telemetry')){
+   window.DUOVA_TELEMETRY?.reportApiTiming(cleanUrl,method,res.status,dur);
+  }
   const data=await res.json().catch(()=>({}));
   if(!res.ok){
-   if(res.status>=500&&!String(url).includes('/api/telemetry')){
-    window.DUOVA_TELEMETRY?.captureError(new Error(data.error||`HTTP ${res.status}`),{crashKind:'api',severity:'error',source:`${rest.method||'GET'} ${String(url).split('?')[0]}`,meta:{status:res.status}});
+   if(res.status>=500&&!cleanUrl.includes('/api/telemetry')){
+    window.DUOVA_TELEMETRY?.captureError(new Error(data.error||`HTTP ${res.status}`),{crashKind:'api',severity:'error',source:`${method} ${cleanUrl}`,meta:{status:res.status,dur}});
    }
    throw Object.assign(new Error(data.error||'Erreur serveur'),{status:res.status,data});
   }
   return data;
  }catch(e){
+  const isNetRetryable=!_retried&&!e?.status&&e?.name!=='AbortError'&&!PAGE_UNLOADING&&!document.hidden&&navigator.onLine!==false&&(method==='GET'||cleanUrl==='/api/rooms/restore'||cleanUrl.endsWith('/sse-token'));
+  if(isNetRetryable){
+   if(timer)clearTimeout(timer);
+   await new Promise(r=>setTimeout(r,350));
+   return api(url,{...opts,_retried:true});
+  }
   if(e?.name==='AbortError'){
-   window.DUOVA_TELEMETRY?.captureError(new Error('API timeout: '+String(url).split('?')[0]),{crashKind:'api',severity:'warn',source:String(url).split('?')[0]});
+   if(!PAGE_UNLOADING&&!document.hidden){
+    window.DUOVA_TELEMETRY?.captureError(new Error('API timeout: '+cleanUrl),{crashKind:'api',severity:'warn',source:cleanUrl});
+   }
    throw new Error('Connexion trop lente, réessaie.');
   }
-  if(!e?.status&&!String(url).includes('/api/telemetry')){
-   window.DUOVA_TELEMETRY?.captureError(e,{crashKind:'api',severity:'warn',source:String(url).split('?')[0]});
+  if(!e?.status&&!cleanUrl.includes('/api/telemetry')&&!PAGE_UNLOADING&&!document.hidden){
+   window.DUOVA_TELEMETRY?.captureError(e,{crashKind:'api',severity:'warn',source:cleanUrl});
   }
   throw e;
  }finally{
@@ -920,7 +938,10 @@ const S={
    const d=await api('/api/rooms/'+encodeURIComponent(c),{headers:authHeaders(tok)});
    if(d.expiration)saveRoomExp(c,d.expiration);
    if(c===room&&d.presence)syncPresenceMap(d.presence);
-   const dec=await decryptRoomState(d.state,rkey);
+   const dec=await decryptRoomState(d.state,rkey).catch(err=>{
+    window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'crypto',severity:'error',source:'S.get:decryptRoomState',meta:{roomCode:c}});
+    throw err;
+   });
    if(dec&&d.ritual)dec.ritual=d.ritual;
    if(dec&&!keyOverride&&dec.players?.some(p=>p.id===me))cacheSaveRoom(c,dec);
    return dec;
@@ -943,7 +964,10 @@ const S={
   try{
    const d=await api('/api/rooms/restore',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload})});
    if(d?.expiration)saveRoomExp(c,d.expiration);
-   const dec=await decryptRoomState(d.state,rkey);
+   const dec=await decryptRoomState(d.state,rkey).catch(err=>{
+    window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'crypto',severity:'error',source:'S.restore:decryptRoomState',meta:{roomCode:c}});
+    throw err;
+   });
    await cacheSaveRoom(c,dec);
    return dec;
   }catch(e){
@@ -1150,7 +1174,10 @@ async function subscribe(){
      }else if(d.type==='ritual'&&d.ritual){
       if(room===targetRoom&&G){G.ritual=d.ritual;render()}
      }else if(d.type==='state'){
-      const dec=await decryptRoomState(d.state,getRoomKey(targetRoom));
+      const dec=await decryptRoomState(d.state,getRoomKey(targetRoom)).catch(err=>{
+       window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'crypto',severity:'error',source:'sse:decryptRoomState',meta:{roomCode:targetRoom}});
+       throw err;
+      });
       if(room===targetRoom)apply(dec);
      }else if(d.type==='pulse'){
       if(d.pid&&d.pid!==me){
@@ -3079,12 +3106,19 @@ function renderVidModal(){
 
 async function startVid(facing='user'){
  if(VREC)return;
- if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined')return toast('Caméra non prise en charge ici.');
+ if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){
+  window.DUOVA_TELEMETRY?.track('media_unsupported',{type:'video'},'media','warn');
+  return toast('Caméra non prise en charge ici.');
+ }
  try{
   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:480},height:{ideal:640}},audio:true});
   VREC={stream,facing,mr:null,chunks:[],state:'preview',started:0,send:false};
+  window.DUOVA_TELEMETRY?.track('media_video_start',{facing},'media','info');
   renderVidModal();
- }catch{toast('Autorise la caméra et le micro pour enregistrer une vidéo.')}
+ }catch(err){
+  window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'media',severity:'warn',source:'getUserMedia:video',meta:{facing}});
+  toast('Autorise la caméra et le micro pour enregistrer une vidéo.');
+ }
 }
 function recordVid(){
  if(!VREC||VREC.state==='rec')return;
@@ -3137,7 +3171,10 @@ function cancelVid(silent){
 
 async function startRec(){
  if(REC)return;
- if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){return toast('Message vocal non pris en charge sur ce navigateur.')}
+ if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==='undefined'){
+  window.DUOVA_TELEMETRY?.track('media_unsupported',{type:'audio'},'media','warn');
+  return toast('Message vocal non pris en charge sur ce navigateur.');
+ }
  try{
   const stream=await navigator.mediaDevices.getUserMedia({audio:true});
   const mime=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg'].find(t=>MediaRecorder.isTypeSupported(t))||'';
@@ -3146,6 +3183,7 @@ async function startRec(){
   mr.ondataavailable=e=>{if(e.data&&e.data.size>0)chunks.push(e.data)};
   REC={mr,stream,chunks,started:Date.now(),send:false};
   sendPresence('recording');
+  window.DUOVA_TELEMETRY?.track('media_audio_start',{},'media','info');
   mr.onstop=()=>{
    const shouldSend=REC?.send;const dur=Math.max(1,Math.round((Date.now()-(REC?.started||Date.now()))/1000));
    stream.getTracks().forEach(t=>t.stop());clearInterval(REC_INT);REC_INT=null;
@@ -3166,7 +3204,10 @@ async function startRec(){
    const el=$('rec-sec');if(el)el.textContent='0:'+String(sec).padStart(2,'0')+' / 0:30';
    if(sec>=30)stopRec(true);
   },250);
- }catch{toast('Autorise l’accès au micro pour envoyer un vocal.')}
+ }catch(err){
+  window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'media',severity:'warn',source:'getUserMedia:audio'});
+  toast('Autorise l’accès au micro pour envoyer un vocal.');
+ }
 }
 function stopRec(send){if(!REC)return;REC.send=!!send;try{if(REC.mr.state!=='inactive')REC.mr.stop()}catch{cancelRec()}}
 function cancelRec(){if(!REC)return;REC.send=false;sendPresence('online');try{if(REC.mr.state!=='inactive')REC.mr.stop()}catch{REC.stream.getTracks().forEach(t=>t.stop());clearInterval(REC_INT);REC_INT=null;REC=null;render()}}

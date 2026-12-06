@@ -3,8 +3,8 @@
   'use strict';
   if (typeof window === 'undefined' || (document && document.querySelector && document.querySelector('meta[name="duova-console"]'))) return;
 
-  var MAX_BREADCRUMBS = 28;
-  var MAX_QUEUE = 25;
+  var MAX_BREADCRUMBS = 35;
+  var MAX_QUEUE = 30;
   var FLUSH_MS = 4000;
   var breadcrumbs = [];
   var queue = [];
@@ -14,6 +14,17 @@
   var recentErrors = new Map();
   var flushing = false;
   var lastView = '';
+  var vitalsSent = false;
+
+  var vitals = {
+    ttfbMs: null,
+    fcpMs: null,
+    lcpMs: null,
+    cls: 0,
+    loadMs: null,
+    longTasks: 0,
+    maxLongTaskMs: 0
+  };
 
   function clip(val, max) {
     if (val === null || val === undefined) return '';
@@ -49,7 +60,7 @@
       else if (/^Pixel/i.test(model)) brand = 'Google';
       else if (/^(M\d|2\d|Redmi|POCO|Xiaomi|Mi\s)/i.test(model)) brand = 'Xiaomi';
       else if (/^(CPH|OPPO)/i.test(model)) brand = 'OPPO';
-      else if (/^(LE\d|NE\d|CPH|OnePlus|GM\d|IN\d|KB\d|DN\d)/i.test(model)) brand = 'OnePlus';
+      else if (/^(LE\d|NE\d|OnePlus|GM\d|IN\d|KB\d|DN\d)/i.test(model)) brand = 'OnePlus';
       else if (/^(VOG|ELE|ANA|ELS|HUAWEI|MAR|SNE|POT)/i.test(model)) brand = 'Huawei';
       else if (/^(moto|XT\d)/i.test(model)) brand = 'Motorola';
       else if (/^(RMX)/i.test(model)) brand = 'Realme';
@@ -106,6 +117,12 @@
     );
     var displayMode = standalone ? 'pwa' : (inFrame ? 'iframe' : 'browser');
     var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    var darkPref = false;
+    var motionPref = false;
+    try {
+      darkPref = Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+      motionPref = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) {}
 
     return {
       model: clip(model, 64),
@@ -115,32 +132,149 @@
       displayMode: displayMode,
       screen: (window.screen ? window.screen.width + 'x' + window.screen.height : '') + (window.devicePixelRatio ? ' @' + window.devicePixelRatio + 'x' : ''),
       viewport: window.innerWidth + 'x' + window.innerHeight,
+      dpr: Number.isFinite(window.devicePixelRatio) ? Math.round(window.devicePixelRatio * 100) / 100 : null,
       lang: clip(navigator.language || '', 16),
       tz: clip((function () { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return ''; } })(), 48),
       cores: Number.isFinite(navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : null,
       memory: Number.isFinite(navigator.deviceMemory) ? navigator.deviceMemory : null,
+      touchPoints: Number.isFinite(navigator.maxTouchPoints) ? navigator.maxTouchPoints : null,
       network: conn ? clip((conn.effectiveType || '') + (conn.downlink ? ' ' + conn.downlink + 'Mbps' : ''), 32) : '',
       online: navigator.onLine !== false,
+      colorScheme: darkPref ? 'dark' : 'light',
+      reducedMotion: motionPref,
+      swState: ('serviceWorker' in navigator) ? (navigator.serviceWorker.controller ? 'controlled' : 'ready') : 'unsupported',
+      battery: '',
+      storageMb: '',
+      perms: {},
       ua: clip(ua, 240)
     };
   }
 
   var deviceInfo = parseDeviceSync();
 
-  if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
-    navigator.userAgentData
-      .getHighEntropyValues(['model', 'platform', 'platformVersion', 'uaFullVersion'])
-      .then(function (hv) {
-        if (hv.model && String(hv.model).trim()) {
-          deviceInfo.model = clip(String(hv.model).trim(), 64);
+  function refreshAsyncHardware() {
+    if (navigator.userAgentData && typeof navigator.userAgentData.getHighEntropyValues === 'function') {
+      navigator.userAgentData
+        .getHighEntropyValues(['model', 'platform', 'platformVersion', 'uaFullVersion'])
+        .then(function (hv) {
+          if (hv.model && String(hv.model).trim()) {
+            deviceInfo.model = clip(String(hv.model).trim(), 64);
+          }
+          if (hv.platform) {
+            var pv = hv.platformVersion ? String(hv.platformVersion).split('.')[0] : '';
+            deviceInfo.os = clip(hv.platform + (pv && pv !== '0' ? ' ' + pv : ''), 40);
+          }
+        })
+        .catch(function () {});
+    }
+
+    if (typeof navigator.getBattery === 'function') {
+      navigator.getBattery().then(function (bat) {
+        if (bat && Number.isFinite(bat.level)) {
+          var pct = Math.round(bat.level * 100);
+          deviceInfo.battery = clip(pct + '%' + (bat.charging ? ' (charge)' : ''), 24);
         }
-        if (hv.platform) {
-          var pv = hv.platformVersion ? String(hv.platformVersion).split('.')[0] : '';
-          deviceInfo.os = clip(hv.platform + (pv && pv !== '0' ? ' ' + pv : ''), 40);
+      }).catch(function () {});
+    }
+
+    if (navigator.storage && typeof navigator.storage.estimate === 'function') {
+      navigator.storage.estimate().then(function (est) {
+        if (est && Number.isFinite(est.usage)) {
+          var usedMb = Math.round((est.usage / 1048576) * 10) / 10;
+          var quotaMb = Number.isFinite(est.quota) ? Math.round(est.quota / 1048576) : 0;
+          deviceInfo.storageMb = clip(quotaMb ? (usedMb + '/' + quotaMb + ' Mo') : (usedMb + ' Mo'), 32);
         }
-      })
-      .catch(function () {});
+      }).catch(function () {});
+    }
+
+    if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+      [
+        ['notif', 'notifications'],
+        ['mic', 'microphone'],
+        ['cam', 'camera']
+      ].forEach(function (pair) {
+        try {
+          navigator.permissions.query({ name: pair[1] }).then(function (st) {
+            if (st && st.state) {
+              deviceInfo.perms[pair[0]] = clip(st.state, 16);
+            }
+          }).catch(function () {});
+        } catch (e) {}
+      });
+    }
   }
+  refreshAsyncHardware();
+
+  function setupPerformanceObservers() {
+    try {
+      if (typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function') {
+        var navs = performance.getEntriesByType('navigation');
+        if (navs && navs[0]) {
+          var nav = navs[0];
+          if (Number.isFinite(nav.responseStart) && nav.responseStart > 0) {
+            vitals.ttfbMs = Math.round(nav.responseStart);
+          }
+          if (Number.isFinite(nav.loadEventEnd) && nav.loadEventEnd > 0) {
+            vitals.loadMs = Math.round(nav.loadEventEnd);
+          }
+        }
+        var paints = performance.getEntriesByType('paint');
+        for (var i = 0; i < paints.length; i++) {
+          if (paints[i].name === 'first-contentful-paint') {
+            vitals.fcpMs = Math.round(paints[i].startTime);
+          }
+        }
+      }
+    } catch (e) {}
+
+    if (typeof PerformanceObserver === 'undefined') return;
+
+    try {
+      var paintObs = new PerformanceObserver(function (list) {
+        list.getEntries().forEach(function (entry) {
+          if (entry.name === 'first-contentful-paint') {
+            vitals.fcpMs = Math.round(entry.startTime);
+          }
+        });
+      });
+      paintObs.observe({ type: 'paint', buffered: true });
+    } catch (e) {}
+
+    try {
+      var lcpObs = new PerformanceObserver(function (list) {
+        var entries = list.getEntries();
+        if (entries && entries.length) {
+          vitals.lcpMs = Math.round(entries[entries.length - 1].startTime);
+        }
+      });
+      lcpObs.observe({ type: 'largest-contentful-paint', buffered: true });
+    } catch (e) {}
+
+    try {
+      var clsObs = new PerformanceObserver(function (list) {
+        list.getEntries().forEach(function (entry) {
+          if (!entry.hadRecentInput && Number.isFinite(entry.value)) {
+            vitals.cls = Math.round((vitals.cls + entry.value) * 1000) / 1000;
+          }
+        });
+      });
+      clsObs.observe({ type: 'layout-shift', buffered: true });
+    } catch (e) {}
+
+    try {
+      var ltObs = new PerformanceObserver(function (list) {
+        list.getEntries().forEach(function (entry) {
+          if (entry.duration >= 150) {
+            vitals.longTasks += 1;
+            var dur = Math.round(entry.duration);
+            if (dur > vitals.maxLongTaskMs) vitals.maxLongTaskMs = dur;
+          }
+        });
+      });
+      ltObs.observe({ type: 'longtask', buffered: true });
+    } catch (e) {}
+  }
+  setupPerformanceObservers();
 
   function safeContext() {
     var base = {
@@ -222,6 +356,9 @@
     var ctx = safeContext();
     deviceInfo.viewport = window.innerWidth + 'x' + window.innerHeight;
     deviceInfo.online = navigator.onLine !== false;
+    if ('serviceWorker' in navigator) {
+      deviceInfo.swState = navigator.serviceWorker.controller ? 'controlled' : 'ready';
+    }
     sendPayload({
       sessionId: sessionId,
       pid: ctx.pid,
@@ -261,6 +398,62 @@
       roomCode: ctx.roomCode,
       meta: sanitizeMeta(data)
     }, severity === 'error' || severity === 'fatal');
+  }
+
+  function sendVitalsSnapshot(immediate) {
+    if (vitalsSent) return;
+    try {
+      if (typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function') {
+        var navs = performance.getEntriesByType('navigation');
+        if (navs && navs[0]) {
+          if (!vitals.ttfbMs && navs[0].responseStart > 0) vitals.ttfbMs = Math.round(navs[0].responseStart);
+          if (!vitals.loadMs && navs[0].loadEventEnd > 0) vitals.loadMs = Math.round(navs[0].loadEventEnd);
+        }
+      }
+    } catch (e) {}
+    vitalsSent = true;
+    enqueue({
+      kind: 'vitals',
+      ts: Date.now(),
+      ttfbMs: vitals.ttfbMs,
+      fcpMs: vitals.fcpMs,
+      lcpMs: vitals.lcpMs,
+      cls: vitals.cls,
+      loadMs: vitals.loadMs,
+      longTasks: vitals.longTasks,
+      maxLongTaskMs: vitals.maxLongTaskMs
+    }, Boolean(immediate));
+  }
+
+  function reportApiTiming(path, method, status, durationMs) {
+    var cleanPath = clip(String(path || '').split('?')[0], 80);
+    if (!cleanPath || cleanPath.indexOf('/api/telemetry') !== -1) return;
+    var dur = Math.max(0, Math.round(Number(durationMs) || 0));
+    if (dur >= 2500) {
+      track('api_slow', { path: cleanPath, method: clip(method || 'GET', 10), status: Number(status) || 0, durationMs: dur }, 'system', 'warn');
+    }
+    enqueue({
+      kind: 'perf',
+      ts: Date.now(),
+      path: cleanPath,
+      method: clip(method || 'GET', 10),
+      status: Number(status) || 0,
+      durationMs: dur
+    }, false);
+  }
+
+  function reportMetric(name, value, meta) {
+    var ctx = safeContext();
+    enqueue({
+      kind: 'event',
+      ts: Date.now(),
+      category: 'perf',
+      name: clip(name || 'metric', 64),
+      severity: 'info',
+      view: ctx.view,
+      roomCode: ctx.roomCode,
+      meta: sanitizeMeta(Object.assign({ value: value }, meta || {}))
+    }, false);
   }
 
   function captureError(err, opts) {
@@ -305,8 +498,8 @@
       view: ctx.view,
       roomCode: ctx.roomCode,
       meta: sanitizeMeta(opts.meta),
-      breadcrumbs: breadcrumbs.slice(-18)
-    }, opts.severity === 'fatal' || opts.crashKind === 'error' || opts.crashKind === 'rejection');
+      breadcrumbs: breadcrumbs.slice(-20)
+    }, opts.severity === 'fatal' || opts.crashKind === 'error' || opts.crashKind === 'rejection' || opts.crashKind === 'crypto');
   }
 
   window.addEventListener('error', function (ev) {
@@ -376,9 +569,13 @@
   });
   document.addEventListener('visibilitychange', function () {
     addBreadcrumb('lifecycle', document.hidden ? 'hidden' : 'visible');
-    if (document.hidden) flush(true);
+    if (document.hidden) {
+      sendVitalsSnapshot(false);
+      flush(true);
+    }
   });
   window.addEventListener('pagehide', function () {
+    sendVitalsSnapshot(false);
     flush(true);
   });
 
@@ -404,11 +601,17 @@
     flush(false);
   }, 900);
 
+  setTimeout(function () {
+    sendVitalsSnapshot(false);
+  }, 5500);
+
   window.DUOVA_TELEMETRY = {
     track: track,
     captureError: captureError,
     breadcrumb: addBreadcrumb,
     flush: flush,
+    reportApiTiming: reportApiTiming,
+    reportMetric: reportMetric,
     setContext: function (fn) { contextProvider = fn; },
     getDeviceInfo: function () { return deviceInfo; }
   };
