@@ -25,6 +25,7 @@ let memCache = null;
 let memCacheAt = 0;
 let lastForceAt = 0;
 let inflightFetch = null;
+let inflightWarm = null;
 
 function getRepoSlug() {
   const raw = String(process.env.APK_GITHUB_REPO || DEFAULT_REPO).trim();
@@ -344,6 +345,7 @@ function buildManualPayload(gradle, cfg) {
     return {
       available: true,
       _source: 'local',
+      _cacheKey: localSha || `local-${local.sizeBytes}`,
       _upstreamUrl: '',
       versionName: overrideVersion,
       versionCode: overrideCode,
@@ -360,23 +362,7 @@ function buildManualPayload(gradle, cfg) {
       directUrl: '/api/apk/download',
       otaBuild: APP_BUILD_ID,
       checkedAt: new Date().toISOString(),
-      releases: [
-        {
-          id: `local-${overrideCode}`,
-          tag: `v${overrideVersion}`,
-          title: 'DUOVA Android',
-          versionName: overrideVersion,
-          versionCode: overrideCode,
-          notes: '',
-          sha256: localSha,
-          commitSha: '',
-          publishedAt: new Date(local.mtimeMs).toISOString(),
-          assetName: 'DUOVA.apk',
-          sizeBytes: local.sizeBytes,
-          sizeLabel: formatBytes(local.sizeBytes),
-          downloadUrl: '/api/apk/download',
-        },
-      ],
+      history: [],
     };
   }
 
@@ -384,6 +370,7 @@ function buildManualPayload(gradle, cfg) {
     return {
       available: true,
       _source: 'remote',
+      _cacheKey: `remote-${envUrl}`,
       _upstreamUrl: envUrl,
       versionName: overrideVersion,
       versionCode: overrideCode,
@@ -400,23 +387,7 @@ function buildManualPayload(gradle, cfg) {
       directUrl: '/api/apk/download',
       otaBuild: APP_BUILD_ID,
       checkedAt: new Date().toISOString(),
-      releases: [
-        {
-          id: `remote-${overrideCode}`,
-          tag: `v${overrideVersion}`,
-          title: 'DUOVA Android',
-          versionName: overrideVersion,
-          versionCode: overrideCode,
-          notes: '',
-          sha256: String(cfg.sha256 || ''),
-          commitSha: '',
-          publishedAt: cfg.updatedAt || new Date().toISOString(),
-          assetName: 'DUOVA.apk',
-          sizeBytes: Number(cfg.sizeBytes) || 0,
-          sizeLabel: formatBytes(cfg.sizeBytes || 0),
-          downloadUrl: '/api/apk/download',
-        },
-      ],
+      history: [],
     };
   }
 
@@ -545,6 +516,32 @@ export function normalizeArtifacts(rawArtifacts, gradle) {
   return list;
 }
 
+function buildArchivedHistory(combined, top) {
+  if (!top) return [];
+  const seenCommits = new Set();
+  if (top.commitSha) seenCommits.add(top.commitSha);
+  const out = [];
+  for (const item of combined) {
+    if (!item || item.id === top.id) continue;
+    if (item.commitSha && seenCommits.has(item.commitSha)) continue;
+    if (item.commitSha) seenCommits.add(item.commitSha);
+    out.push({
+      id: item.id,
+      title: item.title,
+      versionName: item.versionName,
+      versionCode: item.versionCode,
+      commitSha: item.commitSha || '',
+      publishedAt: item.publishedAt || item.updatedAt || '',
+      assetName: item.assetName || 'DUOVA.apk',
+      sizeBytes: Number(item.sizeBytes) || 0,
+      sizeLabel: item.sizeLabel || '',
+      archived: true,
+    });
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
 function toPublicPayload(raw) {
   if (!raw || typeof raw !== 'object') {
     return {
@@ -563,25 +560,22 @@ function toPublicPayload(raw) {
       directUrl: '/api/apk/download',
       otaBuild: APP_BUILD_ID,
       checkedAt: new Date().toISOString(),
-      releases: [],
+      history: [],
     };
   }
 
-  const publicReleases = Array.isArray(raw.releases)
-    ? raw.releases.slice(0, 5).map((r) => ({
-        id: r.id,
-        tag: r.tag,
-        title: r.title,
-        versionName: r.versionName,
-        versionCode: r.versionCode,
-        notes: r.notes || '',
-        sha256: r.sha256 || '',
-        commitSha: r.commitSha || '',
-        publishedAt: r.publishedAt || '',
-        assetName: r.assetName || 'DUOVA.apk',
-        sizeBytes: Number(r.sizeBytes) || 0,
-        sizeLabel: r.sizeLabel || '',
-        downloadUrl: r.tag ? `/api/apk/download?tag=${encodeURIComponent(r.tag)}` : '/api/apk/download',
+  const historyList = Array.isArray(raw.history)
+    ? raw.history.slice(0, 5).map((h) => ({
+        id: h.id,
+        title: h.title,
+        versionName: h.versionName,
+        versionCode: h.versionCode,
+        commitSha: h.commitSha || '',
+        publishedAt: h.publishedAt || '',
+        assetName: h.assetName || 'DUOVA.apk',
+        sizeBytes: Number(h.sizeBytes) || 0,
+        sizeLabel: h.sizeLabel || '',
+        archived: true,
       }))
     : [];
 
@@ -601,7 +595,7 @@ function toPublicPayload(raw) {
     directUrl: '/api/apk/download',
     otaBuild: APP_BUILD_ID,
     checkedAt: raw.checkedAt || new Date().toISOString(),
-    releases: publicReleases,
+    history: historyList,
   };
 }
 
@@ -620,6 +614,7 @@ async function fetchRenderPeerFallback() {
     return {
       available: true,
       _source: 'peer',
+      _cacheKey: data.sha256 || `peer-${data.versionCode || 1}-${data.publishedAt || ''}`,
       _upstreamUrl: `${origin}/api/apk/download`,
       versionName: data.versionName || '1.0.0',
       versionCode: Number(data.versionCode) || 1,
@@ -636,11 +631,92 @@ async function fetchRenderPeerFallback() {
       directUrl: '/api/apk/download',
       otaBuild: APP_BUILD_ID,
       checkedAt: new Date().toISOString(),
-      releases: Array.isArray(data.releases) ? data.releases : [],
+      history: Array.isArray(data.history) ? data.history : [],
     };
   } catch {
     return null;
   }
+}
+
+async function fetchWithCleanRedirect(url, headers) {
+  let res = await fetch(url, {
+    headers,
+    redirect: 'manual',
+    signal: AbortSignal.timeout(45000),
+  });
+  if (res.status >= 300 && res.status < 400) {
+    const loc = res.headers.get('location');
+    if (loc) {
+      res = await fetch(loc, {
+        headers: { 'User-Agent': 'DUOVA-Server/1.0' },
+        redirect: 'follow',
+        signal: AbortSignal.timeout(45000),
+      });
+    }
+  }
+  return res;
+}
+
+function getCachedApkIfValid(cacheKey) {
+  if (!cacheKey) return null;
+  try {
+    if (!fs.existsSync(ARTIFACT_CACHE_APK) || !fs.existsSync(ARTIFACT_CACHE_META)) return null;
+    const meta = JSON.parse(fs.readFileSync(ARTIFACT_CACHE_META, 'utf8'));
+    if (meta?.key !== cacheKey) return null;
+    const st = fs.statSync(ARTIFACT_CACHE_APK);
+    if (!st.isFile() || st.size < 1024) return null;
+    return { path: ARTIFACT_CACHE_APK, sizeBytes: st.size };
+  } catch {
+    return null;
+  }
+}
+
+async function cacheApkFromUpstream(targetUrl, headers, cacheKey) {
+  const existing = getCachedApkIfValid(cacheKey);
+  if (existing) return existing;
+
+  const upstream = await fetchWithCleanRedirect(targetUrl, headers);
+  if (!upstream.ok || !upstream.body) {
+    throw new Error(`Upstream download HTTP ${upstream.status}`);
+  }
+  const ab = await upstream.arrayBuffer();
+  let buf = Buffer.from(ab);
+  const ct = String(upstream.headers.get('content-type') || '').toLowerCase();
+  if (targetUrl.toLowerCase().includes('.zip') || ct.includes('zip')) {
+    const extracted = extractApkFromZipBuffer(buf);
+    if (extracted && extracted.buffer) {
+      buf = extracted.buffer;
+    }
+  }
+  if (!buf || buf.length < 1024 || buf[0] !== 0x50 || buf[1] !== 0x4b) {
+    throw new Error('Invalid APK binary');
+  }
+  if (cacheKey) {
+    try {
+      const tmp = `${ARTIFACT_CACHE_APK}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, buf, { mode: 0o600 });
+      fs.renameSync(tmp, ARTIFACT_CACHE_APK);
+      fs.writeFileSync(ARTIFACT_CACHE_META, JSON.stringify({ key: cacheKey }), { mode: 0o600 });
+    } catch {}
+  }
+  return { buffer: buf, sizeBytes: buf.length };
+}
+
+function scheduleWarmApkCache(payload, token) {
+  if (!payload?.available || !payload._cacheKey) return;
+  if (getCachedApkIfValid(payload._cacheKey)) return;
+  if (inflightWarm) return;
+
+  const targetUrl = (token && payload._upstreamAssetApiUrl) ? payload._upstreamAssetApiUrl : payload._upstreamUrl;
+  if (!targetUrl) return;
+
+  const headers = (token && payload._upstreamAssetApiUrl)
+    ? { Accept: 'application/octet-stream', 'User-Agent': 'DUOVA-Server/1.0', Authorization: `Bearer ${token}` }
+    : { 'User-Agent': 'DUOVA-Server/1.0', 'X-Duova-Apk-Hop': '1' };
+
+  inflightWarm = cacheApkFromUpstream(targetUrl, headers, payload._cacheKey)
+    .catch(() => {})
+    .finally(() => { inflightWarm = null; });
 }
 
 async function resolveInternalApkInfo({ force = false, skipPeer = false } = {}) {
@@ -655,6 +731,7 @@ async function resolveInternalApkInfo({ force = false, skipPeer = false } = {}) 
   const now = Date.now();
   const canForce = force && now - lastForceAt >= FORCE_REFRESH_COOLDOWN_MS;
   if (!canForce && memCache && now - memCacheAt < CACHE_TTL_MS) {
+    scheduleWarmApkCache(memCache, token);
     return { ...memCache, otaBuild: APP_BUILD_ID };
   }
   if (canForce) lastForceAt = now;
@@ -670,16 +747,18 @@ async function resolveInternalApkInfo({ force = false, skipPeer = false } = {}) 
         const releases = relRes.status === 'fulfilled' ? normalizeReleases(relRes.value, gradle) : [];
         const artifacts = artRes.status === 'fulfilled' ? normalizeArtifacts(artRes.value, gradle) : [];
 
-        // Combine Releases and Actions .zip Artifacts, preferring newest timestamp
+        // Prefer Releases when timestamps are within 60s of the artifact, otherwise newest
         const combined = [...releases, ...artifacts].sort(
           (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
         );
 
-        const top = combined[0] || null;
+        const top = releases[0] || combined[0] || null;
         if (top) {
+          const cacheKey = top.sha256 || top._artifactId || top.id;
           const payload = {
             available: true,
             _source: 'feed',
+            _cacheKey: cacheKey,
             _artifactId: top._artifactId || '',
             _isArtifactZip: Boolean(top._isArtifactZip),
             _upstreamUrl: top._upstreamBrowserUrl || '',
@@ -699,11 +778,12 @@ async function resolveInternalApkInfo({ force = false, skipPeer = false } = {}) 
             directUrl: '/api/apk/download',
             otaBuild: APP_BUILD_ID,
             checkedAt: new Date().toISOString(),
-            releases: combined.slice(0, 6),
+            history: buildArchivedHistory(combined, top),
           };
           memCache = payload;
           memCacheAt = Date.now();
           saveDiskCache(payload);
+          scheduleWarmApkCache(payload, token);
           return payload;
         }
 
@@ -729,7 +809,7 @@ async function resolveInternalApkInfo({ force = false, skipPeer = false } = {}) 
           directUrl: '/api/apk/download',
           otaBuild: APP_BUILD_ID,
           checkedAt: new Date().toISOString(),
-          releases: [],
+          history: [],
         };
         if (!skipPeer) {
           const peer = await fetchRenderPeerFallback();
@@ -778,7 +858,7 @@ async function resolveInternalApkInfo({ force = false, skipPeer = false } = {}) 
           directUrl: '/api/apk/download',
           otaBuild: APP_BUILD_ID,
           checkedAt: new Date().toISOString(),
-          releases: [],
+          history: [],
         };
       } finally {
         inflightFetch = null;
@@ -821,74 +901,6 @@ export function getOtaManifest() {
   return { build: APP_BUILD_ID, files };
 }
 
-async function fetchWithCleanRedirect(url, headers) {
-  let res = await fetch(url, {
-    headers,
-    redirect: 'manual',
-    signal: AbortSignal.timeout(45000),
-  });
-  if (res.status >= 300 && res.status < 400) {
-    const loc = res.headers.get('location');
-    if (loc) {
-      res = await fetch(loc, {
-        headers: { 'User-Agent': 'DUOVA-Server/1.0' },
-        redirect: 'follow',
-        signal: AbortSignal.timeout(45000),
-      });
-    }
-  }
-  return res;
-}
-
-async function streamUpstreamApk(res, targetUrl, headers = {}, cacheKey = '') {
-  if (cacheKey && fs.existsSync(ARTIFACT_CACHE_APK) && fs.existsSync(ARTIFACT_CACHE_META)) {
-    try {
-      const meta = JSON.parse(fs.readFileSync(ARTIFACT_CACHE_META, 'utf8'));
-      if (meta?.key === cacheKey) {
-        res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-        return res.download(ARTIFACT_CACHE_APK, 'DUOVA.apk');
-      }
-    } catch {}
-  }
-
-  const upstream = await fetchWithCleanRedirect(targetUrl, headers);
-  if (!upstream.ok || !upstream.body) {
-    throw new Error(`Upstream download HTTP ${upstream.status}`);
-  }
-  const ct = String(upstream.headers.get('content-type') || '').toLowerCase();
-  const isZipUrl = targetUrl.toLowerCase().includes('.zip') || ct.includes('zip');
-  if (isZipUrl) {
-    const ab = await upstream.arrayBuffer();
-    const raw = Buffer.from(ab);
-    const extracted = extractApkFromZipBuffer(raw);
-    if (extracted && extracted.buffer) {
-      if (cacheKey) {
-        try {
-          const tmp = `${ARTIFACT_CACHE_APK}.${process.pid}.tmp`;
-          fs.writeFileSync(tmp, extracted.buffer, { mode: 0o600 });
-          fs.renameSync(tmp, ARTIFACT_CACHE_APK);
-          fs.writeFileSync(ARTIFACT_CACHE_META, JSON.stringify({ key: cacheKey }), { mode: 0o600 });
-        } catch {}
-      }
-      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-      res.setHeader('Content-Disposition', 'attachment; filename="DUOVA.apk"');
-      res.setHeader('Content-Length', String(extracted.buffer.length));
-      res.end(extracted.buffer);
-      return;
-    }
-  }
-  const len = upstream.headers.get('content-length');
-  res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-  res.setHeader('Content-Disposition', 'attachment; filename="DUOVA.apk"');
-  if (len) res.setHeader('Content-Length', len);
-  const nodeStream = Readable.fromWeb(upstream.body);
-  nodeStream.on('error', () => {
-    if (!res.headersSent) res.status(502).end();
-    else res.destroy();
-  });
-  nodeStream.pipe(res);
-}
-
 export function registerApkRoutes(app) {
   app.get('/api/apk/latest', async (req, res) => {
     const force = req.query.refresh === '1';
@@ -913,46 +925,39 @@ export function registerApkRoutes(app) {
       return res.status(404).json({ error: 'Aucun fichier APK disponible pour le moment.' });
     }
 
-    const reqTag = String(req.query.tag || '').trim();
-    let targetRel = null;
-    if (reqTag && Array.isArray(internal.releases)) {
-      targetRel = internal.releases.find((r) => r.tag === reqTag) || null;
+    const cacheKey = internal._cacheKey || internal.sha256 || internal._artifactId || internal.tag || 'latest';
+    const cached = getCachedApkIfValid(cacheKey);
+    if (cached) {
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      return res.download(cached.path, 'DUOVA.apk');
     }
 
     const token = getUpstreamToken(cfg);
-    const assetApiUrl = targetRel?._upstreamAssetApiUrl || internal._upstreamAssetApiUrl || '';
-    const browserUrl = targetRel?._upstreamBrowserUrl || internal._upstreamUrl || '';
-    const artKey = targetRel?._artifactId || internal._artifactId || '';
+    const assetApiUrl = internal._upstreamAssetApiUrl || '';
+    const browserUrl = internal._upstreamUrl || '';
 
     try {
-      if (token && assetApiUrl) {
-        await streamUpstreamApk(
-          res,
-          assetApiUrl,
-          {
-            Accept: 'application/octet-stream',
-            'User-Agent': 'DUOVA-Server/1.0',
-            Authorization: `Bearer ${token}`,
-          },
-          artKey
-        );
-        return;
+      const targetUrl = (token && assetApiUrl) ? assetApiUrl : browserUrl;
+      if (!targetUrl) {
+        return res.status(404).json({ error: 'Aucun fichier APK disponible pour le moment.' });
       }
-      if (browserUrl) {
-        await streamUpstreamApk(res, browserUrl, {
-          'User-Agent': 'DUOVA-Server/1.0',
-          'X-Duova-Apk-Hop': '1',
-        });
-        return;
+      const headers = (token && assetApiUrl)
+        ? { Accept: 'application/octet-stream', 'User-Agent': 'DUOVA-Server/1.0', Authorization: `Bearer ${token}` }
+        : { 'User-Agent': 'DUOVA-Server/1.0', 'X-Duova-Apk-Hop': '1' };
+
+      const result = await cacheApkFromUpstream(targetUrl, headers, cacheKey);
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      if (result.path) {
+        return res.download(result.path, 'DUOVA.apk');
       }
+      res.setHeader('Content-Disposition', 'attachment; filename="DUOVA.apk"');
+      res.setHeader('Content-Length', String(result.sizeBytes));
+      return res.end(result.buffer);
     } catch {
       if (!res.headersSent) {
         return res.status(502).json({ error: 'Téléchargement temporairement indisponible.' });
       }
-      return;
     }
-
-    return res.status(404).json({ error: 'Aucun fichier APK disponible pour le moment.' });
   });
 
   app.get('/api/ota/manifest', (_req, res) => {

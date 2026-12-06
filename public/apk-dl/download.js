@@ -15,6 +15,7 @@
   var elBtnLabel = document.getElementById('dl-btn-label');
   var elSecondaryBtn = document.getElementById('dl-secondary-btn');
   var elSecondaryLabel = document.getElementById('dl-secondary-label');
+  var elFooterBtn = document.getElementById('footer-dl-btn');
   var elMetaLine = document.getElementById('dl-meta-line');
   var elStudioStatus = document.getElementById('studio-status-txt');
   var elReleaseStatus = document.getElementById('release-status-line');
@@ -28,10 +29,14 @@
   var elSpecSha = document.getElementById('spec-sha');
   var elCopySha = document.getElementById('copy-sha-btn');
   var elReleases = document.getElementById('dl-releases-list');
+  var elHistoryWrap = document.getElementById('dl-history-wrap');
   var elFileName = document.getElementById('apk-file-name');
   var elFileDesc = document.getElementById('apk-file-desc');
   var elFilePill = document.getElementById('apk-file-pill');
   var elToast = document.getElementById('ap-toast');
+
+  var currentAvailable = false;
+  var isDownloading = false;
 
   var segBar = document.querySelector('.seg-bar');
   var segPill = document.getElementById('seg-pill');
@@ -77,28 +82,131 @@
     if (data.available) {
       el.removeAttribute('aria-disabled');
       el.href = data.directUrl || '/api/apk/download';
-      lbl.textContent = text;
+      el.setAttribute('download', data.assetName || 'DUOVA.apk');
+      if (!isDownloading) lbl.textContent = text;
     } else {
       el.setAttribute('aria-disabled', 'true');
+      el.removeAttribute('download');
       el.href = '#versions';
       lbl.textContent = 'Fichier APK en attente';
     }
   }
 
-  function renderReleases(data) {
-    if (!elReleases) return;
-    elReleases.textContent = '';
-    var list = Array.isArray(data.releases) ? data.releases.slice(0, 5) : [];
-    if (!list.length) {
-      var empty = document.createElement('div');
-      empty.className = 'rel-empty';
-      empty.textContent = data.available
-        ? 'Paquet actif : ' + (data.assetName || 'DUOVA.apk') + ' (v' + (data.versionName || '1.0.0') + ').'
-        : 'Aucun fichier .apk n’est encore déposé sur ce serveur. Vous pouvez toutefois utiliser DUOVA dès maintenant sur Android via le bouton « Ouvrir sur Android (Web) ».';
-      elReleases.appendChild(empty);
+  function setDownloadBusy(busy, labelText) {
+    isDownloading = busy;
+    var pairs = [
+      [elPrimaryBtn, elBtnLabel, 'Télécharger DUOVA.apk'],
+      [elSecondaryBtn, elSecondaryLabel, 'Télécharger DUOVA.apk'],
+      [elNavBtn, elNavBtn, 'Télécharger'],
+    ];
+    for (var i = 0; i < pairs.length; i++) {
+      var btn = pairs[i][0];
+      var lbl = pairs[i][1];
+      var idle = pairs[i][2];
+      if (!btn || !lbl) continue;
+      btn.classList.toggle('is-downloading', busy);
+      lbl.textContent = busy ? (labelText || 'Préparation…') : idle;
+    }
+  }
+
+  async function triggerApkDownload(e) {
+    if (!currentSig) {
+      e.preventDefault();
+      await fetchLatest(false);
+    }
+    if (!currentAvailable) {
+      e.preventDefault();
+      showToast('Aucun fichier APK disponible pour le moment');
+      return;
+    }
+    if (isDownloading) {
+      e.preventDefault();
       return;
     }
 
+    var inIframe = false;
+    try { inIframe = window.self !== window.top; } catch { inIframe = true; }
+    var isAndroid = /Android/i.test(navigator.userAgent || '');
+
+    if (window.DUOVA_OPEN_EXTERNAL) {
+      e.preventDefault();
+      window.DUOVA_OPEN_EXTERNAL(window.location.origin + '/api/apk/download');
+      showToast('Téléchargement de DUOVA.apk lancé…');
+      return;
+    }
+
+    if (isAndroid && !inIframe) {
+      setDownloadBusy(true, 'Lancement…');
+      showToast('Téléchargement de DUOVA.apk lancé…');
+      setTimeout(function () { setDownloadBusy(false); }, 2600);
+      return;
+    }
+
+    e.preventDefault();
+    setDownloadBusy(true, 'Préparation…');
+    showToast('Préparation de DUOVA.apk…');
+
+    try {
+      var res = await fetch('/api/apk/download', { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+
+      var total = Number(res.headers.get('content-length') || 0);
+      var blob;
+      if (res.body && typeof res.body.getReader === 'function') {
+        var reader = res.body.getReader();
+        var chunks = [];
+        var loaded = 0;
+        while (true) {
+          var step = await reader.read();
+          if (step.done) break;
+          if (step.value) {
+            chunks.push(step.value);
+            loaded += step.value.byteLength;
+            if (total > 0) {
+              var pct = Math.min(99, Math.round((loaded / total) * 100));
+              setDownloadBusy(true, 'Téléchargement ' + pct + '%');
+            } else {
+              setDownloadBusy(true, (loaded / (1024 * 1024)).toFixed(1).replace('.', ',') + ' Mo…');
+            }
+          }
+        }
+        blob = new Blob(chunks, { type: 'application/vnd.android.package-archive' });
+      } else {
+        blob = await res.blob();
+      }
+
+      var blobUrl = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = (elFileName && elFileName.textContent) || 'DUOVA.apk';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 15000);
+      showToast('DUOVA.apk téléchargé');
+    } catch {
+      window.location.assign('/api/apk/download');
+    } finally {
+      setDownloadBusy(false);
+    }
+  }
+
+  if (elPrimaryBtn) elPrimaryBtn.addEventListener('click', triggerApkDownload);
+  if (elSecondaryBtn) elSecondaryBtn.addEventListener('click', triggerApkDownload);
+  if (elNavBtn) elNavBtn.addEventListener('click', triggerApkDownload);
+  if (elFooterBtn) elFooterBtn.addEventListener('click', triggerApkDownload);
+
+  function renderHistory(data) {
+    if (!elReleases || !elHistoryWrap) return;
+    elReleases.textContent = '';
+    var list = Array.isArray(data.history) ? data.history.slice(0, 5) : [];
+    if (!list.length) {
+      elHistoryWrap.hidden = true;
+      return;
+    }
+
+    elHistoryWrap.hidden = false;
     for (var i = 0; i < list.length; i++) {
       var rel = list[i];
       var row = document.createElement('div');
@@ -109,7 +217,6 @@
       title.textContent = (rel.title || 'DUOVA Android') + (rel.versionName ? ' · v' + rel.versionName : '');
       var meta = document.createElement('span');
       var parts = [];
-      if (rel.assetName) parts.push(rel.assetName);
       if (rel.sizeLabel) parts.push(rel.sizeLabel);
       if (rel.publishedAt) parts.push(fmtDate(rel.publishedAt));
       if (rel.commitSha) parts.push('Build ' + rel.commitSha);
@@ -118,13 +225,12 @@
       left.appendChild(title);
       left.appendChild(meta);
 
-      var dl = document.createElement('a');
-      dl.className = 'rel-dl';
-      dl.href = rel.downloadUrl || '/api/apk/download';
-      dl.textContent = 'Télécharger';
+      var badge = document.createElement('span');
+      badge.className = 'rel-archived';
+      badge.textContent = 'Archivée';
 
       row.appendChild(left);
-      row.appendChild(dl);
+      row.appendChild(badge);
       elReleases.appendChild(row);
     }
   }
@@ -133,6 +239,7 @@
     var sig = [data.available ? '1' : '0', data.tag, data.versionName, data.versionCode, data.sizeBytes, data.publishedAt, data.otaBuild].join('|');
     var updated = Boolean(currentSig && currentSig !== sig && data.available);
     currentSig = sig;
+    currentAvailable = Boolean(data.available);
 
     var ver = 'v' + (data.versionName || '1.0.0');
     if (elNavVer) elNavVer.textContent = ver;
@@ -141,8 +248,13 @@
 
     if (elNavBtn) {
       elNavBtn.href = data.available ? (data.directUrl || '/api/apk/download') : '#versions';
-      if (!data.available) elNavBtn.setAttribute('aria-disabled', 'true');
-      else elNavBtn.removeAttribute('aria-disabled');
+      if (!data.available) {
+        elNavBtn.setAttribute('aria-disabled', 'true');
+        elNavBtn.removeAttribute('download');
+      } else {
+        elNavBtn.removeAttribute('aria-disabled');
+        elNavBtn.setAttribute('download', data.assetName || 'DUOVA.apk');
+      }
     }
 
     setBtn(elPrimaryBtn, elBtnLabel, data, 'Télécharger DUOVA.apk');
@@ -187,7 +299,7 @@
     if (elSpecSha) elSpecSha.textContent = currentSha || 'Calculée dès la mise en ligne du fichier';
     if (elCopySha) elCopySha.hidden = !currentSha;
 
-    renderReleases(data);
+    renderHistory(data);
 
     if (updated) showToast('Nouvelle version ' + ver + ' disponible');
     else if (fromManual) showToast('Vérifié à l’instant');

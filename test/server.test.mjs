@@ -793,6 +793,8 @@ test('page de téléchargement APK /download, flux /api/apk/latest et manifeste 
   assert.equal(dlPage.status, 200);
   const dlHtml = await dlPage.text();
   assert.ok(dlHtml.includes('Télécharger DUOVA.apk'));
+  assert.ok(dlHtml.includes('download="DUOVA.apk"'));
+  assert.ok(dlHtml.includes('id="dl-history-wrap"'));
   assert.ok(dlHtml.includes('/apk-dl/download.js'));
   assert.ok(!/github|sanjuku90/i.test(dlHtml));
   assert.ok((await fetch(`${base}/apk`)).status === 200);
@@ -809,6 +811,13 @@ test('page de téléchargement APK /download, flux /api/apk/latest et manifeste 
   assert.equal(apkJson.directUrl, '/api/apk/download');
   assert.equal(apkJson.repo, undefined);
   assert.equal(apkJson.htmlUrl, undefined);
+  assert.equal(apkJson.releases, undefined);
+  assert.ok(Array.isArray(apkJson.history));
+  for (const h of apkJson.history) {
+    assert.equal(h.archived, true);
+    assert.equal(h.downloadUrl, undefined);
+    assert.equal(h.directUrl, undefined);
+  }
   assert.match(apkJson.otaBuild, /^[a-f0-9]{12}$/);
   assert.ok(Number(apkJson.versionCode) >= 1);
 

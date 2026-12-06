@@ -837,6 +837,19 @@ body{
   flex-shrink:0;
 }
 
+.history-wrap{display:grid;gap:12px}
+.history-head{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  font-size:13px;
+  font-weight:600;
+  color:var(--ink);
+}
+.history-note{font-size:12px;font-weight:500;color:var(--muted)}
+
 .releases-list{display:grid;gap:10px}
 
 .rel-row{
@@ -844,30 +857,30 @@ body{
   align-items:center;
   justify-content:space-between;
   gap:16px;
-  padding:14px 16px;
+  padding:13px 16px;
   border-radius:14px;
   background:var(--surface-2);
   border:1px solid var(--border);
+  opacity:.82;
 }
 
-.rel-row strong{display:block;font-size:14px}
-.rel-row span{font-size:12.5px;color:var(--muted)}
+.rel-row strong{display:block;font-size:13.5px}
+.rel-row span{font-size:12px;color:var(--muted)}
 
-.rel-dl{
-  padding:8px 14px;
-  border-radius:9px;
+.rel-archived{
+  padding:6px 11px;
+  border-radius:8px;
   border:1px solid var(--border);
   background:var(--surface);
-  color:var(--ink);
-  font-size:12.5px;
+  color:var(--muted);
+  font-size:11.5px;
   font-weight:600;
-  text-decoration:none;
   white-space:nowrap;
 }
 
-.rel-dl:hover{border-color:var(--ink)}
-
 .rel-empty{font-size:13.5px;color:var(--muted);padding:4px 0}
+
+.btn-primary.is-downloading,.nav-cta.is-downloading{opacity:.82;cursor:wait}
 
 /* Footer */
 .site-footer{border-top:1px solid var(--border)}
