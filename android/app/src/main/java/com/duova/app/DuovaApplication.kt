@@ -1,9 +1,9 @@
 package com.duova.app
 
 import android.app.Application
-import com.duova.app.data.DuovaApi
-import com.duova.app.data.DuovaPrefs
-import com.duova.app.data.DuovaRepository
+import com.duova.app.store.DuovaApi
+import com.duova.app.store.DuovaPrefs
+import com.duova.app.store.DuovaRepository
 import com.duova.app.notifications.DuovaLiveService
 import com.duova.app.notifications.DuovaNotifier
 import com.duova.app.notifications.DuovaPushRegistrar

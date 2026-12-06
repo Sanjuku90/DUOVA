@@ -9,9 +9,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.duova.app.crypto.DuovaCrypto
-import com.duova.app.data.DuovaApi
-import com.duova.app.data.DuovaPrefs
-import com.duova.app.data.DuovaRepository
+import com.duova.app.store.DuovaApi
+import com.duova.app.store.DuovaPrefs
+import com.duova.app.store.DuovaRepository
 import java.util.concurrent.TimeUnit
 
 class DuovaSyncWorker(

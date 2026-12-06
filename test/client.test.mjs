@@ -83,9 +83,9 @@ test('application native Android Kotlin + notifications FCM/SSE + workflow APK p
   const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
   const cryptoKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/crypto/DuovaCrypto.kt'), 'utf8');
   const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
-  const apiKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/data/DuovaApi.kt'), 'utf8');
-  const prefsKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/data/DuovaPrefs.kt'), 'utf8');
-  const repoKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/data/DuovaRepository.kt'), 'utf8');
+  const apiKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/store/DuovaApi.kt'), 'utf8');
+  const prefsKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/store/DuovaPrefs.kt'), 'utf8');
+  const repoKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/store/DuovaRepository.kt'), 'utf8');
   const fcmKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaFirebaseMessagingService.kt'), 'utf8');
   const liveKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaLiveService.kt'), 'utf8');
   const regKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaPushRegistrar.kt'), 'utf8');

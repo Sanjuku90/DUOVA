@@ -9,11 +9,11 @@ import android.os.IBinder
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.duova.app.crypto.DuovaCrypto
-import com.duova.app.data.ApiException
-import com.duova.app.data.DuovaApi
-import com.duova.app.data.DuovaPrefs
-import com.duova.app.data.DuovaRepository
-import com.duova.app.data.SseEvent
+import com.duova.app.store.ApiException
+import com.duova.app.store.DuovaApi
+import com.duova.app.store.DuovaPrefs
+import com.duova.app.store.DuovaRepository
+import com.duova.app.store.SseEvent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -1,9 +1,9 @@
 package com.duova.app.notifications
 
 import android.content.Context
-import com.duova.app.data.DuovaApi
-import com.duova.app.data.DuovaPrefs
-import com.duova.app.data.DuovaRepository
+import com.duova.app.store.DuovaApi
+import com.duova.app.store.DuovaPrefs
+import com.duova.app.store.DuovaRepository
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.CoroutineScope

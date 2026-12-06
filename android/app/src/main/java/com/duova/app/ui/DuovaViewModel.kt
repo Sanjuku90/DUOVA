@@ -6,9 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.duova.app.DuovaApplication
 import com.duova.app.crypto.DuovaCrypto
-import com.duova.app.data.ApiException
-import com.duova.app.data.DuovaRepository
-import com.duova.app.data.SseEvent
+import com.duova.app.store.ApiException
+import com.duova.app.store.DuovaRepository
+import com.duova.app.store.SseEvent
 import com.duova.app.notifications.DuovaLiveService
 import com.duova.app.notifications.DuovaLiveState
 import com.duova.app.notifications.DuovaNotifier
