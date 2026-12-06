@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,8 +24,20 @@ if (/\son(click|change|input|submit|load)=/i.test(html)) {
   fail('Attribut inline on*= détecté : interdit par la CSP (script-src sans unsafe-inline).');
 }
 
-// 2. Cartes, service worker et manifeste
-try { new vm.Script(read('public/cards.js'), { filename: 'public/cards.js' }); } catch (e) { fail(`cards.js : ${e.message}`); }
+// 2. Cartes, télémétrie, console, serveur et modules serveur
+const jsTargets = ['server.js', 'public/cards.js', 'public/duova-telemetry.js', 'console/admin.js'];
+const serverDir = path.join(root, 'server');
+if (fs.existsSync(serverDir)) {
+  for (const name of fs.readdirSync(serverDir)) {
+    if (name.endsWith('.mjs') || name.endsWith('.js')) jsTargets.push(path.join('server', name));
+  }
+}
+for (const rel of jsTargets) {
+  const res = spawnSync(process.execPath, ['--check', path.join(root, rel)], { encoding: 'utf8' });
+  if (res.status !== 0) fail(`${rel} : ${(res.stderr || res.stdout || 'erreur de syntaxe').trim()}`);
+}
+
+// 3. Service worker et manifeste
 try { new vm.Script(read('public/sw.js'), { filename: 'sw.js' }); } catch (e) { fail(`sw.js : ${e.message}`); }
 let manifest = {};
 try { manifest = JSON.parse(read('public/manifest.webmanifest')); } catch (e) { fail(`manifest : ${e.message}`); }
@@ -40,4 +53,5 @@ if (errors.length) {
   console.error(errors.map((e) => `✗ ${e}`).join('\n'));
   process.exit(1);
 }
-console.log('✓ index.html, sw.js et manifeste OK');
+console.log('✓ index.html, serveur, modules, sw.js et manifeste OK');
+

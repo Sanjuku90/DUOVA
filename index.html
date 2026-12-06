@@ -921,6 +921,36 @@ async function cacheDeleteRoom(c){
   }catch{clearTimeout(to);res()}
  });
 }
+async function pruneOrphanCaches(validCodes){
+ const valid=validCodes instanceof Set?validCodes:new Set(validCodes||[]);
+ try{
+  for(const k of LS.keys()){
+   if(k&&k.startsWith('aov_cache_')){
+    const c=k.slice(10);
+    if(!valid.has(c)){delete LOCAL_CACHE[c];try{LS.removeItem(k)}catch{}}
+   }
+  }
+ }catch{}
+ const db=await openCacheDb();if(!db)return;
+ return new Promise(res=>{
+  const to=setTimeout(res,500);
+  try{
+   const tx=db.transaction('rooms','readwrite');
+   const store=tx.objectStore('rooms');
+   const req=store.getAllKeys();
+   req.onsuccess=()=>{
+    try{
+     for(const k of(req.result||[])){
+      if(typeof k==='string'&&!valid.has(k)){delete LOCAL_CACHE[k];store.delete(k)}
+     }
+    }catch{}
+   };
+   tx.oncomplete=()=>{clearTimeout(to);res()};
+   tx.onerror=()=>{clearTimeout(to);res()};
+   tx.onabort=()=>{clearTimeout(to);res()};
+  }catch{clearTimeout(to);res()}
+ });
+}
 function forgetRoom(c){
  if(!c)return;
  const list=rooms().filter(x=>x!==c);
@@ -1444,25 +1474,41 @@ async function loadHome(){
  const allCodes=[...codeSet];
  if(allCodes.length!==rooms().length)LS.setItem('aov_rooms',JSON.stringify(allCodes));
  if(Object.keys(cachedMap).length)render();
- await Promise.all(allCodes.map(async c=>{
-  try{
-   const s=await S.get(c);
-   if(s&&s.players?.some(p=>p.id===me)){
-    if(isNewerSnap(s,HOME[c])||(s.rev||0)>=(HOME[c]?.rev||0)){
-     HOME[c]=s;
-     cacheSaveRoom(c,s);
+ pruneOrphanCaches(codeSet).catch(()=>{});
+ const restoreQueue=[];
+ const queue=[...allCodes];
+ const worker=async()=>{
+  while(queue.length){
+   if(room||PAGE_UNLOADING)return;
+   const c=queue.shift();
+   try{
+    const s=await S.get(c);
+    if(s&&s.players?.some(p=>p.id===me)){
+     if(isNewerSnap(s,HOME[c])||(s.rev||0)>=(HOME[c]?.rev||0)){
+      HOME[c]=s;
+      cacheSaveRoom(c,s);
+     }
+     if(getRoomKey(c)&&shouldPushMyProfile(s)){
+      mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c,'','',true).catch(()=>{});
+     }
+    }else if(s===null&&HOME[c]&&getRoomKey(c)){
+     restoreQueue.push(c);
     }
-    if(getRoomKey(c)&&shouldPushMyProfile(s)){
-     mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c,'','',true).catch(()=>{});
-    }
-   }else if(s===null&&HOME[c]&&getRoomKey(c)){
-    const rs=await S.restore(c,HOME[c]).catch(e=>{if(e.deleted)throw e;return null});
-    if(rs)HOME[c]=rs;
+   }catch(e){
+    if(e?.deleted){forgetRoom(c);delete HOME[c]}
    }
+  }
+ };
+ await Promise.all(Array.from({length:Math.min(2,allCodes.length)},worker));
+ for(const c of restoreQueue){
+  if(room||PAGE_UNLOADING)break;
+  try{
+   const rs=await S.restore(c,HOME[c]);
+   if(rs)HOME[c]=rs;
   }catch(e){
    if(e?.deleted){forgetRoom(c);delete HOME[c]}
   }
- }));
+ }
  if(!room)render();
 }
 

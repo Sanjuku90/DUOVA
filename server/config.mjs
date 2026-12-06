@@ -1,0 +1,130 @@
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT_DIR = path.resolve(__dirname, '..');
+export const PORT = Number(process.env.PORT) || 3000;
+export const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT_DIR, 'data');
+
+export const INDEX_HTML_PATH = path.join(ROOT_DIR, 'index.html');
+export const LUDO_HTML_PATH = path.join(ROOT_DIR, 'ludo.html');
+export const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
+export const CONSOLE_DIR = path.join(ROOT_DIR, 'console');
+export const CONSOLE_HTML_PATH = path.join(CONSOLE_DIR, 'index.html');
+export const CONSOLE_CSS_PATH = path.join(CONSOLE_DIR, 'admin.css');
+export const CONSOLE_JS_PATH = path.join(CONSOLE_DIR, 'admin.js');
+
+const RAW_ADMIN_SLUG = String(process.env.ADMIN_PATH || '/_duova-studio-7k9x')
+  .trim()
+  .replace(/^\/+|\/+$/g, '')
+  .replace(/[^A-Za-z0-9_-]/g, '');
+const SAFE_ADMIN_SLUG =
+  RAW_ADMIN_SLUG && !['api', 'ludo', 'admin', 'healthz'].includes(RAW_ADMIN_SLUG.toLowerCase())
+    ? RAW_ADMIN_SLUG
+    : '_duova-studio-7k9x';
+
+export const ADMIN_PATH = `/${SAFE_ADMIN_SLUG}`;
+export const ADMIN_API_BASE = `/api${ADMIN_PATH}`;
+
+export const ROOMS_FILE = path.join(DATA_DIR, 'duova-rooms.json');
+export const AUTH_FILE = path.join(DATA_DIR, 'duova-auth.json');
+export const PROFILES_FILE = path.join(DATA_DIR, 'duova-profiles.json');
+export const PUSH_FILE = path.join(DATA_DIR, 'duova-push.json');
+export const VAPID_FILE = path.join(DATA_DIR, 'duova-vapid.json');
+export const DELETED_FILE = path.join(DATA_DIR, 'duova-deleted.json');
+export const IPBANS_FILE = path.join(DATA_DIR, 'duova-ipbans.json');
+export const TELEMETRY_FILE = path.join(DATA_DIR, 'duova-telemetry.json');
+export const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'duova-admin.json');
+
+export const ADMIN_SESSION_SECRET = process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+export const ADMIN_TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
+export const SERVER_START_TIME = Date.now();
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+const RAW_TTL_DAYS =
+  process.env.ROOM_TTL_DAYS !== undefined && process.env.ROOM_TTL_DAYS !== ''
+    ? Number(process.env.ROOM_TTL_DAYS)
+    : 30;
+export const DEFAULT_ROOM_TTL_DAYS =
+  Number.isInteger(RAW_TTL_DAYS) && RAW_TTL_DAYS >= 0 && RAW_TTL_DAYS <= 365 ? RAW_TTL_DAYS : 30;
+export const ALLOWED_TTL_DAYS = new Set([0, 1, 7, 30, 90, DEFAULT_ROOM_TTL_DAYS]);
+
+export const TRANSFER_FAIL_WINDOW_MS = 15 * 60 * 1000;
+export const TRANSFER_MAX_FAILS = 5;
+export const TRANSFER_BLOCK_DURATIONS_MS = [15 * 60 * 1000, 2 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
+export const ADMIN_MAX_FAILS = 3;
+export const ADMIN_BLOCK_DURATIONS_MS = [30 * 60 * 1000, 2 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
+export const TRANSFER_STRIKE_DECAY_MS = 24 * 60 * 60 * 1000;
+export const TRANSFER_MAX_CODE_FAILS = 8;
+
+export const SAFE_IMG_RE = /^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+export const SAFE_VID_RE = /^data:video\/(mp4|webm|quicktime|ogg|x-matroska)(?:;[a-z0-9_.=,"' /-]{1,80})*;base64,[A-Za-z0-9+/=]+$/i;
+export const SAFE_AUD_RE = /^data:audio\/(mp4|webm|mpeg|ogg|wav|aac|x-m4a)(?:;[a-z0-9_.=,"' /-]{1,80})*;base64,[A-Za-z0-9+/=]+$/i;
+export const B64_RE = /^[A-Za-z0-9+/=]+$/;
+export const ID_RE = /^[A-Za-z0-9_-]{3,64}$/;
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+export function loadJsonMap(filePath, targetMap) {
+  try {
+    if (!fs.existsSync(filePath)) return;
+    const saved = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (saved && typeof saved === 'object') {
+      for (const [k, v] of Object.entries(saved)) {
+        targetMap.set(k, v);
+      }
+    }
+  } catch {
+    // Ignore corrupted cache on boot
+  }
+}
+
+export function atomicWrite(filePath, map) {
+  try {
+    const tmp = `${filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(map)), { mode: 0o600 });
+    fs.renameSync(tmp, filePath);
+  } catch {
+    // Ignore ephemeral filesystem errors
+  }
+}
+
+export function atomicWriteObj(filePath, obj) {
+  try {
+    const tmp = `${filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(obj), { mode: 0o600 });
+    fs.renameSync(tmp, filePath);
+  } catch {
+    // Ignore ephemeral filesystem errors
+  }
+}
+
+export function getDiskStorageStats() {
+  const files = [
+    ['duova-rooms.json', ROOMS_FILE],
+    ['duova-auth.json', AUTH_FILE],
+    ['duova-telemetry.json', TELEMETRY_FILE],
+    ['duova-push.json', PUSH_FILE],
+    ['duova-profiles.json', PROFILES_FILE],
+    ['duova-deleted.json', DELETED_FILE],
+    ['duova-ipbans.json', IPBANS_FILE],
+    ['duova-admin.json', ADMIN_AUTH_FILE],
+  ];
+  let totalBytes = 0;
+  const list = files.map(([name, fp]) => {
+    let bytes = 0;
+    let mtime = 0;
+    try {
+      if (fs.existsSync(fp)) {
+        const st = fs.statSync(fp);
+        bytes = st.size || 0;
+        mtime = st.mtimeMs || 0;
+      }
+    } catch {}
+    totalBytes += bytes;
+    return { name, bytes, mtime };
+  });
+  return { files: list, totalBytes };
+}
