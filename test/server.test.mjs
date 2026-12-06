@@ -338,3 +338,48 @@ test('console privée & Crashlytics : chemins /admin masqués, ingestion télém
   assert.equal((await fetch(`${base}${adminApi}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'bad3' }) })).status, 429);
 });
 
+test('envoi de message PUT : réponse légère, conflit 409 et persistance', { skip: !hasDeps }, async () => {
+  const code = 'FAST1';
+  const pid = 'player-fast-1';
+  const sec = 'player-fast-secret-1234567890';
+  const hdrs = { 'content-type': 'application/json', 'x-duova-pid': pid, 'x-duova-secret': sec };
+  const createRes = await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: hdrs,
+    body: JSON.stringify({ code, state: { players: [{ id: pid, name: 'Camille' }], host: pid, rev: 1, msgs: [] } }),
+  });
+  assert.equal(createRes.status, 201);
+
+  const nextState = {
+    players: [{ id: pid, name: 'Camille' }],
+    host: pid,
+    rev: 2,
+    msgs: [{ id: 'm1', k: 'm', by: pid, t: 'Coucou rapide', ts: Date.now() }],
+  };
+  const putRes = await fetch(`${base}/api/rooms/${code}`, {
+    method: 'PUT',
+    headers: hdrs,
+    body: JSON.stringify({ rev: 1, state: nextState }),
+  });
+  assert.equal(putRes.status, 200);
+  const putBody = await putRes.json();
+  assert.equal(putBody.ok, true);
+  assert.equal(putBody.rev, 2);
+  assert.equal(putBody.state, undefined);
+  assert.ok(putBody.expiration);
+
+  const conflictRes = await fetch(`${base}/api/rooms/${code}`, {
+    method: 'PUT',
+    headers: hdrs,
+    body: JSON.stringify({ rev: 1, state: { ...nextState, rev: 2 } }),
+  });
+  assert.equal(conflictRes.status, 409);
+
+  const getRes = await fetch(`${base}/api/rooms/${code}`, { headers: hdrs });
+  assert.equal(getRes.status, 200);
+  const getBody = await getRes.json();
+  assert.equal(getBody.state.rev, 2);
+  assert.equal(getBody.state.msgs[0].t, 'Coucou rapide');
+});
+
+

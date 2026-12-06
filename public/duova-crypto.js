@@ -47,15 +47,28 @@ const genUuid = () => {
   );
 };
 
+const _joinTokCache = new Map();
+const _e2eeKeyCache = new Map();
+
 async function deriveJoinToken(rkey) {
   if (!rkey || !window.crypto?.subtle) return '';
+  let cached = _joinTokCache.get(rkey);
+  if (cached) return cached;
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('duova-join:' + rkey));
-  return b64uEnc(d);
+  cached = b64uEnc(d);
+  if (_joinTokCache.size > 64) _joinTokCache.clear();
+  _joinTokCache.set(rkey, cached);
+  return cached;
 }
 
 async function deriveE2eeKey(rkey) {
+  let cached = _e2eeKeyCache.get(rkey);
+  if (cached) return cached;
   const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('duova-e2ee:' + rkey));
-  return crypto.subtle.importKey('raw', d, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  cached = await crypto.subtle.importKey('raw', d, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  if (_e2eeKeyCache.size > 64) _e2eeKeyCache.clear();
+  _e2eeKeyCache.set(rkey, cached);
+  return cached;
 }
 
 async function encryptRoomState(g, rkey) {
@@ -77,6 +90,7 @@ async function encryptRoomState(g, rkey) {
     goals: g.goals,
     appearance: g.appearance,
     ludo: g.ludo,
+    pool: g.pool,
     relation: g.relation,
     duoName: g.duoName,
     defaultAmbiance: g.defaultAmbiance,
@@ -102,7 +116,7 @@ async function encryptRoomState(g, rkey) {
   const last = [...(g.msgs || [])]
     .reverse()
     .find((m) =>
-      ['m', 'card', 'quiz', 'decide', 'ludo', 'mirror', 'blackcard', 'capsule', 'quest'].includes(m.k)
+      ['m', 'card', 'quiz', 'decide', 'ludo', 'pool', 'mirror', 'blackcard', 'capsule', 'quest'].includes(m.k)
     );
   const lastKind = !last
     ? undefined
@@ -112,7 +126,7 @@ async function encryptRoomState(g, rkey) {
         ? last.duel
           ? 'duel'
           : 'card'
-        : last.k === 'decide' || last.k === 'ludo'
+        : last.k === 'decide'
           ? 'card'
           : last.k;
   return {

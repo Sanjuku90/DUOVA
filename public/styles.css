@@ -1236,6 +1236,7 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 
 .msgw.me.is-new{transform-origin:bottom right;animation:msgInMe .3s var(--spring) both}
 .msgw.th.is-new{transform-origin:bottom left;animation:msgInTh .3s var(--spring) both}
+.msgw.sending .b{opacity:.72;transition:opacity .15s ease}
 
 @keyframes msgInMe{
   0%{opacity:0;transform:translate3d(8px,10px,0) scale(.94)}

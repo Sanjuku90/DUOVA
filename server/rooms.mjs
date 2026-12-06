@@ -16,6 +16,7 @@ import {
   ID_RE,
   loadJsonMap,
   atomicWrite,
+  scheduleAtomicWrite,
 } from './config.mjs';
 import {
   rateLimit,
@@ -73,13 +74,27 @@ export function persistRooms() {
   atomicWrite(ROOMS_FILE, rooms);
 }
 
+export function persistRoomsAsync() {
+  scheduleAtomicWrite(ROOMS_FILE, () => JSON.stringify(Object.fromEntries(rooms)));
+}
+
 export function persistAuth() {
   atomicWrite(AUTH_FILE, roomAuth);
+}
+
+export function persistAuthAsync() {
+  scheduleAtomicWrite(AUTH_FILE, () => JSON.stringify(Object.fromEntries(roomAuth)));
 }
 
 export function persistPush() {
   atomicWrite(PUSH_FILE, pushSubs);
 }
+
+export function persistPushAsync() {
+  scheduleAtomicWrite(PUSH_FILE, () => JSON.stringify(Object.fromEntries(pushSubs)));
+}
+
+const PUSH_OPTIONS = { urgency: 'high', TTL: 86400, timeout: 8000 };
 
 export function getDeletedInfo(code) {
   const entry = deletedRooms.get(code);
@@ -167,18 +182,19 @@ export function isRoomExpired(code) {
   return Date.now() >= lastActiveAt + ttlDays * DAY_MS;
 }
 
-function touchRoomActivity(code, { save = true } = {}) {
+function touchRoomActivity(code, { save = true, async = false } = {}) {
   const { auth } = ensureRoomMeta(code);
   const now = Date.now();
   auth.lastActiveAt = now;
+  const saveFn = async ? persistAuthAsync : persistAuth;
   if (save) {
     lastTouchSave.set(code, now);
-    persistAuth();
+    saveFn();
   } else {
     const prevSave = lastTouchSave.get(code) || 0;
     if (now - prevSave >= 60000) {
       lastTouchSave.set(code, now);
-      persistAuth();
+      saveFn();
     }
   }
 }
@@ -316,31 +332,44 @@ export async function runRitualPushTick() {
       url: `/?join=${code}`,
       tag: `duova-ritual-${code}`,
     });
+    const deliveries = [];
     for (const [pid, list] of Object.entries(roomMap)) {
       if (!Array.isArray(list)) continue;
-      const kept = [];
       for (const item of list) {
         const targetSub = item?.sub || item;
         if (!targetSub?.endpoint || !isSafePushUrl(targetSub.endpoint)) continue;
-        try {
-          await webpush.sendNotification(targetSub, item?.discreet ? discreetPayload : normalPayload);
-          pushStats.sent += 1;
-          kept.push(item);
-        } catch (err) {
-          if (err && (err.statusCode === 404 || err.statusCode === 410)) {
-            pushStats.expiredCleaned += 1;
-            pushChanged = true;
-          } else {
-            pushStats.failed += 1;
-            kept.push(item);
-          }
+        deliveries.push({ pid, item, targetSub });
+      }
+    }
+    const results = await Promise.allSettled(
+      deliveries.map((d) =>
+        webpush.sendNotification(d.targetSub, d.item?.discreet ? discreetPayload : normalPayload, PUSH_OPTIONS)
+      )
+    );
+    const deadEndpoints = new Set();
+    results.forEach((r, idx) => {
+      if (r.status === 'fulfilled') {
+        pushStats.sent += 1;
+      } else {
+        const err = r.reason;
+        if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+          pushStats.expiredCleaned += 1;
+          deadEndpoints.add(`${deliveries[idx].pid}|${deliveries[idx].targetSub.endpoint}`);
+          pushChanged = true;
+        } else {
+          pushStats.failed += 1;
         }
       }
-      roomMap[pid] = kept;
+    });
+    if (deadEndpoints.size) {
+      for (const [pid, list] of Object.entries(roomMap)) {
+        if (!Array.isArray(list)) continue;
+        roomMap[pid] = list.filter((item) => !deadEndpoints.has(`${pid}|${(item?.sub || item)?.endpoint || ''}`));
+      }
     }
   }
-  if (authChanged) persistAuth();
-  if (pushChanged) persistPush();
+  if (authChanged) persistAuthAsync();
+  if (pushChanged) persistPushAsync();
 }
 
 function isMemberAuthorized(code, current, creds) {
@@ -394,6 +423,8 @@ function pushSummary(msg) {
     const lbl = msg.type === 'action' ? 'Nouveau défi' : msg.type === 'prefer' ? 'Nouveau dilemme' : 'Nouvelle question';
     return `${lbl} : ${String(msg.t || '').slice(0, 90)}`;
   }
+  if (msg.k === 'ludo') return 'C’est ton tour au Ludo !';
+  if (msg.k === 'pool') return 'C’est ton tour au 8-Ball Pool !';
   if (msg.video) return msg.once ? 'Capsule vidéo éphémère reçue' : 'Capsule vidéo reçue';
   if (msg.img) return msg.once ? 'Photo éphémère reçue' : (msg.t ? `Photo : ${String(msg.t).slice(0, 80)}` : 'Photo reçue');
   if (msg.audio) return 'Message vocal reçu';
@@ -421,11 +452,13 @@ async function notifyPush(code, prevState, nextState) {
       k === 'blackcard' ? 'Carte Noire reçue' :
       k === 'capsule' ? 'Nouvelle capsule temporelle' :
       k === 'quest' ? 'Nouvelle quête IRL lancée' :
+      k === 'ludo' ? 'C’est ton tour au Ludo !' :
+      k === 'pool' ? 'C’est ton tour au 8-Ball Pool !' :
       k === 'card' ? 'Nouveau défi ou question reçu' :
       'Nouveau message reçu';
   } else {
     const prevIds = new Set((prevState?.msgs || []).map((m) => m.id));
-    const newMsgs = (nextState?.msgs || []).filter((m) => !prevIds.has(m.id) && (m.k === 'm' || m.k === 'card'));
+    const newMsgs = (nextState?.msgs || []).filter((m) => !prevIds.has(m.id) && (m.k === 'm' || m.k === 'card' || m.k === 'ludo' || m.k === 'pool'));
     if (!newMsgs.length) return;
     const latest = newMsgs[newMsgs.length - 1];
     senderId = latest.by;
@@ -446,31 +479,41 @@ async function notifyPush(code, prevState, nextState) {
     tag: `duova-${code}`,
   });
 
-  let changed = false;
+  const deliveries = [];
   for (const [pid, list] of Object.entries(roomMap)) {
     if (pid === senderId || !Array.isArray(list)) continue;
-    const kept = [];
     for (const item of list) {
       const targetSub = item?.sub || item;
       if (!targetSub?.endpoint || !isSafePushUrl(targetSub.endpoint)) continue;
-      const isDiscreet = !!item?.discreet;
-      try {
-        await webpush.sendNotification(targetSub, isDiscreet ? discreetPayload : normalPayload);
-        pushStats.sent += 1;
-        kept.push(item);
-      } catch (err) {
-        if (err && (err.statusCode === 404 || err.statusCode === 410)) {
-          pushStats.expiredCleaned += 1;
-          changed = true;
-        } else {
-          pushStats.failed += 1;
-          kept.push(item);
-        }
+      deliveries.push({ pid, item, targetSub, payload: item?.discreet ? discreetPayload : normalPayload });
+    }
+  }
+  if (!deliveries.length) return;
+
+  const results = await Promise.allSettled(
+    deliveries.map((d) => webpush.sendNotification(d.targetSub, d.payload, PUSH_OPTIONS))
+  );
+  const deadEndpoints = new Set();
+  results.forEach((r, idx) => {
+    if (r.status === 'fulfilled') {
+      pushStats.sent += 1;
+    } else {
+      const err = r.reason;
+      if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+        pushStats.expiredCleaned += 1;
+        deadEndpoints.add(`${deliveries[idx].pid}|${deliveries[idx].targetSub.endpoint}`);
+      } else {
+        pushStats.failed += 1;
       }
     }
-    roomMap[pid] = kept;
+  });
+  if (deadEndpoints.size) {
+    for (const [pid, list] of Object.entries(roomMap)) {
+      if (!Array.isArray(list)) continue;
+      roomMap[pid] = list.filter((item) => !deadEndpoints.has(`${pid}|${(item?.sub || item)?.endpoint || ''}`));
+    }
+    persistPushAsync();
   }
-  if (changed) persistPush();
 }
 
 export function sanitizeRoomState(raw) {
@@ -675,7 +718,7 @@ export function registerRoomRoutes(app) {
     const filtered = list.filter((s) => (s?.endpoint || s?.sub?.endpoint) !== cleanSub.endpoint);
     filtered.push({ endpoint: cleanSub.endpoint, sub: cleanSub, discreet: !!discreet });
     roomMap[pid] = filtered.slice(-5);
-    persistPush();
+    persistPushAsync();
     recordServerEvent('system', 'push_register', { roomCode: code, pid, discreet: Boolean(discreet) });
     return res.json({ ok: true });
   });
@@ -699,7 +742,7 @@ export function registerRoomRoutes(app) {
     const roomMap = pushSubs.get(code);
     if (roomMap && pid && Array.isArray(roomMap[pid])) {
       roomMap[pid] = endpoint ? roomMap[pid].filter((s) => (s?.endpoint || s?.sub?.endpoint) !== endpoint) : [];
-      persistPush();
+      persistPushAsync();
     }
     return res.json({ ok: true });
   });
@@ -789,8 +832,8 @@ export function registerRoomRoutes(app) {
       lastActiveAt: Date.now(),
     });
     rooms.set(code, state);
-    persistAuth();
-    persistRooms();
+    persistAuthAsync();
+    persistRoomsAsync();
     persistDeleted();
     recordServerEvent('room', 'room_create', { roomCode: code, pid: creds.pid, ciphered: Boolean(state.cipher) });
     return res.status(201).json({ state, expiration: getRoomExpiration(code) });
@@ -821,10 +864,10 @@ export function registerRoomRoutes(app) {
       if (!isMemberAuthorized(code, existing, creds)) {
         return res.status(403).json({ error: 'Accès refusé.' });
       }
-      touchRoomActivity(code, { save: true });
+      touchRoomActivity(code, { save: false, async: true });
       if ((state.rev || 0) > (existing.rev || 0)) {
         rooms.set(code, state);
-        persistRooms();
+        persistRoomsAsync();
         broadcast(code, { type: 'state', state });
         return res.json({ state, expiration: getRoomExpiration(code) });
       }
@@ -837,8 +880,8 @@ export function registerRoomRoutes(app) {
       lastActiveAt: Date.now(),
     });
     rooms.set(code, state);
-    persistAuth();
-    persistRooms();
+    persistAuthAsync();
+    persistRoomsAsync();
     return res.status(201).json({ state, expiration: getRoomExpiration(code) });
   });
 
@@ -895,7 +938,7 @@ export function registerRoomRoutes(app) {
         ttlDays: normalizeTtlDays(auth?.ttlDays),
         lastActiveAt: Date.now(),
       });
-      persistAuth();
+      persistAuthAsync();
     } else {
       if ((current.rev || 0) !== rev) {
         return res.status(409).json({ conflict: true });
@@ -903,18 +946,18 @@ export function registerRoomRoutes(app) {
       if (state.players.length > current.players.length) {
         return res.status(403).json({ error: 'Seul le membre invité peut s’ajouter lui-même.' });
       }
-      touchRoomActivity(code, { save: true });
+      touchRoomActivity(code, { save: false, async: true });
     }
 
     rooms.set(code, state);
-    persistRooms();
     const expiration = getRoomExpiration(code);
     broadcast(code, { type: 'state', state });
+    notifyPush(code, current, state).catch(() => {});
+    persistRoomsAsync();
     if (!isMember) {
       recordServerEvent('room', 'room_join', { roomCode: code, pid: creds.pid });
     }
-    notifyPush(code, current, state).catch(() => {});
-    return res.json({ ok: true, state, expiration });
+    return res.json({ ok: true, rev: state.rev, expiration });
   });
 
   app.patch('/api/rooms/:code/expiration', rateLimit('room-exp', 30, 60000), (req, res) => {

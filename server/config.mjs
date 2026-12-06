@@ -118,7 +118,55 @@ export function loadJsonMap(filePath, targetMap) {
   }
 }
 
+const asyncWriteStates = new Map();
+
+export function cancelScheduledWrite(filePath) {
+  const st = asyncWriteStates.get(filePath);
+  if (!st) return;
+  if (st.timer) {
+    clearTimeout(st.timer);
+    st.timer = null;
+  }
+  st.dirty = false;
+}
+
+async function flushAsyncWrite(filePath) {
+  const st = asyncWriteStates.get(filePath);
+  if (!st || st.running) return;
+  st.running = true;
+  try {
+    while (st.dirty) {
+      st.dirty = false;
+      const body = st.getPayload();
+      const tmp = `${filePath}.${process.pid}.async.tmp`;
+      await fs.promises.writeFile(tmp, body, { mode: 0o600 });
+      await fs.promises.rename(tmp, filePath);
+    }
+  } catch {
+    // Ignore ephemeral filesystem errors
+  } finally {
+    st.running = false;
+  }
+}
+
+export function scheduleAtomicWrite(filePath, getPayload, delayMs = 180) {
+  let st = asyncWriteStates.get(filePath);
+  if (!st) {
+    st = { timer: null, running: false, dirty: false, getPayload };
+    asyncWriteStates.set(filePath, st);
+  }
+  st.getPayload = getPayload;
+  st.dirty = true;
+  if (st.timer) return;
+  st.timer = setTimeout(() => {
+    st.timer = null;
+    flushAsyncWrite(filePath).catch(() => {});
+  }, delayMs);
+  st.timer.unref?.();
+}
+
 export function atomicWrite(filePath, map) {
+  cancelScheduledWrite(filePath);
   try {
     const tmp = `${filePath}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(map)), { mode: 0o600 });
@@ -129,6 +177,7 @@ export function atomicWrite(filePath, map) {
 }
 
 export function atomicWriteObj(filePath, obj) {
+  cancelScheduledWrite(filePath);
   try {
     const tmp = `${filePath}.${process.pid}.tmp`;
     fs.writeFileSync(tmp, JSON.stringify(obj), { mode: 0o600 });
