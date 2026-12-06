@@ -3,6 +3,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+import java.io.File
+
 val repoRoot = rootProject.projectDir.parentFile
 val generatedDuovaAssetsDir = layout.buildDirectory.dir("generated/duovaAssets")
 
@@ -11,7 +13,7 @@ val syncDuovaAssets by tasks.registering(Sync::class) {
     from(repoRoot) {
         include("index.html", "ludo.html", "pool.html")
     }
-    from(java.io.File(repoRoot, "public")) {
+    from(File(repoRoot, "public")) {
         into("public")
         exclude("assets/aistudio/**")
         exclude("google-services*.json")
