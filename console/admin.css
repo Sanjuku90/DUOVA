@@ -265,6 +265,14 @@ a{color:inherit;text-decoration:none}
 }
 .adm-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 .adm-empty{padding:28px 16px;text-align:center;color:var(--muted);font-size:13.5px}
+.adm-checks{display:grid;gap:8px}
+.adm-check{display:flex;align-items:center;gap:9px;font-size:13px;cursor:pointer;padding:6px 9px;border-radius:9px;background:var(--card-2)}
+.adm-check input{accent-color:var(--gold);width:16px;height:16px;margin:0;cursor:pointer}
+.adm-chips{display:flex;flex-wrap:wrap;gap:6px}
+.adm-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--border);background:var(--bg-elev)}
+.adm-chip.ko{background:var(--ko-soft);color:var(--ko);border-color:transparent}
+.adm-chip.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.adm-chip button{border:0;background:transparent;color:inherit;cursor:pointer;font-weight:700;padding:0 2px;line-height:1;font-size:14px}
 
 @media (prefers-reduced-motion:reduce){
   .adm-btn,.adm-tab,.adm-row,.adm-bar-ev,.adm-bar-err{transition:none}

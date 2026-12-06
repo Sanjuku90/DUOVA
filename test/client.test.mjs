@@ -180,4 +180,70 @@ test('parseInviteInput accepte tous les formats APK, Web et PWA (#CODE.KEY, ?joi
   );
 });
 
+test('Android APK : design Classique complètement retiré (Glass forcé) tout en gardant Classique pour la PWA', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const nativeJs = fs.readFileSync(path.join(root, 'public/duova-native.js'), 'utf8');
+  const ludoJs = fs.readFileSync(path.join(root, 'public/ludo/main.js'), 'utf8');
+  const poolJs = fs.readFileSync(path.join(root, 'public/pool/main.js'), 'utf8');
+  const telJs = fs.readFileSync(path.join(root, 'public/duova-telemetry.js'), 'utf8');
 
+  // index.html : IS_ANDROID_APK force glass dans init, applyDesign, setdesign et masque le choix Classique dans le compte
+  assert.ok(html.includes('const IS_ANDROID_APK=Boolean(window.DuovaNative);'));
+  assert.ok(html.includes("let DESIGN_MODE=IS_ANDROID_APK?'glass':(LS.getItem('aov_design')==='glass'?'glass':'classic');"));
+  assert.ok(html.includes("DESIGN_MODE=IS_ANDROID_APK?'glass':(mode==='classic'?'classic':'glass');"));
+  assert.ok(html.includes('setdesign(d){if(IS_ANDROID_APK)return;'));
+  assert.ok(html.includes("${IS_ANDROID_APK?'':`<div class=\"row\" style=\"gap:10px\">${icoWrap(svgLayers)}<span class=\"nm\">Interface</span>"));
+
+  // Ludo & Pool : Glass forcé uniquement en APK, Classique conservé pour PWA
+  assert.ok(ludoJs.includes('const IS_ANDROID_APK = Boolean(window.DuovaNative);'));
+  assert.ok(ludoJs.includes("if (IS_ANDROID_APK) return 'glass';"));
+  assert.ok(poolJs.includes('const IS_ANDROID_APK = Boolean(window.DuovaNative);'));
+  assert.ok(poolJs.includes("if (IS_ANDROID_APK) return 'glass';"));
+  assert.ok(telJs.includes("window.DuovaNative ? 'apk'"));
+  assert.ok(telJs.includes("window.DuovaNative ? 'glass'"));
+
+  // Simulation d'exécution du bridge natif : aov_design='classic' est nettoyé vers 'glass' en APK uniquement
+  const makeStorage = (initial) => {
+    const map = new Map(Object.entries(initial));
+    return {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => { map.set(k, String(v)); },
+      removeItem: (k) => { map.delete(k); },
+    };
+  };
+
+  const apkStorage = makeStorage({ aov_design: 'classic' });
+  const apkDoc = { documentElement: { dataset: {} }, addEventListener: () => {} };
+  const apkWin = {
+    localStorage: apkStorage,
+    DuovaNative: {
+      getBootstrapStateJson: () => '{}',
+      syncState: () => {},
+      getPlatformInfo: () => JSON.stringify({ isNative: true, os: 'Android 14', model: 'Pixel' }),
+    },
+    addEventListener: () => {},
+  };
+  apkWin.window = apkWin;
+  vm.runInContext(nativeJs, vm.createContext({
+    window: apkWin,
+    document: apkDoc,
+    setTimeout,
+    clearTimeout,
+    JSON,
+  }));
+  assert.equal(apkStorage.getItem('aov_design'), 'glass');
+  assert.equal(apkDoc.documentElement.dataset.design, 'glass');
+
+  // En mode PWA (sans DuovaNative), aov_design='classic' reste intact
+  const pwaStorage = makeStorage({ aov_design: 'classic' });
+  const pwaDoc = { documentElement: { dataset: {} } };
+  const pwaWin = { localStorage: pwaStorage };
+  vm.runInContext(nativeJs, vm.createContext({
+    window: pwaWin,
+    document: pwaDoc,
+    setTimeout,
+    clearTimeout,
+    JSON,
+  }));
+  assert.equal(pwaStorage.getItem('aov_design'), 'classic');
+});

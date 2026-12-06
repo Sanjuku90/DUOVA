@@ -20,6 +20,7 @@
     events: [],
     devices: [],
     roomsData: null,
+    securityData: null,
     selectedIssue: null,
     selectedSampleIdx: 0,
     selectedEvent: null,
@@ -37,6 +38,11 @@
       evQ: '',
       sessOnlyErrors: false,
       sessQ: '',
+      secCountry: 'ALL',
+      secQ: '',
+      secOnlyVpn: false,
+      secOnlyBanned: false,
+      secOnlyApk: false,
     },
     theme: (function () {
       try { return localStorage.getItem('duova_admin_theme') || ''; } catch (e) { return ''; }
@@ -253,6 +259,16 @@
         state.devices = resD.devices || [];
       } else if (state.tab === 'rooms') {
         state.roomsData = await api('/rooms');
+      } else if (state.tab === 'security') {
+        var fs = state.filters;
+        var qSec = new URLSearchParams({
+          country: fs.secCountry || 'ALL',
+          q: fs.secQ || '',
+          onlyVpn: fs.secOnlyVpn ? '1' : '0',
+          onlyBanned: fs.secOnlyBanned ? '1' : '0',
+          onlyApk: fs.secOnlyApk ? '1' : '0',
+        });
+        state.securityData = await api('/security?' + qSec.toString());
       }
       if (!state.overview) {
         state.overview = await api('/overview');
@@ -512,7 +528,7 @@
 
   function renderDevices() {
     var rows = (state.devices || []).map(function (d) {
-      var modeLbl = d.displayMode === 'pwa' ? 'PWA' : d.displayMode === 'iframe' ? 'Aperçu' : 'Web';
+      var modeLbl = d.displayMode === 'apk' ? 'APK Android' : d.displayMode === 'pwa' ? 'PWA' : d.displayMode === 'iframe' ? 'Aperçu' : 'Web';
       var hw = [d.cores ? d.cores + 'c' : '', d.memory ? d.memory + 'Go' : '', d.battery || ''].filter(Boolean).join(' · ') || '—';
       var perms = d.perms || {};
       var permHtml = [permBadge('Notif', perms.notif), permBadge('Mic', perms.mic), permBadge('Cam', perms.cam)].filter(Boolean).join(' ');
@@ -599,6 +615,268 @@
       '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Portée / IP</th><th>Récidives</th><th>Restant</th><th></th></tr></thead><tbody>' +
       (banRows || '<tr><td colspan="4" class="adm-empty">Aucun blocage IP en cours.</td></tr>') +
       '</tbody></table></div></section>';
+  }
+
+  function countryFlag(code) {
+    var cc = String(code || '').toUpperCase();
+    if (cc === 'T1') return '🧅';
+    if (!/^[A-Z]{2}$/.test(cc)) return '🌐';
+    try {
+      return String.fromCodePoint(cc.charCodeAt(0) + 127397, cc.charCodeAt(1) + 127397);
+    } catch (e) { return '🌐'; }
+  }
+
+  var PRESET_COUNTRIES = [
+    ['FR', 'France'], ['BE', 'Belgique'], ['CH', 'Suisse'], ['CA', 'Canada'],
+    ['MA', 'Maroc'], ['DZ', 'Algérie'], ['TN', 'Tunisie'], ['SN', 'Sénégal'],
+    ['CI', 'Côte d’Ivoire'], ['CM', 'Cameroun'], ['US', 'États-Unis'], ['GB', 'Royaume-Uni'],
+    ['DE', 'Allemagne'], ['ES', 'Espagne'], ['IT', 'Italie'], ['PT', 'Portugal'],
+    ['NL', 'Pays-Bas'], ['RU', 'Russie'], ['CN', 'Chine'], ['BR', 'Brésil'],
+    ['NG', 'Nigeria'], ['IN', 'Inde'], ['TR', 'Turquie'], ['UA', 'Ukraine'],
+  ];
+
+  function kindLabel(kind) {
+    if (kind === 'vpn') return '<span class="adm-badge ko">VPN / Proxy</span>';
+    if (kind === 'country_bypass') return '<span class="adm-badge ko">Contournement Pays</span>';
+    if (kind === 'bypass') return '<span class="adm-badge ko">Contournement IP</span>';
+    if (kind === 'blocked_country') return '<span class="adm-badge warn">Pays bloqué</span>';
+    if (kind === 'banned_user') return '<span class="adm-badge ko">Utilisateur banni</span>';
+    if (kind === 'blocked_ip') return '<span class="adm-badge ko">IP bannie</span>';
+    return '<span class="adm-badge">Manuel</span>';
+  }
+
+  function renderSecurity() {
+    var sd = state.securityData;
+    if (!sd) return '<div class="adm-empty">Chargement du centre de sécurité…</div>';
+    var f = state.filters;
+    var vp = sd.vpnPolicy || {};
+    var cp = sd.countryPolicy || { mode: 'blocklist', bannedCountries: [], allowedCountries: [] };
+    var visitors = sd.visitors || [];
+    var countries = sd.countries || [];
+    var bannedUsers = sd.bannedUsers || [];
+    var manualIpBans = sd.manualIpBans || [];
+    var whitelistedIps = sd.whitelistedIps || [];
+    var blockedLog = sd.blockedLog || [];
+
+    var seenMap = {};
+    countries.forEach(function (c) { seenMap[c.code] = c.name; });
+    var countryOptions = ['<option value="ALL">Tous les pays (' + (sd.totalVisitors || 0) + ')</option>'];
+    countries.forEach(function (c) {
+      countryOptions.push('<option value="' + esc(c.code) + '"' + (f.secCountry === c.code ? ' selected' : '') + '>' + countryFlag(c.code) + ' ' + esc(c.name) + ' (' + c.code + ') · ' + c.visitorsCount + (c.banned ? ' [BANNI]' : '') + '</option>');
+    });
+    PRESET_COUNTRIES.forEach(function (pair) {
+      if (!seenMap[pair[0]]) {
+        countryOptions.push('<option value="' + esc(pair[0]) + '"' + (f.secCountry === pair[0] ? ' selected' : '') + '>' + countryFlag(pair[0]) + ' ' + esc(pair[1]) + ' (' + pair[0] + ')</option>');
+      }
+    });
+
+    var countryPickOpts = PRESET_COUNTRIES.map(function (pair) {
+      return '<option value="' + esc(pair[0]) + '">' + countryFlag(pair[0]) + ' ' + esc(pair[1]) + ' (' + pair[0] + ')</option>';
+    }).join('');
+
+    var bannedCountryChips = (cp.bannedCountries || []).map(function (c) {
+      return '<span class="adm-chip ko">' + countryFlag(c.code) + ' ' + esc(c.name || c.code) + ' (' + esc(c.code) + ')' +
+        '<button type="button" title="Débannir ce pays" data-unban-country="' + esc(c.code) + '">×</button></span>';
+    }).join('');
+
+    var allowedCountryChips = (cp.allowedCountries || []).map(function (cc) {
+      return '<span class="adm-chip ok">' + countryFlag(cc) + ' ' + esc(seenMap[cc] || cc) + ' (' + esc(cc) + ')' +
+        '<button type="button" title="Retirer de la liste blanche" data-unallow-country="' + esc(cc) + '">×</button></span>';
+    }).join('');
+
+    var countryStatsChips = countries.map(function (c) {
+      return '<button type="button" class="adm-chip' + (c.banned ? ' ko' : '') + '" data-filter-country="' + esc(c.code) + '">' +
+        countryFlag(c.code) + ' ' + esc(c.code) + ' · ' + c.visitorsCount +
+        (c.vpnCount > 0 ? ' (VPN:' + c.vpnCount + ')' : '') +
+        (c.banned ? ' · BANNI' : '') +
+        '</button>';
+    }).join('');
+
+    var whitelistChips = whitelistedIps.map(function (w) {
+      return '<span class="adm-chip ok adm-mono">' + esc(w.target) + (w.note ? ' · ' + esc(w.note) : '') +
+        '<button type="button" title="Retirer" data-unwhitelist-ip="' + esc(w.target) + '">×</button></span>';
+    }).join('');
+
+    var visitorRows = visitors.map(function (v) {
+      var dev = v.device || {};
+      var modeLbl = dev.mode === 'apk' ? 'APK' : dev.mode === 'pwa' ? 'PWA' : 'Web';
+      var cc = v.lastCountryCode || '';
+      var isLocal = !cc || cc === 'LOCAL';
+      var netFlags = [];
+      if (v.isTor) netFlags.push('<span class="adm-badge ko">Tor</span>');
+      if (v.isVpn) netFlags.push('<span class="adm-badge ko">VPN</span>');
+      if (v.isProxy) netFlags.push('<span class="adm-badge warn">Proxy</span>');
+      if (v.isHosting) netFlags.push('<span class="adm-badge warn">Datacenter</span>');
+      if ((v.bypassAttempts || 0) > 0) netFlags.push('<span class="adm-badge ko">Contournement ×' + v.bypassAttempts + '</span>');
+
+      var statusHtml = v.banned
+        ? '<span class="adm-badge ko">Banni</span>'
+        : (v.ipBanned ? '<span class="adm-badge ko">IP bloquée</span>' : '<span class="adm-badge ok">Actif</span>');
+
+      var acts = [];
+      if (v.pid) {
+        if (v.banned) {
+          acts.push('<button class="adm-btn line xs" data-unban-user="' + esc(v.pid) + '">Débannir</button>');
+        } else {
+          acts.push('<button class="adm-btn ko xs" data-ban-user="' + esc(v.pid) + '" data-ban-name="' + esc(v.name || '') + '">Bannir</button>');
+          if (v.lastIp && v.lastIp !== 'unknown' && v.lastIp !== '127.0.0.1' && v.lastIp !== '::1') {
+            acts.push('<button class="adm-btn ko xs" data-ban-user-ip="' + esc(v.pid) + '" data-ban-name="' + esc(v.name || '') + '">Ban + IP</button>');
+          }
+        }
+      }
+      if (v.lastIp && v.lastIp !== 'unknown' && !v.ipBanned) {
+        acts.push('<button class="adm-btn line xs" data-ban-visitor-ip="' + esc(v.lastIp) + '" data-ban-cc="' + esc(cc) + '" data-ban-isp="' + esc(v.lastIsp || '') + '">Ban IP</button>');
+      }
+      if (!isLocal && !(cp.bannedCountries || []).some(function (bc) { return bc.code === cc; })) {
+        acts.push('<button class="adm-btn line xs" data-quick-ban-country="' + esc(cc) + '">Ban ' + esc(cc) + '</button>');
+      }
+
+      return '<tr>' +
+        '<td><b>' + esc(v.name || 'Visiteur') + '</b><br><span class="adm-mono adm-muted">' + esc(v.pid ? v.pid.slice(0, 14) : 'anonyme') + '</span></td>' +
+        '<td><span class="adm-badge">' + esc(modeLbl) + '</span>' + (dev.model ? '<br><small class="adm-muted">' + esc(dev.model) + '</small>' : '') + '</td>' +
+        '<td>' + (isLocal ? '<span class="adm-muted">Local</span>' : (countryFlag(cc) + ' <b>' + esc(cc) + '</b> ' + esc(v.lastCountryName || '') + (v.lastCity ? '<br><small class="adm-muted">' + esc(v.lastCity) + '</small>' : ''))) + '</td>' +
+        '<td><span class="adm-mono">' + esc(v.lastIp || '—') + '</span>' + ((v.ips && v.ips.length > 1) ? ' <small class="adm-muted">(+' + (v.ips.length - 1) + ' IP)</small>' : '') +
+        (v.lastIsp ? '<br><small class="adm-muted">' + esc(v.lastIsp) + '</small>' : '') +
+        (netFlags.length ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">' + netFlags.join('') + '</div>' : '') + '</td>' +
+        '<td class="adm-mono">' + (v.roomCodes && v.roomCodes.length ? esc(v.roomCodes.join(', ')) : '—') + '<br><small class="adm-muted">' + (v.requestsCount || 0) + ' req · ' + (v.blockedCount || 0) + ' bloq.</small></td>' +
+        '<td>' + statusHtml + '<br><small class="adm-muted">' + esc(fmtAgo(v.lastSeen)) + '</small></td>' +
+        '<td style="white-space:normal;min-width:190px"><div style="display:flex;gap:5px;flex-wrap:wrap">' + acts.join('') + '</div></td>' +
+        '</tr>';
+    }).join('');
+
+    var ipBanRows = manualIpBans.map(function (b) {
+      return '<tr>' +
+        '<td class="adm-mono"><b>' + esc(b.target) + '</b></td>' +
+        '<td>' + kindLabel(b.kind) + '</td>' +
+        '<td>' + (b.countryCode ? countryFlag(b.countryCode) + ' ' + esc(b.countryCode) : '—') + '</td>' +
+        '<td style="white-space:normal;max-width:260px">' + esc(b.reason || '—') + (b.isp ? '<br><small class="adm-muted">' + esc(b.isp) + '</small>' : '') + '</td>' +
+        '<td>' + (b.hits || 0) + '</td>' +
+        '<td>' + esc(fmtAgo(b.createdAt)) + '</td>' +
+        '<td><button class="adm-btn line xs" data-unban-ip-rule="' + esc(b.target) + '">Débannir</button></td>' +
+        '</tr>';
+    }).join('');
+
+    var bannedUserRows = bannedUsers.map(function (u) {
+      return '<tr>' +
+        '<td><b>' + esc(u.name || 'Sans nom') + '</b><br><span class="adm-mono adm-muted">' + esc(u.pid) + '</span></td>' +
+        '<td>' + kindLabel(u.kind) + '</td>' +
+        '<td style="white-space:normal;max-width:220px">' + esc(u.reason || '—') + '</td>' +
+        '<td class="adm-mono">' + esc((u.ips || []).slice(0, 3).join(', ') || '—') + '</td>' +
+        '<td>' + esc(fmtAgo(u.bannedAt)) + '</td>' +
+        '<td><button class="adm-btn line xs" data-unban-user="' + esc(u.pid) + '">Débannir</button></td>' +
+        '</tr>';
+    }).join('');
+
+    var logRows = blockedLog.map(function (l) {
+      return '<div class="adm-row" style="cursor:default">' +
+        '<div class="adm-row-top">' +
+        '<span class="adm-row-title adm-mono">' + esc(l.ip) + (l.countryCode ? ' · ' + countryFlag(l.countryCode) + ' ' + esc(l.countryCode) : '') + (l.name ? ' · ' + esc(l.name) : '') + '</span>' +
+        '<span style="display:flex;gap:5px;flex-wrap:wrap">' + (l.autoBanned ? '<span class="adm-badge ko">IP Auto-Bannie</span>' : '') + kindLabel(l.kind) + '</span>' +
+        '</div>' +
+        '<div class="adm-row-meta">' +
+        '<span>' + esc(l.reason) + '</span>' +
+        (l.detail ? '<span class="adm-mono">' + esc(l.detail) + '</span>' : '') +
+        (l.pid ? '<span class="adm-mono">pid:' + esc(l.pid.slice(0, 10)) + '</span>' : '') +
+        '<span class="adm-mono">' + esc(l.path) + '</span>' +
+        '<span>' + esc(fmtTime(l.ts)) + '</span>' +
+        '</div></div>';
+    }).join('');
+
+    return '<div class="adm-kpis">' +
+      '<div class="adm-kpi"><span class="adm-kpi-lbl">Utilisateurs bannis</span><span class="adm-kpi-val">' + bannedUsers.length + '</span><span class="adm-kpi-sub">' + (sd.totalVisitors || 0) + ' profil(s) suivis</span></div>' +
+      '<div class="adm-kpi"><span class="adm-kpi-lbl">Contrôle Pays</span><span class="adm-kpi-val">' + (cp.mode === 'allowlist' ? (cp.allowedCountries || []).length : (cp.bannedCountries || []).length) + '</span><span class="adm-kpi-sub">' + (cp.mode === 'allowlist' ? 'Mode Liste blanche' : 'Pays bannis (Liste noire)') + '</span></div>' +
+      '<div class="adm-kpi"><span class="adm-kpi-lbl">IP & VPN bannis</span><span class="adm-kpi-val">' + manualIpBans.length + '</span><span class="adm-kpi-sub">' + whitelistedIps.length + ' IP en liste blanche</span></div>' +
+      '<div class="adm-kpi"><span class="adm-kpi-lbl">Blocages & Contournements</span><span class="adm-kpi-val">' + blockedLog.length + '</span><span class="adm-kpi-sub">Bouclier : ' + esc(vp.mode === 'autoban' ? 'Auto-Ban' : vp.mode === 'block' ? 'Blocage' : 'Off') + '</span></div>' +
+      '</div>' +
+
+      '<div class="adm-grid-eq">' +
+      '<section class="adm-card">' +
+      '<div class="adm-card-head"><h2 class="adm-card-title">Bouclier Anti-VPN & Anti-Contournement</h2><span class="adm-badge ' + (vp.mode === 'off' ? 'warn' : 'ok') + '">' + (vp.mode === 'autoban' ? 'Auto-Ban Actif' : vp.mode === 'block' ? 'Blocage Actif' : 'Désactivé') + '</span></div>' +
+      '<div class="adm-form-row"><label style="font-size:13px;font-weight:600">Mode VPN / Proxy :</label>' +
+      '<select id="sec-vpn-mode" class="adm-sel">' +
+      '<option value="autoban"' + (vp.mode === 'autoban' ? ' selected' : '') + '>Bloquer + Bannir l’IP automatiquement</option>' +
+      '<option value="block"' + (vp.mode === 'block' ? ' selected' : '') + '>Bloquer uniquement (sans ban permanent)</option>' +
+      '<option value="off"' + (vp.mode === 'off' ? ' selected' : '') + '>Désactivé</option>' +
+      '</select></div>' +
+      '<div class="adm-checks">' +
+      '<label class="adm-check"><input type="checkbox" id="sec-chk-vpn"' + (vp.blockVpn !== false ? ' checked' : '') + '> Bloquer les fournisseurs VPN (NordVPN, Mullvad, Proton, etc.)</label>' +
+      '<label class="adm-check"><input type="checkbox" id="sec-chk-proxy"' + (vp.blockProxy !== false ? ' checked' : '') + '> Bloquer les proxies anonymes</label>' +
+      '<label class="adm-check"><input type="checkbox" id="sec-chk-tor"' + (vp.blockTor !== false ? ' checked' : '') + '> Bloquer les nœuds de sortie Tor</label>' +
+      '<label class="adm-check"><input type="checkbox" id="sec-chk-hosting"' + (vp.blockHosting ? ' checked' : '') + '> Bloquer tous les serveurs Datacenter / Cloud (AWS, OVH, Hetzner…)</label>' +
+      '<label class="adm-check"><input type="checkbox" id="sec-chk-bypass"' + (vp.autoBanBypass !== false ? ' checked' : '') + '> Anti-contournement auto (bannir nouvelle IP/VPN si utilisateur ou pays déjà bloqué)</label>' +
+      '<label class="adm-check"><input type="checkbox" id="sec-chk-headers"' + (vp.blockSpoofedHeaders !== false ? ' checked' : '') + '> Bloquer les en-têtes proxy / X-Forwarded-For falsifiés</label>' +
+      '</div>' +
+      '<button class="adm-btn sm" id="sec-save-vpn">Enregistrer la protection</button>' +
+      '<div style="border-top:1px solid var(--border);padding-top:10px;display:grid;gap:8px">' +
+      '<b style="font-size:13px">Liste blanche IP (admin / confiance)</b>' +
+      '<form id="sec-wl-form" class="adm-form-row">' +
+      '<input id="sec-wl-ip" class="adm-inp" style="flex:1;height:36px" placeholder="IP ou CIDR (ex: 82.120.1.5)">' +
+      '<input id="sec-wl-note" class="adm-inp" style="max-width:160px;height:36px" placeholder="Note (ex: Moi)">' +
+      '<button type="submit" class="adm-btn line sm">Autoriser</button></form>' +
+      '<div class="adm-chips">' + (whitelistChips || '<span class="adm-muted">Aucune IP en liste blanche.</span>') + '</div>' +
+      '</div></section>' +
+
+      '<section class="adm-card">' +
+      '<div class="adm-card-head"><h2 class="adm-card-title">Filtrage & Bannissement par Pays</h2><span class="adm-badge">' + (cp.mode === 'allowlist' ? 'Liste blanche' : 'Liste noire') + '</span></div>' +
+      '<div class="adm-form-row"><label style="font-size:13px;font-weight:600">Politique globale :</label>' +
+      '<select id="sec-country-mode" class="adm-sel">' +
+      '<option value="blocklist"' + (cp.mode !== 'allowlist' ? ' selected' : '') + '>Liste noire (bannir certains pays)</option>' +
+      '<option value="allowlist"' + (cp.mode === 'allowlist' ? ' selected' : '') + '>Liste blanche (autoriser UNIQUEMENT certains pays)</option>' +
+      '</select></div>' +
+      '<form id="sec-country-form" class="adm-form-row">' +
+      '<select id="sec-country-select" class="adm-sel" style="flex:1">' + countryPickOpts + '</select>' +
+      '<input id="sec-country-custom" class="adm-inp" style="max-width:92px;height:36px;text-transform:uppercase" maxlength="2" placeholder="ISO (FR)">' +
+      '<button type="submit" class="adm-btn ko sm" id="sec-ban-country-btn">Bannir le pays</button>' +
+      (cp.mode === 'allowlist' ? '<button type="button" class="adm-btn sm" id="sec-allow-country-btn">Autoriser le pays</button>' : '') +
+      '</form>' +
+      '<div><small class="adm-muted">Pays bannis (accès bloqué pour tout le pays) :</small><div class="adm-chips" style="margin-top:6px">' + (bannedCountryChips || '<span class="adm-muted">Aucun pays banni.</span>') + '</div></div>' +
+      (cp.mode === 'allowlist' ? '<div><small class="adm-muted">Pays autorisés uniquement :</small><div class="adm-chips" style="margin-top:6px">' + (allowedCountryChips || '<span class="adm-muted">Aucun pays sélectionné (tout le monde reste autorisé tant que la liste est vide).</span>') + '</div></div>' : '') +
+      '<div><small class="adm-muted">Trafic observé par pays (cliquer pour filtrer) :</small><div class="adm-chips" style="margin-top:6px">' + (countryStatsChips || '<span class="adm-muted">Aucun trafic externe enregistré.</span>') + '</div></div>' +
+      '</section>' +
+      '</div>' +
+
+      '<section class="adm-card">' +
+      '<div class="adm-card-head"><h2 class="adm-card-title">Utilisateurs & Visiteurs (filtre par pays, VPN & contrôle)</h2><span class="adm-badge">' + visitors.length + ' affiché(s)</span></div>' +
+      '<div class="adm-toolbar">' +
+      '<input id="sec-q" class="adm-inp" placeholder="Rechercher nom, PID, IP, FAI, salon, modèle…" value="' + esc(f.secQ) + '">' +
+      '<select id="sec-filter-country" class="adm-sel">' + countryOptions.join('') + '</select>' +
+      '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer"><input id="sec-only-vpn" type="checkbox"' + (f.secOnlyVpn ? ' checked' : '') + '> VPN/Suspects</label>' +
+      '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer"><input id="sec-only-banned" type="checkbox"' + (f.secOnlyBanned ? ' checked' : '') + '> Bannis</label>' +
+      '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer"><input id="sec-only-apk" type="checkbox"' + (f.secOnlyApk ? ' checked' : '') + '> APK</label>' +
+      '<button class="adm-btn sm" id="sec-apply-filters">Filtrer</button>' +
+      '</div>' +
+      '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Utilisateur / PID</th><th>Appareil</th><th>Pays / Ville</th><th>IP & Réseau</th><th>Salons / Req</th><th>Statut</th><th>Actions</th></tr></thead><tbody>' +
+      (visitorRows || '<tr><td colspan="7" class="adm-empty">Aucun utilisateur ne correspond aux filtres.</td></tr>') +
+      '</tbody></table></div></section>' +
+
+      '<div class="adm-grid-eq">' +
+      '<section class="adm-card">' +
+      '<div class="adm-card-head"><h2 class="adm-card-title">IP & Plages CIDR bannies</h2><span class="adm-badge">' + manualIpBans.length + '</span></div>' +
+      '<form id="sec-ip-form" class="adm-form-row">' +
+      '<input id="sec-ip-target" class="adm-inp" style="flex:1;height:36px" placeholder="IP ou CIDR (ex: 185.220.101.0/24)" required>' +
+      '<input id="sec-ip-reason" class="adm-inp" style="flex:1;height:36px" placeholder="Raison (optionnel)">' +
+      '<button type="submit" class="adm-btn ko sm">Bannir IP</button>' +
+      '</form>' +
+      '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>IP / CIDR</th><th>Type</th><th>Pays</th><th>Raison / FAI</th><th>Hits</th><th>Depuis</th><th></th></tr></thead><tbody>' +
+      (ipBanRows || '<tr><td colspan="7" class="adm-empty">Aucune IP bannie.</td></tr>') +
+      '</tbody></table></div></section>' +
+
+      '<section class="adm-card">' +
+      '<div class="adm-card-head"><h2 class="adm-card-title">Comptes / PID bannis</h2><span class="adm-badge">' + bannedUsers.length + '</span></div>' +
+      '<form id="sec-user-form" class="adm-form-row">' +
+      '<input id="sec-user-pid" class="adm-inp" style="flex:1;height:36px" placeholder="PID utilisateur à bannir" required>' +
+      '<input id="sec-user-reason" class="adm-inp" style="flex:1;height:36px" placeholder="Raison (optionnel)">' +
+      '<button type="submit" class="adm-btn ko sm">Bannir PID</button>' +
+      '</form>' +
+      '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Utilisateur</th><th>Type</th><th>Raison</th><th>IP(s)</th><th>Banni</th><th></th></tr></thead><tbody>' +
+      (bannedUserRows || '<tr><td colspan="6" class="adm-empty">Aucun utilisateur banni.</td></tr>') +
+      '</tbody></table></div></section>' +
+      '</div>' +
+
+      '<section class="adm-card">' +
+      '<div class="adm-card-head"><h2 class="adm-card-title">Journal des blocages & tentatives de contournement</h2><button class="adm-btn line sm" id="sec-clear-logs">Vider le journal</button></div>' +
+      '<div class="adm-list">' + (logRows || '<div class="adm-empty">Aucune tentative bloquée enregistrée.</div>') + '</div>' +
+      '</section>';
   }
 
   function renderIssueModal() {
@@ -691,8 +969,10 @@
       return;
     }
     var openCount = state.overview?.kpis?.openIssues || 0;
+    var blockedCount = state.overview?.server?.blockedAttemptsCount || 0;
     var tabs = [
       { id: 'overview', label: 'Vue d’ensemble' },
+      { id: 'security', label: 'Sécurité & Contrôle', badge: blockedCount > 0 ? blockedCount : 0 },
       { id: 'crashlytics', label: 'Crashlytics', badge: openCount > 0 ? openCount : 0 },
       { id: 'analytics', label: 'Analytique & Perf' },
       { id: 'sessions', label: 'Sessions & Parcours' },
@@ -703,6 +983,7 @@
 
     var body = '';
     if (state.tab === 'overview') body = renderOverview();
+    else if (state.tab === 'security') body = renderSecurity();
     else if (state.tab === 'crashlytics') body = renderCrashlytics();
     else if (state.tab === 'analytics') body = renderAnalytics();
     else if (state.tab === 'sessions') body = renderSessions();
@@ -985,6 +1266,256 @@
         } catch (e) { toast(e.message); }
       });
     });
+
+    // Security & Access Control handlers
+    var secSaveVpn = document.getElementById('sec-save-vpn');
+    if (secSaveVpn) {
+      secSaveVpn.addEventListener('click', async function () {
+        try {
+          await api('/security/policy', {
+            method: 'POST',
+            body: JSON.stringify({
+              vpnPolicy: {
+                mode: document.getElementById('sec-vpn-mode').value,
+                blockVpn: Boolean(document.getElementById('sec-chk-vpn').checked),
+                blockProxy: Boolean(document.getElementById('sec-chk-proxy').checked),
+                blockTor: Boolean(document.getElementById('sec-chk-tor').checked),
+                blockHosting: Boolean(document.getElementById('sec-chk-hosting').checked),
+                autoBanBypass: Boolean(document.getElementById('sec-chk-bypass').checked),
+                blockSpoofedHeaders: Boolean(document.getElementById('sec-chk-headers').checked),
+              },
+            }),
+          });
+          toast('Protection Anti-VPN & Anti-Contournement enregistrée');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    }
+
+    var secCountryMode = document.getElementById('sec-country-mode');
+    if (secCountryMode) {
+      secCountryMode.addEventListener('change', async function () {
+        try {
+          await api('/security/policy', {
+            method: 'POST',
+            body: JSON.stringify({ countryPolicy: { mode: secCountryMode.value } }),
+          });
+          toast('Politique géographique mise à jour');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    }
+
+    var secCountryForm = document.getElementById('sec-country-form');
+    if (secCountryForm) {
+      secCountryForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var custom = String(document.getElementById('sec-country-custom')?.value || '').trim().toUpperCase();
+        var code = custom || document.getElementById('sec-country-select')?.value || '';
+        try {
+          await api('/security/countries/ban', { method: 'POST', body: JSON.stringify({ code: code }) });
+          toast('Pays ' + code + ' banni');
+          loadTabData(false);
+        } catch (err) { toast(err.message); }
+      });
+    }
+
+    var secAllowCountryBtn = document.getElementById('sec-allow-country-btn');
+    if (secAllowCountryBtn) {
+      secAllowCountryBtn.addEventListener('click', async function () {
+        var custom = String(document.getElementById('sec-country-custom')?.value || '').trim().toUpperCase();
+        var code = custom || document.getElementById('sec-country-select')?.value || '';
+        try {
+          await api('/security/countries/allow', { method: 'POST', body: JSON.stringify({ code: code, action: 'add' }) });
+          toast('Pays ' + code + ' ajouté à la liste blanche');
+          loadTabData(false);
+        } catch (err) { toast(err.message); }
+      });
+    }
+
+    root.querySelectorAll('[data-unban-country]').forEach(function (el) {
+      el.addEventListener('click', async function () {
+        try {
+          await api('/security/countries/ban/' + encodeURIComponent(el.dataset.unbanCountry), { method: 'DELETE' });
+          toast('Pays débanni');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    });
+
+    root.querySelectorAll('[data-unallow-country]').forEach(function (el) {
+      el.addEventListener('click', async function () {
+        try {
+          await api('/security/countries/allow', { method: 'POST', body: JSON.stringify({ code: el.dataset.unallowCountry, action: 'remove' }) });
+          toast('Pays retiré de la liste blanche');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    });
+
+    root.querySelectorAll('[data-filter-country]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var cc = el.dataset.filterCountry;
+        state.filters.secCountry = state.filters.secCountry === cc ? 'ALL' : cc;
+        loadTabData(false);
+      });
+    });
+
+    root.querySelectorAll('[data-quick-ban-country]').forEach(function (el) {
+      el.addEventListener('click', async function () {
+        try {
+          await api('/security/countries/ban', { method: 'POST', body: JSON.stringify({ code: el.dataset.quickBanCountry }) });
+          toast('Pays ' + el.dataset.quickBanCountry + ' banni');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    });
+
+    var secApply = document.getElementById('sec-apply-filters');
+    if (secApply) {
+      secApply.addEventListener('click', function () {
+        state.filters.secQ = document.getElementById('sec-q')?.value || '';
+        state.filters.secCountry = document.getElementById('sec-filter-country')?.value || 'ALL';
+        state.filters.secOnlyVpn = Boolean(document.getElementById('sec-only-vpn')?.checked);
+        state.filters.secOnlyBanned = Boolean(document.getElementById('sec-only-banned')?.checked);
+        state.filters.secOnlyApk = Boolean(document.getElementById('sec-only-apk')?.checked);
+        loadTabData(false);
+      });
+    }
+
+    var secFilterCountrySel = document.getElementById('sec-filter-country');
+    if (secFilterCountrySel) {
+      secFilterCountrySel.addEventListener('change', function () {
+        state.filters.secCountry = secFilterCountrySel.value || 'ALL';
+        loadTabData(false);
+      });
+    }
+
+    root.querySelectorAll('[data-ban-user]').forEach(function (el) {
+      el.addEventListener('click', async function () {
+        try {
+          await api('/security/users/ban', {
+            method: 'POST',
+            body: JSON.stringify({ pid: el.dataset.banUser, name: el.dataset.banName || '', banIp: false }),
+          });
+          toast('Utilisateur banni');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    });
+
+    root.querySelectorAll('[data-ban-user-ip]').forEach(function (el) {
+      el.addEventListener('click', async function () {
+        try {
+          await api('/security/users/ban', {
+            method: 'POST',
+            body: JSON.stringify({ pid: el.dataset.banUserIp, name: el.dataset.banName || '', banIp: true }),
+          });
+          toast('Utilisateur et IP bannis');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    });
+
+    root.querySelectorAll('[data-unban-user]').forEach(function (el) {
+      el.addEventListener('click', async function () {
+        try {
+          await api('/security/users/ban/' + encodeURIComponent(el.dataset.unbanUser), { method: 'DELETE' });
+          toast('Utilisateur débanni');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    });
+
+    root.querySelectorAll('[data-ban-visitor-ip]').forEach(function (el) {
+      el.addEventListener('click', async function () {
+        try {
+          await api('/security/ips/ban', {
+            method: 'POST',
+            body: JSON.stringify({
+              target: el.dataset.banVisitorIp,
+              kind: 'manual',
+              reason: 'Banni depuis la liste des visiteurs',
+            }),
+          });
+          toast('IP ' + el.dataset.banVisitorIp + ' bannie');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    });
+
+    var secIpForm = document.getElementById('sec-ip-form');
+    if (secIpForm) {
+      secIpForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var target = document.getElementById('sec-ip-target')?.value || '';
+        var reason = document.getElementById('sec-ip-reason')?.value || '';
+        try {
+          await api('/security/ips/ban', { method: 'POST', body: JSON.stringify({ target: target, reason: reason, kind: 'manual' }) });
+          toast('IP / CIDR bannie');
+          loadTabData(false);
+        } catch (err) { toast(err.message); }
+      });
+    }
+
+    root.querySelectorAll('[data-unban-ip-rule]').forEach(function (el) {
+      el.addEventListener('click', async function () {
+        try {
+          await api('/security/ips/ban/' + encodeURIComponent(el.dataset.unbanIpRule), { method: 'DELETE' });
+          toast('Règle IP supprimée');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    });
+
+    var secUserForm = document.getElementById('sec-user-form');
+    if (secUserForm) {
+      secUserForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var pid = document.getElementById('sec-user-pid')?.value || '';
+        var reason = document.getElementById('sec-user-reason')?.value || '';
+        try {
+          await api('/security/users/ban', { method: 'POST', body: JSON.stringify({ pid: pid, reason: reason }) });
+          toast('Utilisateur banni');
+          loadTabData(false);
+        } catch (err) { toast(err.message); }
+      });
+    }
+
+    var secWlForm = document.getElementById('sec-wl-form');
+    if (secWlForm) {
+      secWlForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var target = document.getElementById('sec-wl-ip')?.value || '';
+        var note = document.getElementById('sec-wl-note')?.value || '';
+        try {
+          await api('/security/ips/whitelist', { method: 'POST', body: JSON.stringify({ target: target, note: note }) });
+          toast('IP ajoutée à la liste blanche');
+          loadTabData(false);
+        } catch (err) { toast(err.message); }
+      });
+    }
+
+    root.querySelectorAll('[data-unwhitelist-ip]').forEach(function (el) {
+      el.addEventListener('click', async function () {
+        try {
+          await api('/security/ips/whitelist/' + encodeURIComponent(el.dataset.unwhitelistIp), { method: 'DELETE' });
+          toast('IP retirée de la liste blanche');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    });
+
+    var secClearLogs = document.getElementById('sec-clear-logs');
+    if (secClearLogs) {
+      secClearLogs.addEventListener('click', async function () {
+        try {
+          await api('/security/logs', { method: 'DELETE' });
+          toast('Journal des blocages vidé');
+          loadTabData(false);
+        } catch (e) { toast(e.message); }
+      });
+    }
 
     root.querySelectorAll('[data-adm-theme]').forEach(function (el) {
       el.addEventListener('click', function () {

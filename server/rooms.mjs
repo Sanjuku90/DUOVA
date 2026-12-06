@@ -33,7 +33,10 @@ import {
   isSafeDataUrl,
   isSafePushUrl,
   isValidTimeZone,
+  touchVisitor,
+  touchVisitorFromTelemetry,
 } from './security.mjs';
+import { ipMatchesRule } from './geo.mjs';
 import { pushStats, recordServerEvent, ingestClientTelemetry } from './telemetry.mjs';
 import { isFcmConfigured, sendFcmMessages } from './fcm.mjs';
 
@@ -228,6 +231,32 @@ export function broadcast(code, payload) {
   }
   if (subs.size === 0) {
     listeners.delete(code);
+  }
+}
+
+export function kickBannedConnections(pid, ipOrRule) {
+  for (const [code, subs] of listeners.entries()) {
+    for (const res of [...subs]) {
+      const matchPid = Boolean(pid && res._duovaPid === pid);
+      const matchIp = Boolean(ipOrRule && res._duovaIp && ipMatchesRule(res._duovaIp, ipOrRule));
+      if (!matchPid && !matchIp) continue;
+      try {
+        res.write('data: {"type":"banned"}\n\n');
+        res.end();
+      } catch {}
+      subs.delete(res);
+    }
+    if (subs.size === 0) {
+      listeners.delete(code);
+    }
+  }
+  if (pid) {
+    for (const [code, roomPres] of presenceState.entries()) {
+      if (roomPres && Object.hasOwn(roomPres, pid)) {
+        delete roomPres[pid];
+        broadcast(code, { type: 'presence', pid, status: 'offline', ts: Date.now() });
+      }
+    }
   }
 }
 
@@ -1057,6 +1086,7 @@ export function registerRoomRoutes(app) {
     persistAuthAsync();
     persistRoomsAsync();
     persistDeleted();
+    touchVisitor(req, req.duovaGeo, { pid: creds.pid, name: state.players[0]?.name || '', roomCode: code });
     recordServerEvent('room', 'room_create', { roomCode: code, pid: creds.pid, ciphered: Boolean(state.cipher) });
     return res.status(201).json({ state, expiration: getRoomExpiration(code) });
   });
@@ -1183,6 +1213,8 @@ export function registerRoomRoutes(app) {
     broadcast(code, { type: 'state', state });
     notifyPush(code, current, state).catch(() => {});
     persistRoomsAsync();
+    const callerPlayer = state.players.find((p) => p.id === creds.pid);
+    touchVisitor(req, req.duovaGeo, { pid: creds.pid, name: callerPlayer?.name || '', roomCode: code });
     if (!isMember) {
       recordServerEvent('room', 'room_join', { roomCode: code, pid: creds.pid });
     }
@@ -1399,6 +1431,8 @@ export function registerRoomRoutes(app) {
       subs = new Set();
       listeners.set(code, subs);
     }
+    res._duovaPid = entry.pid || '';
+    res._duovaIp = getClientIp(req);
     subs.add(res);
 
     let cleaned = false;
@@ -1547,6 +1581,7 @@ export function registerRoomRoutes(app) {
     if (len > 96 * 1024) {
       return res.status(413).json({ error: 'Payload télémétrie trop volumineux.' });
     }
+    touchVisitorFromTelemetry(req, req.body).catch(() => {});
     const result = ingestClientTelemetry(req.body);
     return res.status(202).json({ ok: true, ...result });
   });

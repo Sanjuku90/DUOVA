@@ -52,6 +52,7 @@ app.use(
 );
 
 app.use(express.json({ limit: '25mb' }));
+app.use(security.enforceAccessControl(() => roomsStore));
 app.use(
   express.static(PUBLIC_DIR, {
     redirect: false,
@@ -182,6 +183,7 @@ setInterval(() => {
   roomsStore.purgeExpiredRooms();
   roomsStore.pruneRoomRuntimeCaches();
   security.persistIpBans();
+  security.persistSecurityNow();
   security.pruneRateBuckets();
   telemetry.pruneTelemetryRuntime();
 }, 5 * 60 * 1000).unref();
@@ -209,6 +211,7 @@ function shutdown() {
   roomsStore.persistFcm();
   roomsStore.persistDeleted();
   security.persistIpBans();
+  security.persistSecurityNow();
   telemetry.persistTelemetryNow();
   for (const res of telemetry.adminListeners) {
     try { res.end(); } catch {}

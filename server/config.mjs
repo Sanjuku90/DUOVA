@@ -37,6 +37,7 @@ export const FCM_FILE = path.join(DATA_DIR, 'duova-fcm.json');
 export const VAPID_FILE = path.join(DATA_DIR, 'duova-vapid.json');
 export const DELETED_FILE = path.join(DATA_DIR, 'duova-deleted.json');
 export const IPBANS_FILE = path.join(DATA_DIR, 'duova-ipbans.json');
+export const SECURITY_FILE = path.join(DATA_DIR, 'duova-security.json');
 export const TELEMETRY_FILE = path.join(DATA_DIR, 'duova-telemetry.json');
 export const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'duova-admin.json');
 
@@ -198,6 +199,7 @@ export function getDiskStorageStats() {
     ['duova-profiles.json', PROFILES_FILE],
     ['duova-deleted.json', DELETED_FILE],
     ['duova-ipbans.json', IPBANS_FILE],
+    ['duova-security.json', SECURITY_FILE],
     ['duova-admin.json', ADMIN_AUTH_FILE],
   ];
   let totalBytes = 0;

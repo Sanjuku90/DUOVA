@@ -190,7 +190,7 @@ function normalizeTelDevice(raw) {
     brand: safeLabel(d.brand, 32, ''),
     os: safeLabel(d.os, 40, 'Inconnu'),
     browser: safeLabel(d.browser, 40, 'Inconnu'),
-    displayMode: ['pwa', 'iframe', 'browser'].includes(d.displayMode) ? d.displayMode : 'browser',
+    displayMode: ['apk', 'pwa', 'iframe', 'browser'].includes(d.displayMode) ? d.displayMode : 'browser',
     screen: clipStr(d.screen || '', 32),
     viewport: clipStr(d.viewport || '', 24),
     dpr: Number.isFinite(d.dpr) ? Math.min(8, Math.max(0.5, Number(d.dpr))) : null,
@@ -682,6 +682,19 @@ export function registerAdminRoutes(app, deps) {
     getAdminClaimedAuth,
     ipBans,
     persistIpBans,
+    securityState,
+    persistSecurityNow,
+    findMatchingIpBan,
+    banUser,
+    unbanUser,
+    banIpRule,
+    unbanIpRule,
+    addWhitelistedIp,
+    removeWhitelistedIp,
+    banCountry,
+    unbanCountry,
+    updateCountryPolicy,
+    updateVpnPolicy,
   } = security;
   const {
     rooms,
@@ -840,6 +853,10 @@ export function registerAdminRoutes(app, deps) {
         sseCount: sseTotal,
         onlineUsers,
         ipBansCount: [...ipBans.values()].filter((v) => (v?.blockedUntil || 0) > now).length,
+        bannedUsersCount: Object.keys(securityState?.bannedUsers || {}).length,
+        bannedCountriesCount: Object.keys(securityState?.countryPolicy?.bannedCountries || {}).length,
+        manualIpBansCount: Object.keys(securityState?.manualIpBans || {}).length,
+        blockedAttemptsCount: (securityState?.blockedLog || []).length,
       },
       profiler: profilerSummary,
       kpis: {
@@ -1225,6 +1242,199 @@ export function registerAdminRoutes(app, deps) {
     persistIpBans();
     recordServerEvent('auth', 'admin_unban_ip', { key });
     return res.json({ ok: true });
+  });
+
+  app.get(`${ADMIN_API_BASE}/security`, requireAdmin, (req, res) => {
+    const countryFilter = String(req.query.country || 'ALL').trim().toUpperCase();
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const onlyVpn = String(req.query.onlyVpn || '') === '1';
+    const onlyBanned = String(req.query.onlyBanned || '') === '1';
+    const onlyApk = String(req.query.onlyApk || '') === '1';
+
+    const bannedUsersMap = securityState.bannedUsers || {};
+    const bannedCountriesMap = securityState.countryPolicy?.bannedCountries || {};
+    const countryAgg = Object.create(null);
+
+    const allVisitors = Object.values(securityState.visitors || {}).map((v) => {
+      const cc = String(v.lastCountryCode || '').toUpperCase();
+      if (cc && cc !== 'LOCAL') {
+        if (!countryAgg[cc]) {
+          countryAgg[cc] = {
+            code: cc,
+            name: v.lastCountryName || cc,
+            visitorsCount: 0,
+            blockedCount: 0,
+            vpnCount: 0,
+            banned: Object.hasOwn(bannedCountriesMap, cc),
+          };
+        }
+        countryAgg[cc].visitorsCount += 1;
+        countryAgg[cc].blockedCount += v.blockedCount || 0;
+        if (v.isVpn || v.isProxy || v.isTor) countryAgg[cc].vpnCount += 1;
+      }
+      const isUserBanned = Boolean(v.pid && Object.hasOwn(bannedUsersMap, v.pid));
+      const ipBanRule = v.lastIp ? findMatchingIpBan(v.lastIp) : null;
+      return {
+        ...v,
+        banned: isUserBanned,
+        banInfo: isUserBanned ? bannedUsersMap[v.pid] : null,
+        ipBanned: Boolean(ipBanRule),
+        ipBanRule: ipBanRule ? { target: ipBanRule.target, kind: ipBanRule.kind, reason: ipBanRule.reason } : null,
+      };
+    });
+
+    for (const [cc, info] of Object.entries(bannedCountriesMap)) {
+      if (!countryAgg[cc]) {
+        countryAgg[cc] = {
+          code: cc,
+          name: info.name || cc,
+          visitorsCount: 0,
+          blockedCount: 0,
+          vpnCount: 0,
+          banned: true,
+        };
+      } else {
+        countryAgg[cc].banned = true;
+      }
+    }
+
+    let filtered = allVisitors;
+    if (countryFilter && countryFilter !== 'ALL') {
+      filtered = filtered.filter((v) =>
+        String(v.lastCountryCode || '').toUpperCase() === countryFilter ||
+        (Array.isArray(v.countries) && v.countries.includes(countryFilter))
+      );
+    }
+    if (onlyVpn) {
+      filtered = filtered.filter((v) => v.isVpn || v.isProxy || v.isTor || v.isHosting || (v.bypassAttempts || 0) > 0);
+    }
+    if (onlyBanned) {
+      filtered = filtered.filter((v) => v.banned || v.ipBanned || (v.blockedCount || 0) > 0);
+    }
+    if (onlyApk) {
+      filtered = filtered.filter((v) => v.device?.mode === 'apk');
+    }
+    if (q) {
+      filtered = filtered.filter((v) =>
+        `${v.pid} ${v.name} ${v.lastIp} ${(v.ips || []).join(' ')} ${v.lastCountryCode} ${v.lastCountryName} ${v.lastIsp} ${(v.roomCodes || []).join(' ')} ${v.device?.model || ''}`.toLowerCase().includes(q)
+      );
+    }
+    filtered.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+
+    return res.json({
+      visitors: filtered.slice(0, 250),
+      totalVisitors: allVisitors.length,
+      countries: Object.values(countryAgg).sort((a, b) => b.visitorsCount - a.visitorsCount || a.code.localeCompare(b.code)),
+      bannedUsers: Object.values(bannedUsersMap).sort((a, b) => (b.bannedAt || 0) - (a.bannedAt || 0)),
+      manualIpBans: Object.values(securityState.manualIpBans || {}).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
+      whitelistedIps: securityState.whitelistedIps || [],
+      countryPolicy: {
+        mode: securityState.countryPolicy?.mode || 'blocklist',
+        bannedCountries: Object.values(bannedCountriesMap).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)),
+        allowedCountries: securityState.countryPolicy?.allowedCountries || [],
+      },
+      vpnPolicy: securityState.vpnPolicy || {},
+      blockedLog: (securityState.blockedLog || []).slice(0, 150),
+    });
+  });
+
+  app.post(`${ADMIN_API_BASE}/security/policy`, requireAdmin, (req, res) => {
+    const body = req.body || {};
+    if (body.vpnPolicy && typeof body.vpnPolicy === 'object') {
+      updateVpnPolicy(body.vpnPolicy);
+    }
+    if (body.countryPolicy && typeof body.countryPolicy === 'object') {
+      updateCountryPolicy(body.countryPolicy);
+    }
+    recordServerEvent('auth', 'admin_security_policy_updated', { severity: 'info' });
+    return res.json({
+      ok: true,
+      vpnPolicy: securityState.vpnPolicy,
+      countryPolicy: {
+        mode: securityState.countryPolicy.mode,
+        bannedCountries: Object.values(securityState.countryPolicy.bannedCountries),
+        allowedCountries: securityState.countryPolicy.allowedCountries,
+      },
+    });
+  });
+
+  app.post(`${ADMIN_API_BASE}/security/users/ban`, requireAdmin, (req, res) => {
+    const pid = String(req.body?.pid || '').trim();
+    const name = String(req.body?.name || '').trim();
+    const reason = String(req.body?.reason || '').trim();
+    const banIp = Boolean(req.body?.banIp);
+    const entry = banUser(pid, { name, reason, banIp, roomsStore });
+    if (!entry) return res.status(400).json({ error: 'Identifiant utilisateur (PID) invalide.' });
+    return res.status(201).json({ ok: true, ban: entry });
+  });
+
+  app.delete(`${ADMIN_API_BASE}/security/users/ban/:pid`, requireAdmin, (req, res) => {
+    const pid = String(req.params.pid || '').trim();
+    if (!unbanUser(pid)) return res.status(404).json({ error: 'Utilisateur non banni.' });
+    return res.json({ ok: true });
+  });
+
+  app.post(`${ADMIN_API_BASE}/security/countries/ban`, requireAdmin, (req, res) => {
+    const code = String(req.body?.code || '').trim().toUpperCase();
+    const reason = String(req.body?.reason || '').trim();
+    const entry = banCountry(code, reason);
+    if (!entry) return res.status(400).json({ error: 'Code pays ISO invalide (ex: FR, US, RU, CN).' });
+    return res.status(201).json({ ok: true, country: entry });
+  });
+
+  app.delete(`${ADMIN_API_BASE}/security/countries/ban/:code`, requireAdmin, (req, res) => {
+    const code = String(req.params.code || '').trim().toUpperCase();
+    if (!unbanCountry(code)) return res.status(404).json({ error: 'Pays non trouvé dans la liste.' });
+    return res.json({ ok: true });
+  });
+
+  app.post(`${ADMIN_API_BASE}/security/countries/allow`, requireAdmin, (req, res) => {
+    const code = String(req.body?.code || '').trim().toUpperCase();
+    const action = req.body?.action === 'remove' ? 'remove' : 'add';
+    if (!/^[A-Z]{2}$/.test(code)) {
+      return res.status(400).json({ error: 'Code pays ISO invalide (2 lettres, ex: FR).' });
+    }
+    const cur = new Set(securityState.countryPolicy.allowedCountries || []);
+    if (action === 'remove') cur.delete(code);
+    else cur.add(code);
+    updateCountryPolicy({ allowedCountries: [...cur] });
+    return res.json({ ok: true, allowedCountries: securityState.countryPolicy.allowedCountries });
+  });
+
+  app.post(`${ADMIN_API_BASE}/security/ips/ban`, requireAdmin, (req, res) => {
+    const target = String(req.body?.target || '').trim();
+    const reason = String(req.body?.reason || '').trim();
+    const kind = String(req.body?.kind || 'manual').trim();
+    const entry = banIpRule(target, { reason, kind, roomsStore });
+    if (!entry) return res.status(400).json({ error: 'Adresse IP ou plage CIDR invalide (ex: 1.2.3.4 ou 1.2.3.0/24).' });
+    return res.status(201).json({ ok: true, ban: entry });
+  });
+
+  app.delete(`${ADMIN_API_BASE}/security/ips/ban/:id`, requireAdmin, (req, res) => {
+    const id = String(req.params.id || '');
+    if (!unbanIpRule(id)) return res.status(404).json({ error: 'Règle IP introuvable.' });
+    return res.json({ ok: true });
+  });
+
+  app.post(`${ADMIN_API_BASE}/security/ips/whitelist`, requireAdmin, (req, res) => {
+    const target = String(req.body?.target || '').trim();
+    const note = String(req.body?.note || '').trim();
+    const entry = addWhitelistedIp(target, note);
+    if (!entry) return res.status(400).json({ error: 'Adresse IP ou plage CIDR invalide.' });
+    return res.status(201).json({ ok: true, entry });
+  });
+
+  app.delete(`${ADMIN_API_BASE}/security/ips/whitelist/:target`, requireAdmin, (req, res) => {
+    const target = String(req.params.target || '');
+    if (!removeWhitelistedIp(target)) return res.status(404).json({ error: 'IP absente de la liste blanche.' });
+    return res.json({ ok: true });
+  });
+
+  app.delete(`${ADMIN_API_BASE}/security/logs`, requireAdmin, (_req, res) => {
+    const removed = (securityState.blockedLog || []).length;
+    securityState.blockedLog = [];
+    persistSecurityNow();
+    return res.json({ ok: true, removed });
   });
 
   app.get(`${ADMIN_API_BASE}/export`, requireAdmin, (_req, res) => {

@@ -65,7 +65,9 @@ const savedName = (() => {
   }
 })();
 
+const IS_ANDROID_APK = Boolean(window.DuovaNative);
 const savedDesign = (() => {
+  if (IS_ANDROID_APK) return 'glass';
   try {
     return localStorage.getItem('aov_design') === 'classic' ? 'classic' : 'glass';
   } catch {

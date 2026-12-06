@@ -585,5 +585,206 @@ test('salons de groupe : capacité max 10 personnes, preview dynamique, refus au
   assert.equal(putE3.status, 200);
 });
 
+test('pare-feu GeoIP, ban utilisateur, filtrage/ban pays, anti-VPN et anti-contournement', { skip: !hasDeps }, async () => {
+  const geo = await import('../server/geo.mjs');
+  assert.equal(geo.isValidIpOrCidr('185.220.101.0/24'), true);
+  assert.equal(geo.isValidIpOrCidr('2001:db8::/32'), true);
+  assert.equal(geo.isValidIpOrCidr('999.999.1.1'), false);
+  assert.equal(geo.ipMatchesRule('185.220.101.42', '185.220.101.0/24'), true);
+  assert.equal(geo.ipMatchesRule('185.220.102.42', '185.220.101.0/24'), false);
+  assert.equal(geo.ipMatchesRule('2001:db8:0:1::5', '2001:db8::/32'), true);
+  assert.equal(geo.isPrivateIp('127.0.0.1'), true);
+  assert.equal(geo.isPrivateIp('198.51.100.10'), false);
+  assert.equal(geo.classifyNetworkMetadata({ isp: 'NordVPN SAS' }).isVpn, true);
+  assert.equal(geo.classifyNetworkMetadata({ countryCode: 'T1' }).isTor, true);
 
+  const secPort = 3650 + Math.floor(Math.random() * 300);
+  const secBase = `http://127.0.0.1:${secPort}`;
+  const secDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'duova-sec-'));
+  const adminPass = 'admin-sec-control-2026';
+  const adminApi = '/api/_duova-studio-7k9x';
+  const secProc = spawn(process.execPath, ['server.js'], {
+    cwd: root,
+    env: {
+      ...process.env,
+      PORT: String(secPort),
+      DATA_DIR: secDataDir,
+      ADMIN_PASSCODE: adminPass,
+      DUOVA_ALLOW_TEST_GEO: '1',
+    },
+    stdio: 'ignore',
+  });
+
+  try {
+    for (let i = 0; i < 50; i++) {
+      try { if ((await fetch(`${secBase}/healthz`)).ok) break; } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+
+    const loginRes = await fetch(`${secBase}${adminApi}/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ passcode: adminPass }),
+    });
+    assert.equal(loginRes.status, 200);
+    const { token } = await loginRes.json();
+    const admHdrs = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+
+    // 1. Enregistrement de visiteurs de différents pays (FR, BR, DE/APK)
+    const rFr = await fetch(`${secBase}/`, {
+      headers: { 'x-duova-pid': 'u-fr-1', 'x-test-ip': '198.51.100.10', 'x-test-country': 'FR', 'x-test-isp': 'Orange' },
+    });
+    assert.equal(rFr.status, 200);
+
+    const rBr = await fetch(`${secBase}/`, {
+      headers: { 'x-duova-pid': 'u-br-1', 'x-test-ip': '177.10.20.30', 'x-test-country': 'BR', 'x-test-isp': 'Vivo' },
+    });
+    assert.equal(rBr.status, 200);
+
+    const rApk = await fetch(`${secBase}/`, {
+      headers: { 'x-duova-pid': 'u-de-apk', 'x-duova-apk': '1', 'x-test-ip': '198.51.100.88', 'x-test-country': 'DE', 'x-test-isp': 'Telekom' },
+    });
+    assert.equal(rApk.status, 200);
+
+    // 2. Filtrage admin par pays et mode APK
+    const listFr = await fetch(`${secBase}${adminApi}/security?country=FR`, { headers: admHdrs }).then((r) => r.json());
+    assert.equal(listFr.visitors.length, 1);
+    assert.equal(listFr.visitors[0].pid, 'u-fr-1');
+    assert.ok(listFr.countries.some((c) => c.code === 'FR') && listFr.countries.some((c) => c.code === 'BR'));
+
+    const listApk = await fetch(`${secBase}${adminApi}/security?onlyApk=1`, { headers: admHdrs }).then((r) => r.json());
+    assert.equal(listApk.visitors.length, 1);
+    assert.equal(listApk.visitors[0].pid, 'u-de-apk');
+
+    // 3. Ban utilisateur + révocation
+    const banUserRes = await fetch(`${secBase}${adminApi}/security/users/ban`, {
+      method: 'POST',
+      headers: admHdrs,
+      body: JSON.stringify({ pid: 'u-fr-1', name: 'Intrus', reason: 'Abus' }),
+    });
+    assert.equal(banUserRes.status, 201);
+
+    const blockedApi = await fetch(`${secBase}/api/rooms/ZZZZZ`, {
+      headers: { 'x-duova-pid': 'u-fr-1', 'x-test-ip': '198.51.100.10', 'x-test-country': 'FR' },
+    });
+    assert.equal(blockedApi.status, 403);
+    const blockedBody = await blockedApi.json();
+    assert.equal(blockedBody.accessBlocked, true);
+    assert.equal(blockedBody.kind, 'banned_user');
+
+    // Même utilisateur qui change d'IP -> auto-ban IP pour contournement
+    const bypassBannedUser = await fetch(`${secBase}/api/rooms/ZZZZZ`, {
+      headers: { 'x-duova-pid': 'u-fr-1', 'x-test-ip': '198.51.100.11', 'x-test-country': 'FR' },
+    });
+    assert.equal(bypassBannedUser.status, 403);
+    const bypassBody = await bypassBannedUser.json();
+    assert.equal(bypassBody.kind, 'bypass');
+    assert.equal(bypassBody.autoBanned, true);
+
+    await fetch(`${secBase}${adminApi}/security/users/ban/u-fr-1`, { method: 'DELETE', headers: admHdrs });
+    await fetch(`${secBase}${adminApi}/security/ips/ban/${encodeURIComponent('198.51.100.11')}`, { method: 'DELETE', headers: admHdrs });
+
+    const unbannedRes = await fetch(`${secBase}/`, {
+      headers: { 'x-duova-pid': 'u-fr-1', 'x-test-ip': '198.51.100.10', 'x-test-country': 'FR' },
+    });
+    assert.equal(unbannedRes.status, 200);
+
+    // 4. Bannissement de tout un pays (BR) + anti-contournement géo
+    const banBrRes = await fetch(`${secBase}${adminApi}/security/countries/ban`, {
+      method: 'POST',
+      headers: admHdrs,
+      body: JSON.stringify({ code: 'BR', reason: 'Zone fermée' }),
+    });
+    assert.equal(banBrRes.status, 201);
+
+    const brBlocked = await fetch(`${secBase}/`, {
+      headers: { 'x-duova-pid': 'u-br-evader', 'x-test-ip': '177.10.20.31', 'x-test-country': 'BR', 'x-test-isp': 'Claro' },
+    });
+    assert.equal(brBlocked.status, 403);
+
+    // La console admin reste accessible même depuis un pays banni (anti-lockout)
+    const adminSafe = await fetch(`${secBase}/_duova-studio-7k9x`, {
+      headers: { 'x-test-ip': '177.10.20.31', 'x-test-country': 'BR' },
+    });
+    assert.equal(adminSafe.status, 200);
+
+    // Le visiteur bloqué au Brésil essaie de contourner en changeant d'IP/pays (US) -> auto-banni !
+    const evaderTryUs = await fetch(`${secBase}/api/rooms/ZZZZZ`, {
+      headers: { 'x-duova-pid': 'u-br-evader', 'x-test-ip': '203.0.113.99', 'x-test-country': 'US', 'x-test-isp': 'AT&T' },
+    });
+    assert.equal(evaderTryUs.status, 403);
+    const evaderBody = await evaderTryUs.json();
+    assert.equal(evaderBody.kind, 'bypass');
+    assert.equal(evaderBody.autoBanned, true);
+
+    // 5. Politique liste blanche par pays
+    await fetch(`${secBase}${adminApi}/security/policy`, {
+      method: 'POST',
+      headers: admHdrs,
+      body: JSON.stringify({ countryPolicy: { mode: 'allowlist', allowedCountries: ['FR'] } }),
+    });
+    assert.equal((await fetch(`${secBase}/`, { headers: { 'x-duova-pid': 'u-de-apk', 'x-test-ip': '198.51.100.88', 'x-test-country': 'DE' } })).status, 403);
+    assert.equal((await fetch(`${secBase}/`, { headers: { 'x-duova-pid': 'u-fr-1', 'x-test-ip': '198.51.100.10', 'x-test-country': 'FR' } })).status, 200);
+    await fetch(`${secBase}${adminApi}/security/policy`, {
+      method: 'POST',
+      headers: admHdrs,
+      body: JSON.stringify({ countryPolicy: { mode: 'blocklist', allowedCountries: [] } }),
+    });
+
+    // 6. Anti-VPN / Proxy / Tor : blocage + auto-ban persistant de l'IP
+    const vpnRes = await fetch(`${secBase}/api/rooms/ZZZZZ`, {
+      headers: { 'x-duova-pid': 'u-vpn-1', 'x-test-ip': '203.0.113.55', 'x-test-country': 'NL', 'x-test-isp': 'NordVPN' },
+    });
+    assert.equal(vpnRes.status, 403);
+    const vpnBody = await vpnRes.json();
+    assert.equal(vpnBody.kind, 'vpn');
+    assert.equal(vpnBody.autoBanned, true);
+
+    // Même IP sans en-tête VPN -> toujours bannie !
+    const vpnRetry = await fetch(`${secBase}/api/rooms/ZZZZZ`, {
+      headers: { 'x-duova-pid': 'u-other', 'x-test-ip': '203.0.113.55', 'x-test-country': 'FR', 'x-test-isp': 'Orange' },
+    });
+    assert.equal(vpnRetry.status, 403);
+    assert.equal((await vpnRetry.json()).kind, 'vpn');
+
+    // En-tête Proxy suspect + sortie Tor (T1)
+    const viaRes = await fetch(`${secBase}/api/rooms/ZZZZZ`, {
+      headers: { 'x-duova-pid': 'u-proxy-1', 'x-test-ip': '203.0.113.66', 'x-test-country': 'FR', via: '1.1 privoxy' },
+    });
+    assert.equal(viaRes.status, 403);
+    assert.equal((await viaRes.json()).kind, 'vpn');
+
+    const torRes = await fetch(`${secBase}/api/rooms/ZZZZZ`, {
+      headers: { 'x-duova-pid': 'u-tor-1', 'x-test-ip': '185.220.101.7', 'cf-ipcountry': 'T1', 'x-test-country': 'T1' },
+    });
+    assert.equal(torRes.status, 403);
+    assert.equal((await torRes.json()).kind, 'vpn');
+
+    // 7. Liste blanche IP : immunise l'admin contre les règles pays/VPN
+    await fetch(`${secBase}${adminApi}/security/ips/whitelist`, {
+      method: 'POST',
+      headers: admHdrs,
+      body: JSON.stringify({ target: '203.0.113.77', note: 'Admin VPN' }),
+    });
+    const wlRes = await fetch(`${secBase}/`, {
+      headers: { 'x-duova-pid': 'u-admin-1', 'x-test-ip': '203.0.113.77', 'x-test-country': 'BR', 'x-test-vpn': '1' },
+    });
+    assert.equal(wlRes.status, 200);
+
+    // Vérification finale de l'état consolidé côté console sécurité
+    const secState = await fetch(`${secBase}${adminApi}/security`, { headers: admHdrs }).then((r) => r.json());
+    assert.ok(secState.bannedUsers.some((u) => u.pid === 'u-br-evader' && u.kind === 'country_bypass'));
+    assert.ok(secState.manualIpBans.some((b) => b.target === '203.0.113.55' && b.kind === 'vpn'));
+    assert.ok(secState.blockedLog.length >= 6);
+  } finally {
+    if (secProc.exitCode === null) {
+      await new Promise((resolve) => {
+        secProc.once('exit', resolve);
+        secProc.kill('SIGTERM');
+        setTimeout(resolve, 4000).unref();
+      });
+    }
+    fs.rmSync(secDataDir, { recursive: true, force: true });
+  }
+});
 

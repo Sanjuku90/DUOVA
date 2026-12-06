@@ -3,7 +3,10 @@ import net from 'net';
 import crypto from 'crypto';
 import {
   IPBANS_FILE,
+  SECURITY_FILE,
   ADMIN_AUTH_FILE,
+  ADMIN_PATH,
+  ADMIN_API_BASE,
   ADMIN_SESSION_SECRET,
   ADMIN_TOKEN_TTL_MS,
   TRANSFER_FAIL_WINDOW_MS,
@@ -17,13 +20,128 @@ import {
   SAFE_AUD_RE,
   loadJsonMap,
   atomicWrite,
+  atomicWriteObj,
+  scheduleAtomicWrite,
 } from './config.mjs';
 import { recordServerEvent } from './telemetry.mjs';
+import {
+  normalizeIp,
+  isPrivateIp,
+  isValidIpOrCidr,
+  ipMatchesRule,
+  getCountryName,
+  resolveGeoContext,
+} from './geo.mjs';
 
 export const ipBans = new Map();
 loadJsonMap(IPBANS_FILE, ipBans);
 
 const rateBuckets = new Map();
+
+function createDefaultSecurityState() {
+  return {
+    bannedUsers: {},
+    manualIpBans: {},
+    whitelistedIps: [],
+    countryPolicy: {
+      mode: 'blocklist', // 'blocklist' | 'allowlist'
+      bannedCountries: {},
+      allowedCountries: [],
+    },
+    vpnPolicy: {
+      mode: 'autoban', // 'autoban' | 'block' | 'off'
+      blockVpn: true,
+      blockProxy: true,
+      blockTor: true,
+      blockHosting: false,
+      autoBanBypass: true,
+      blockSpoofedHeaders: true,
+    },
+    visitors: {},
+    blockedLog: [],
+  };
+}
+
+export const securityState = createDefaultSecurityState();
+
+try {
+  if (fs.existsSync(SECURITY_FILE)) {
+    const saved = JSON.parse(fs.readFileSync(SECURITY_FILE, 'utf8'));
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      if (saved.bannedUsers && typeof saved.bannedUsers === 'object' && !Array.isArray(saved.bannedUsers)) {
+        securityState.bannedUsers = saved.bannedUsers;
+      }
+      if (saved.manualIpBans && typeof saved.manualIpBans === 'object' && !Array.isArray(saved.manualIpBans)) {
+        securityState.manualIpBans = saved.manualIpBans;
+      }
+      if (Array.isArray(saved.whitelistedIps)) {
+        securityState.whitelistedIps = saved.whitelistedIps.filter((w) => w && isValidIpOrCidr(w.target));
+      }
+      if (saved.countryPolicy && typeof saved.countryPolicy === 'object') {
+        securityState.countryPolicy.mode = saved.countryPolicy.mode === 'allowlist' ? 'allowlist' : 'blocklist';
+        if (saved.countryPolicy.bannedCountries && typeof saved.countryPolicy.bannedCountries === 'object') {
+          securityState.countryPolicy.bannedCountries = saved.countryPolicy.bannedCountries;
+        }
+        if (Array.isArray(saved.countryPolicy.allowedCountries)) {
+          securityState.countryPolicy.allowedCountries = saved.countryPolicy.allowedCountries
+            .map((c) => String(c || '').trim().toUpperCase())
+            .filter((c) => /^[A-Z]{2}$/.test(c));
+        }
+      }
+      if (saved.vpnPolicy && typeof saved.vpnPolicy === 'object') {
+        const p = saved.vpnPolicy;
+        securityState.vpnPolicy = {
+          mode: ['autoban', 'block', 'off'].includes(p.mode) ? p.mode : 'autoban',
+          blockVpn: p.blockVpn !== false,
+          blockProxy: p.blockProxy !== false,
+          blockTor: p.blockTor !== false,
+          blockHosting: Boolean(p.blockHosting),
+          autoBanBypass: p.autoBanBypass !== false,
+          blockSpoofedHeaders: p.blockSpoofedHeaders !== false,
+        };
+      }
+      if (saved.visitors && typeof saved.visitors === 'object' && !Array.isArray(saved.visitors)) {
+        securityState.visitors = saved.visitors;
+      }
+      if (Array.isArray(saved.blockedLog)) {
+        securityState.blockedLog = saved.blockedLog.slice(0, 400);
+      }
+    }
+  }
+} catch {
+  // Ignore corrupted security cache on boot
+}
+
+export function persistSecurityNow() {
+  pruneSecurityState();
+  atomicWriteObj(SECURITY_FILE, securityState);
+}
+
+export function scheduleSecuritySave() {
+  pruneSecurityState();
+  scheduleAtomicWrite(SECURITY_FILE, () => JSON.stringify(securityState), 350);
+}
+
+function pruneSecurityState() {
+  const now = Date.now();
+  for (const [key, rule] of Object.entries(securityState.manualIpBans)) {
+    if (!rule || (rule.expiresAt && rule.expiresAt <= now)) {
+      delete securityState.manualIpBans[key];
+    }
+  }
+  const visitorEntries = Object.entries(securityState.visitors);
+  if (visitorEntries.length > 2000) {
+    visitorEntries.sort((a, b) => (a[1]?.lastSeen || 0) - (b[1]?.lastSeen || 0));
+    const toRemove = visitorEntries.length - 1600;
+    for (let i = 0; i < toRemove; i++) {
+      const [k, v] = visitorEntries[i];
+      if (!v?.banned) delete securityState.visitors[k];
+    }
+  }
+  if (securityState.blockedLog.length > 400) {
+    securityState.blockedLog.length = 400;
+  }
+}
 
 let adminClaimedAuth = null;
 try {
@@ -109,9 +227,11 @@ export function requireAdmin(req, res, next) {
 }
 
 export function getClientIp(req) {
-  let raw = String(req.ip || req.socket?.remoteAddress || '').trim();
-  if (raw.startsWith('::ffff:')) raw = raw.slice(7);
-  return raw || 'unknown';
+  if (process.env.DUOVA_ALLOW_TEST_GEO === '1') {
+    const testIp = req.get('x-test-ip');
+    if (testIp) return normalizeIp(testIp);
+  }
+  return normalizeIp(req.ip || req.socket?.remoteAddress || '');
 }
 
 export function formatBlockDuration(ms) {
@@ -359,4 +479,728 @@ export function isValidTimeZone(tz) {
   } catch {
     return false;
   }
+}
+
+// =========================================================================
+// Access Control, GeoIP Filtering, User Bans, Anti-VPN & Anti-Bypass Engine
+// =========================================================================
+
+function clipText(val, max = 160) {
+  if (val === null || val === undefined) return '';
+  return String(val).slice(0, max);
+}
+
+function isProtoUnsafeKey(key) {
+  return key === '__proto__' || key === 'constructor' || key === 'prototype';
+}
+
+export function isIpWhitelisted(ip) {
+  if (!ip || ip === 'unknown') return false;
+  return securityState.whitelistedIps.some((entry) => entry && ipMatchesRule(ip, entry.target));
+}
+
+export function findMatchingIpBan(ip) {
+  if (!ip || ip === 'unknown') return null;
+  const now = Date.now();
+  for (const [key, rule] of Object.entries(securityState.manualIpBans)) {
+    if (!rule) continue;
+    if (rule.expiresAt && rule.expiresAt <= now) {
+      delete securityState.manualIpBans[key];
+      continue;
+    }
+    if (ipMatchesRule(ip, rule.target || key)) {
+      return rule;
+    }
+  }
+  return null;
+}
+
+function getOrCreateVisitor(pid, ip) {
+  const cleanPid = clipText(pid || '', 64).trim();
+  const cleanIp = normalizeIp(ip || '');
+  const now = Date.now();
+
+  if (cleanPid && !isProtoUnsafeKey(cleanPid)) {
+    let rec = Object.hasOwn(securityState.visitors, cleanPid) ? securityState.visitors[cleanPid] : null;
+    const anonKey = cleanIp && cleanIp !== 'unknown' ? `ip:${cleanIp}` : '';
+    const anonRec = anonKey && Object.hasOwn(securityState.visitors, anonKey) ? securityState.visitors[anonKey] : null;
+
+    if (!rec) {
+      rec = {
+        id: cleanPid,
+        pid: cleanPid,
+        name: anonRec?.name || '',
+        ips: anonRec?.ips ? [...anonRec.ips] : [],
+        countries: anonRec?.countries ? [...anonRec.countries] : [],
+        lastIp: cleanIp,
+        lastCountryCode: anonRec?.lastCountryCode || '',
+        lastCountryName: anonRec?.lastCountryName || '',
+        lastCity: anonRec?.lastCity || '',
+        lastIsp: anonRec?.lastIsp || '',
+        lastAsn: anonRec?.lastAsn || '',
+        isVpn: Boolean(anonRec?.isVpn),
+        isProxy: Boolean(anonRec?.isProxy),
+        isTor: Boolean(anonRec?.isTor),
+        isHosting: Boolean(anonRec?.isHosting),
+        vpnReason: anonRec?.vpnReason || '',
+        device: anonRec?.device || { mode: 'browser', model: '', os: '' },
+        roomCodes: anonRec?.roomCodes ? [...anonRec.roomCodes] : [],
+        firstSeen: anonRec?.firstSeen || now,
+        lastSeen: now,
+        requestsCount: anonRec?.requestsCount || 0,
+        blockedCount: anonRec?.blockedCount || 0,
+        bypassAttempts: anonRec?.bypassAttempts || 0,
+        evadedFromCountry: anonRec?.evadedFromCountry || '',
+        evadedFromIp: anonRec?.evadedFromIp || '',
+        blockedCountryAt: anonRec?.blockedCountryAt || 0,
+        linkedBannedIp: anonRec?.linkedBannedIp || '',
+      };
+      securityState.visitors[cleanPid] = rec;
+    } else if (anonRec) {
+      if (!rec.blockedCountryAt && anonRec.blockedCountryAt) {
+        rec.blockedCountryAt = anonRec.blockedCountryAt;
+        rec.evadedFromCountry = anonRec.evadedFromCountry;
+        rec.evadedFromIp = anonRec.evadedFromIp;
+      }
+      if (!rec.linkedBannedIp && anonRec.linkedBannedIp) {
+        rec.linkedBannedIp = anonRec.linkedBannedIp;
+      }
+    }
+    if (anonKey && Object.hasOwn(securityState.visitors, anonKey)) {
+      delete securityState.visitors[anonKey];
+    }
+    return rec;
+  }
+
+  const key = `ip:${cleanIp}`;
+  if (isProtoUnsafeKey(key)) return null;
+  let anon = Object.hasOwn(securityState.visitors, key) ? securityState.visitors[key] : null;
+  if (!anon) {
+    anon = {
+      id: key,
+      pid: '',
+      name: '',
+      ips: cleanIp && cleanIp !== 'unknown' ? [cleanIp] : [],
+      countries: [],
+      lastIp: cleanIp,
+      lastCountryCode: '',
+      lastCountryName: '',
+      lastCity: '',
+      lastIsp: '',
+      lastAsn: '',
+      isVpn: false,
+      isProxy: false,
+      isTor: false,
+      isHosting: false,
+      vpnReason: '',
+      device: { mode: 'browser', model: '', os: '' },
+      roomCodes: [],
+      firstSeen: now,
+      lastSeen: now,
+      requestsCount: 0,
+      blockedCount: 0,
+      bypassAttempts: 0,
+      evadedFromCountry: '',
+      evadedFromIp: '',
+      blockedCountryAt: 0,
+      linkedBannedIp: '',
+    };
+    securityState.visitors[key] = anon;
+  }
+  return anon;
+}
+
+export function touchVisitor(req, geo, extra = {}) {
+  const pid = clipText(extra.pid || req?.get?.('x-duova-pid') || '', 64).trim();
+  const ip = normalizeIp(geo?.ip || getClientIp(req));
+  const v = getOrCreateVisitor(pid, ip);
+  if (!v) return null;
+
+  const now = Date.now();
+  v.lastSeen = now;
+  v.requestsCount = (v.requestsCount || 0) + 1;
+
+  if (ip && ip !== 'unknown') {
+    v.lastIp = ip;
+    if (!Array.isArray(v.ips)) v.ips = [];
+    if (!v.ips.includes(ip)) {
+      v.ips.unshift(ip);
+      if (v.ips.length > 15) v.ips.length = 15;
+    }
+  }
+
+  if (geo) {
+    if (geo.countryCode && geo.countryCode !== 'LOCAL') {
+      v.lastCountryCode = geo.countryCode;
+      v.lastCountryName = geo.countryName || getCountryName(geo.countryCode);
+      if (!Array.isArray(v.countries)) v.countries = [];
+      if (!v.countries.includes(geo.countryCode)) {
+        v.countries.unshift(geo.countryCode);
+        if (v.countries.length > 12) v.countries.length = 12;
+      }
+    } else if (!v.lastCountryCode && geo.countryCode) {
+      v.lastCountryCode = geo.countryCode;
+      v.lastCountryName = geo.countryName || 'Réseau local';
+    }
+    if (geo.city) v.lastCity = clipText(geo.city, 64);
+    if (geo.isp || geo.org) v.lastIsp = clipText(geo.org || geo.isp, 90);
+    if (geo.as) v.lastAsn = clipText(geo.as, 48);
+    if (geo.isVpn) v.isVpn = true;
+    if (geo.isProxy) v.isProxy = true;
+    if (geo.isTor) v.isTor = true;
+    if (geo.isHosting) v.isHosting = true;
+    if (geo.vpnReason) v.vpnReason = clipText(geo.vpnReason, 120);
+  }
+
+  if (extra.name) v.name = clipText(extra.name, 36);
+  if (extra.roomCode && /^[A-Z0-9]{5}$/.test(extra.roomCode)) {
+    if (!Array.isArray(v.roomCodes)) v.roomCodes = [];
+    if (!v.roomCodes.includes(extra.roomCode)) {
+      v.roomCodes.unshift(extra.roomCode);
+      if (v.roomCodes.length > 15) v.roomCodes.length = 15;
+    }
+  }
+  if (extra.isApk || req?.get?.('x-duova-apk') === '1') {
+    v.device = { ...(v.device || {}), mode: 'apk' };
+  }
+  if (extra.device && typeof extra.device === 'object') {
+    v.device = {
+      mode: extra.device.displayMode || v.device?.mode || 'browser',
+      model: clipText(extra.device.model || v.device?.model || '', 64),
+      os: clipText(extra.device.os || v.device?.os || '', 40),
+    };
+  }
+
+  scheduleSecuritySave();
+  return v;
+}
+
+export async function touchVisitorFromTelemetry(req, body) {
+  if (!body || typeof body !== 'object') return;
+  const ip = getClientIp(req);
+  const geo = req.duovaGeo || (await resolveGeoContext(req, ip));
+  const pid = clipText(body.pid || req.get('x-duova-pid') || '', 64).trim();
+  const roomCode = clipText(body.app?.roomCode || '', 10).toUpperCase();
+  touchVisitor(req, geo, {
+    pid,
+    roomCode,
+    device: body.device,
+    isApk: body.device?.displayMode === 'apk',
+  });
+}
+
+function recordBlockedAttempt({ req, geo, pid, kind, reason, detail, autoBanned }) {
+  const now = Date.now();
+  const v = getOrCreateVisitor(pid, geo?.ip);
+  if (v) {
+    v.lastSeen = now;
+    v.blockedCount = (v.blockedCount || 0) + 1;
+    if (kind === 'bypass' || kind === 'country_bypass') {
+      v.bypassAttempts = (v.bypassAttempts || 0) + 1;
+    }
+    if (geo?.ip && geo.ip !== 'unknown') {
+      v.lastIp = geo.ip;
+      if (!Array.isArray(v.ips)) v.ips = [];
+      if (!v.ips.includes(geo.ip)) {
+        v.ips.unshift(geo.ip);
+        if (v.ips.length > 15) v.ips.length = 15;
+      }
+    }
+    if (geo?.countryCode && geo.countryCode !== 'LOCAL') {
+      v.lastCountryCode = geo.countryCode;
+      v.lastCountryName = geo.countryName || getCountryName(geo.countryCode);
+    }
+    if (geo?.isp || geo?.org) v.lastIsp = clipText(geo.org || geo.isp, 90);
+    if (geo?.isVpn) v.isVpn = true;
+    if (geo?.isProxy) v.isProxy = true;
+    if (geo?.isTor) v.isTor = true;
+    if (geo?.isHosting) v.isHosting = true;
+    if (geo?.vpnReason) v.vpnReason = clipText(geo.vpnReason, 120);
+  }
+
+  const entry = {
+    id: crypto.randomBytes(6).toString('hex'),
+    ts: now,
+    ip: geo?.ip || 'unknown',
+    countryCode: geo?.countryCode || '',
+    countryName: geo?.countryName || '',
+    isp: clipText(geo?.org || geo?.isp || '', 80),
+    pid: clipText(pid || '', 64),
+    name: clipText(v?.name || securityState.bannedUsers[pid]?.name || '', 36),
+    kind: clipText(kind, 24),
+    reason: clipText(reason, 140),
+    detail: clipText(detail || geo?.vpnReason || '', 160),
+    path: clipText(req?.originalUrl || req?.url || '/', 80),
+    ua: clipText(req?.get?.('user-agent') || '', 120),
+    autoBanned: Boolean(autoBanned),
+  };
+
+  securityState.blockedLog.unshift(entry);
+  if (securityState.blockedLog.length > 400) {
+    securityState.blockedLog.length = 400;
+  }
+  scheduleSecuritySave();
+  recordServerEvent('auth', `access_blocked_${kind}`, {
+    severity: kind === 'bypass' || kind === 'country_bypass' || kind === 'vpn' ? 'warn' : 'info',
+    pid: entry.pid,
+    countryCode: entry.countryCode,
+    ip: entry.ip,
+    autoBanned: entry.autoBanned,
+  });
+}
+
+export function banUser(pid, { name = '', reason = 'Banni par l’administrateur', kind = 'manual', banIp = false, ip = '', roomsStore = null } = {}) {
+  const cleanPid = clipText(String(pid || '').trim(), 64);
+  if (!cleanPid || isProtoUnsafeKey(cleanPid)) return null;
+  const visitor = Object.hasOwn(securityState.visitors, cleanPid) ? securityState.visitors[cleanPid] : null;
+  const effectiveIp = normalizeIp(ip || visitor?.lastIp || '');
+  const now = Date.now();
+  const ips = [];
+  if (effectiveIp && effectiveIp !== 'unknown') ips.push(effectiveIp);
+  for (const vip of visitor?.ips || []) {
+    if (vip && !ips.includes(vip)) ips.push(vip);
+  }
+
+  const entry = {
+    pid: cleanPid,
+    name: clipText(name || visitor?.name || '', 36),
+    reason: clipText(reason || 'Banni par l’administrateur', 140),
+    kind: clipText(kind || 'manual', 24),
+    bannedAt: now,
+    lastIp: effectiveIp !== 'unknown' ? effectiveIp : '',
+    lastCountryCode: visitor?.lastCountryCode || '',
+    ips: ips.slice(0, 15),
+  };
+  securityState.bannedUsers[cleanPid] = entry;
+
+  if (banIp) {
+    for (const targetIp of ips) {
+      if (targetIp && targetIp !== 'unknown' && !isPrivateIp(targetIp) && !isIpWhitelisted(targetIp)) {
+        banIpRule(targetIp, {
+          reason: `IP liée à l’utilisateur banni (${entry.name || cleanPid.slice(0, 8)})`,
+          kind: kind === 'country_bypass' ? 'country_bypass' : 'manual',
+          countryCode: visitor?.lastCountryCode || '',
+          isp: visitor?.lastIsp || '',
+          roomsStore,
+        });
+      }
+    }
+  }
+
+  roomsStore?.kickBannedConnections?.(cleanPid, banIp ? effectiveIp : '');
+  persistSecurityNow();
+  recordServerEvent('auth', 'admin_ban_user', { severity: 'warn', pid: cleanPid, banIp: Boolean(banIp) });
+  return entry;
+}
+
+export function unbanUser(pid) {
+  const cleanPid = clipText(String(pid || '').trim(), 64);
+  if (!cleanPid || isProtoUnsafeKey(cleanPid) || !Object.hasOwn(securityState.bannedUsers, cleanPid)) return false;
+  delete securityState.bannedUsers[cleanPid];
+  const v = Object.hasOwn(securityState.visitors, cleanPid) ? securityState.visitors[cleanPid] : null;
+  if (v) {
+    v.blockedCountryAt = 0;
+    v.evadedFromCountry = '';
+    v.evadedFromIp = '';
+    v.linkedBannedIp = '';
+  }
+  persistSecurityNow();
+  recordServerEvent('auth', 'admin_unban_user', { pid: cleanPid });
+  return true;
+}
+
+export function banIpRule(target, { reason = 'IP bannie par l’administrateur', kind = 'manual', countryCode = '', isp = '', expiresAt = null, roomsStore = null } = {}) {
+  const cleanTarget = String(target || '').trim();
+  if (!cleanTarget || !isValidIpOrCidr(cleanTarget) || isProtoUnsafeKey(cleanTarget)) return null;
+  const normalizedTarget = cleanTarget.includes('/')
+    ? `${normalizeIp(cleanTarget.split('/')[0])}/${cleanTarget.split('/')[1]}`
+    : normalizeIp(cleanTarget);
+
+  const existing = Object.hasOwn(securityState.manualIpBans, normalizedTarget) ? securityState.manualIpBans[normalizedTarget] : null;
+  const entry = {
+    id: existing?.id || crypto.createHash('sha1').update(normalizedTarget).digest('hex').slice(0, 12),
+    target: normalizedTarget,
+    reason: clipText(reason || 'IP bannie', 140),
+    kind: ['manual', 'vpn', 'bypass', 'country_bypass'].includes(kind) ? kind : 'manual',
+    countryCode: clipText(countryCode || existing?.countryCode || '', 8).toUpperCase(),
+    isp: clipText(isp || existing?.isp || '', 80),
+    createdAt: existing?.createdAt || Date.now(),
+    expiresAt: Number.isFinite(expiresAt) && expiresAt > Date.now() ? expiresAt : null,
+    hits: existing?.hits || 0,
+  };
+  securityState.manualIpBans[normalizedTarget] = entry;
+  roomsStore?.kickBannedConnections?.('', normalizedTarget);
+  persistSecurityNow();
+  return entry;
+}
+
+export function unbanIpRule(targetOrId) {
+  const raw = String(targetOrId || '').trim();
+  if (!raw) return false;
+  if (!isProtoUnsafeKey(raw) && Object.hasOwn(securityState.manualIpBans, raw)) {
+    delete securityState.manualIpBans[raw];
+    persistSecurityNow();
+    return true;
+  }
+  for (const [k, rule] of Object.entries(securityState.manualIpBans)) {
+    if (rule && (rule.id === raw || rule.target === raw)) {
+      delete securityState.manualIpBans[k];
+      persistSecurityNow();
+      return true;
+    }
+  }
+  return false;
+}
+
+export function addWhitelistedIp(target, note = '') {
+  const clean = String(target || '').trim();
+  if (!clean || !isValidIpOrCidr(clean)) return null;
+  const normalized = clean.includes('/')
+    ? `${normalizeIp(clean.split('/')[0])}/${clean.split('/')[1]}`
+    : normalizeIp(clean);
+  securityState.whitelistedIps = securityState.whitelistedIps.filter((w) => w.target !== normalized);
+  const entry = { target: normalized, note: clipText(note, 80), createdAt: Date.now() };
+  securityState.whitelistedIps.unshift(entry);
+  if (Object.hasOwn(securityState.manualIpBans, normalized)) {
+    delete securityState.manualIpBans[normalized];
+  }
+  persistSecurityNow();
+  return entry;
+}
+
+export function removeWhitelistedIp(target) {
+  const clean = String(target || '').trim();
+  const prev = securityState.whitelistedIps.length;
+  securityState.whitelistedIps = securityState.whitelistedIps.filter((w) => w.target !== clean);
+  if (securityState.whitelistedIps.length === prev) return false;
+  persistSecurityNow();
+  return true;
+}
+
+export function banCountry(code, reason = 'Pays bloqué par l’administrateur') {
+  const cc = String(code || '').trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(cc) && cc !== 'T1') return null;
+  if (isProtoUnsafeKey(cc)) return null;
+  const entry = {
+    code: cc,
+    name: getCountryName(cc),
+    reason: clipText(reason || 'Pays bloqué par l’administrateur', 140),
+    createdAt: Date.now(),
+  };
+  securityState.countryPolicy.bannedCountries[cc] = entry;
+  persistSecurityNow();
+  recordServerEvent('auth', 'admin_ban_country', { severity: 'warn', countryCode: cc });
+  return entry;
+}
+
+export function unbanCountry(code) {
+  const cc = String(code || '').trim().toUpperCase();
+  if (!cc || isProtoUnsafeKey(cc) || !Object.hasOwn(securityState.countryPolicy.bannedCountries, cc)) return false;
+  delete securityState.countryPolicy.bannedCountries[cc];
+  persistSecurityNow();
+  recordServerEvent('auth', 'admin_unban_country', { countryCode: cc });
+  return true;
+}
+
+export function updateCountryPolicy({ mode, allowedCountries } = {}) {
+  if (mode === 'blocklist' || mode === 'allowlist') {
+    securityState.countryPolicy.mode = mode;
+  }
+  if (Array.isArray(allowedCountries)) {
+    securityState.countryPolicy.allowedCountries = [...new Set(
+      allowedCountries
+        .map((c) => String(c || '').trim().toUpperCase())
+        .filter((c) => /^[A-Z]{2}$/.test(c))
+    )];
+  }
+  persistSecurityNow();
+  return securityState.countryPolicy;
+}
+
+export function updateVpnPolicy(patch = {}) {
+  const vp = securityState.vpnPolicy;
+  if (['autoban', 'block', 'off'].includes(patch.mode)) vp.mode = patch.mode;
+  if (patch.blockVpn !== undefined) vp.blockVpn = Boolean(patch.blockVpn);
+  if (patch.blockProxy !== undefined) vp.blockProxy = Boolean(patch.blockProxy);
+  if (patch.blockTor !== undefined) vp.blockTor = Boolean(patch.blockTor);
+  if (patch.blockHosting !== undefined) vp.blockHosting = Boolean(patch.blockHosting);
+  if (patch.autoBanBypass !== undefined) vp.autoBanBypass = Boolean(patch.autoBanBypass);
+  if (patch.blockSpoofedHeaders !== undefined) vp.blockSpoofedHeaders = Boolean(patch.blockSpoofedHeaders);
+  persistSecurityNow();
+  return vp;
+}
+
+function escapeHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function sendAccessDenied(req, res, { kind, message, detail = '', countryCode = '', autoBanned = false }) {
+  const fullPath = req.originalUrl || req.url || '';
+  if (fullPath.startsWith('/api/')) {
+    return res.status(403).json({
+      error: message,
+      blocked: true,
+      accessBlocked: true,
+      kind,
+      countryCode,
+      autoBanned,
+    });
+  }
+  const subtitle = detail ? `<p class="sub">${escapeHtml(detail)}</p>` : '';
+  const html = `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Accès restreint — DUOVA</title>
+<style>
+  :root{color-scheme:light dark;--bg:#0d0d10;--card:#17171c;--txt:#f4f2ed;--mut:#9e998f;--ko:#eb675d;--bdr:rgba(255,255,255,.12)}
+  @media(prefers-color-scheme:light){:root{--bg:#f4f1ec;--card:#fff;--txt:#1c1916;--mut:#635c53;--ko:#b83830;--bdr:rgba(28,25,22,.12)}}
+  *{box-sizing:border-box}html,body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:20px;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+  .box{max-width:440px;width:100%;background:var(--card);border:1px solid var(--bdr);border-radius:18px;padding:28px 24px;text-align:center;box-shadow:0 20px 44px -18px rgba(0,0,0,.45)}
+  .badge{display:inline-block;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(235,103,93,.15);color:var(--ko);margin-bottom:14px}
+  h1{margin:0 0 10px;font-size:21px;line-height:1.25}
+  p{margin:0;color:var(--mut);font-size:14px;line-height:1.5}
+  .sub{margin-top:10px;font-size:12.5px;opacity:.85}
+</style>
+</head>
+<body>
+<main class="box" role="main">
+  <span class="badge">Accès bloqué</span>
+  <h1>Accès à DUOVA refusé</h1>
+  <p>${escapeHtml(message)}</p>
+  ${subtitle}
+</main>
+</body>
+</html>`;
+  return res.status(403).type('html').send(html);
+}
+
+function isProtectedPath(rawPath) {
+  const p = String(rawPath || '/').split('?')[0];
+  if (p === '/healthz' || p === '/api/version') return false;
+  if (p === ADMIN_PATH || p.startsWith(`${ADMIN_PATH}/`)) return false;
+  if (p === ADMIN_API_BASE || p.startsWith(`${ADMIN_API_BASE}/`)) return false;
+  if (p.startsWith('/api/')) return true;
+  if (p === '/' || p === '/ludo' || p === '/ludo/' || p === '/pool' || p === '/pool/') return true;
+  // Extensionless paths fall back to serveApp in server.js
+  if (!/\.[a-z0-9]{1,8}$/i.test(p)) return true;
+  return false;
+}
+
+export function enforceAccessControl(getRoomsStore) {
+  return async (req, res, next) => {
+    const reqPath = req.path || req.originalUrl || '/';
+    if (!isProtectedPath(reqPath)) return next();
+
+    const ip = getClientIp(req);
+    const geo = await resolveGeoContext(req, ip);
+    req.duovaGeo = geo;
+
+    const pid = clipText(req.get('x-duova-pid') || req.body?.pid || '', 64).trim();
+    const isApk = req.get('x-duova-apk') === '1' || /DuovaNative/i.test(req.get('user-agent') || '');
+    const whitelisted = isIpWhitelisted(geo.ip);
+    const vp = securityState.vpnPolicy;
+    const cp = securityState.countryPolicy;
+    const roomsStore = typeof getRoomsStore === 'function' ? getRoomsStore() : null;
+
+    // 1. Check banned user (always enforced even if IP is whitelisted or changed)
+    if (pid && !isProtoUnsafeKey(pid) && Object.hasOwn(securityState.bannedUsers, pid)) {
+      const ban = securityState.bannedUsers[pid];
+      const knownIps = Array.isArray(ban.ips) ? ban.ips : (ban.lastIp ? [ban.lastIp] : []);
+      const isNewBypassIp = Boolean(geo.ip && geo.ip !== 'unknown' && knownIps.length > 0 && !knownIps.includes(geo.ip));
+      let autoBanned = false;
+      if (isNewBypassIp && vp.autoBanBypass && !whitelisted && !geo.isPrivate && !findMatchingIpBan(geo.ip)) {
+        banIpRule(geo.ip, {
+          reason: `Contournement IP par utilisateur banni (${ban.name || pid.slice(0, 8)})`,
+          kind: 'bypass',
+          countryCode: geo.countryCode,
+          isp: geo.org || geo.isp,
+          roomsStore,
+        });
+        autoBanned = true;
+      }
+      recordBlockedAttempt({
+        req,
+        geo,
+        pid,
+        kind: autoBanned ? 'bypass' : 'banned_user',
+        reason: ban.reason || 'Compte restreint par l’administrateur.',
+        autoBanned,
+      });
+      return sendAccessDenied(req, res, {
+        kind: autoBanned ? 'bypass' : 'banned_user',
+        message: 'Ton accès à DUOVA a été restreint par l’administrateur.',
+        countryCode: geo.countryCode,
+        autoBanned,
+      });
+    }
+
+    // 2. Check banned IP / CIDR rule (unless whitelisted)
+    const matchedIpBan = !whitelisted ? findMatchingIpBan(geo.ip) : null;
+    if (matchedIpBan) {
+      matchedIpBan.hits = (matchedIpBan.hits || 0) + 1;
+      if (pid && !isProtoUnsafeKey(pid)) {
+        const v = getOrCreateVisitor(pid, geo.ip);
+        if (v) v.linkedBannedIp = matchedIpBan.target;
+      }
+      const kind =
+        matchedIpBan.kind === 'vpn' ? 'vpn' :
+        matchedIpBan.kind === 'bypass' || matchedIpBan.kind === 'country_bypass' ? 'bypass' :
+        'blocked_ip';
+      recordBlockedAttempt({
+        req,
+        geo,
+        pid,
+        kind,
+        reason: matchedIpBan.reason || 'Adresse IP bloquée.',
+        detail: matchedIpBan.target,
+      });
+      return sendAccessDenied(req, res, {
+        kind,
+        message: kind === 'vpn'
+          ? 'Connexion refusée : l’accès via VPN, proxy ou contournement est bloqué.'
+          : 'Cette adresse IP n’est pas autorisée à accéder à DUOVA.',
+        countryCode: geo.countryCode,
+      });
+    }
+
+    // 3. Anti-bypass check: previously blocked country/IP user returning via new IP/country/VPN
+    if (!whitelisted && vp.autoBanBypass && pid && !isProtoUnsafeKey(pid) && Object.hasOwn(securityState.visitors, pid)) {
+      const v = securityState.visitors[pid];
+      const now = Date.now();
+      const recentCountryBlock = v.blockedCountryAt && (now - v.blockedCountryAt < 72 * 3600000);
+      const switchedFromBannedCountry = Boolean(
+        recentCountryBlock &&
+        v.evadedFromCountry &&
+        !geo.isPrivate &&
+        ((geo.countryCode && geo.countryCode !== v.evadedFromCountry) || (v.evadedFromIp && geo.ip !== v.evadedFromIp))
+      );
+      const switchedFromBannedIp = Boolean(
+        v.linkedBannedIp &&
+        !geo.isPrivate &&
+        geo.ip !== v.linkedBannedIp
+      );
+
+      if (switchedFromBannedCountry || switchedFromBannedIp) {
+        const reason = switchedFromBannedCountry
+          ? `Contournement géo-blocage (${v.evadedFromCountry} → ${geo.countryCode || geo.ip})`
+          : `Contournement d’une IP bannie (${v.linkedBannedIp} → ${geo.ip})`;
+        if (!geo.isPrivate && geo.ip !== 'unknown') {
+          banIpRule(geo.ip, {
+            reason,
+            kind: switchedFromBannedCountry ? 'country_bypass' : 'bypass',
+            countryCode: geo.countryCode,
+            isp: geo.org || geo.isp,
+            roomsStore,
+          });
+        }
+        banUser(pid, {
+          name: v.name,
+          reason,
+          kind: switchedFromBannedCountry ? 'country_bypass' : 'bypass',
+          banIp: false,
+          ip: geo.ip,
+          roomsStore,
+        });
+        recordBlockedAttempt({
+          req,
+          geo,
+          pid,
+          kind: switchedFromBannedCountry ? 'country_bypass' : 'bypass',
+          reason,
+          autoBanned: true,
+        });
+        return sendAccessDenied(req, res, {
+          kind: 'bypass',
+          message: 'Tentative de contournement détectée : accès bloqué automatiquement.',
+          countryCode: geo.countryCode,
+          autoBanned: true,
+        });
+      }
+    }
+
+    // 4. Country Filter / Country Ban (Blocklist or Allowlist)
+    if (!whitelisted && !geo.isPrivate && geo.countryCode && geo.countryCode !== 'LOCAL') {
+      const cc = geo.countryCode;
+      let countryBlocked = false;
+      let countryReason = '';
+      if (cp.mode === 'allowlist' && cp.allowedCountries.length > 0 && !cp.allowedCountries.includes(cc)) {
+        countryBlocked = true;
+        countryReason = `Pays non autorisé (${getCountryName(cc)} · ${cc})`;
+      } else if (Object.hasOwn(cp.bannedCountries, cc)) {
+        countryBlocked = true;
+        countryReason = cp.bannedCountries[cc].reason || `Pays banni (${getCountryName(cc)} · ${cc})`;
+      }
+      if (countryBlocked) {
+        const v = getOrCreateVisitor(pid, geo.ip);
+        if (v) {
+          v.blockedCountryAt = Date.now();
+          v.evadedFromCountry = cc;
+          v.evadedFromIp = geo.ip;
+        }
+        recordBlockedAttempt({
+          req,
+          geo,
+          pid,
+          kind: 'blocked_country',
+          reason: countryReason,
+          detail: `${getCountryName(cc)} (${cc})`,
+        });
+        return sendAccessDenied(req, res, {
+          kind: 'blocked_country',
+          message: `L’accès depuis votre pays (${getCountryName(cc)}) n’est pas autorisé.`,
+          countryCode: cc,
+        });
+      }
+    }
+
+    // 5. Anti-VPN / Proxy / Tor / Datacenter / Spoofed Proxy Headers
+    if (!whitelisted && vp.mode !== 'off') {
+      const reasons = [];
+      if (!geo.isPrivate) {
+        if (vp.blockTor && geo.isTor) reasons.push('Réseau Tor');
+        if (vp.blockVpn && geo.isVpn) reasons.push(geo.vpnReason || 'VPN détecté');
+        if (vp.blockProxy && geo.isProxy) reasons.push('Proxy anonyme');
+        if (vp.blockHosting && geo.isHosting) reasons.push('Serveur Datacenter / Cloud');
+      }
+      if (vp.blockSpoofedHeaders && geo.headerSignals?.suspicious) {
+        reasons.push(...geo.headerSignals.signals);
+      }
+
+      if (reasons.length > 0) {
+        const detail = [...new Set(reasons)].join(' · ');
+        const shouldBanIp = vp.mode === 'autoban' && !geo.isPrivate && geo.ip !== 'unknown';
+        if (shouldBanIp) {
+          banIpRule(geo.ip, {
+            reason: `Contournement VPN/Proxy (${detail})`,
+            kind: 'vpn',
+            countryCode: geo.countryCode,
+            isp: geo.org || geo.isp,
+            roomsStore,
+          });
+        }
+        recordBlockedAttempt({
+          req,
+          geo,
+          pid,
+          kind: 'vpn',
+          reason: 'Accès via VPN, proxy ou contournement bloqué.',
+          detail,
+          autoBanned: shouldBanIp,
+        });
+        return sendAccessDenied(req, res, {
+          kind: 'vpn',
+          message: 'Les connexions via VPN, proxy ou réseau d’anonymisation sont interdites sur DUOVA.',
+          detail: shouldBanIp ? 'Votre adresse IP a été bloquée automatiquement.' : '',
+          countryCode: geo.countryCode,
+          autoBanned: shouldBanIp,
+        });
+      }
+    }
+
+    // Allowed: record/update visitor profile
+    touchVisitor(req, geo, { pid, isApk });
+    return next();
+  };
 }

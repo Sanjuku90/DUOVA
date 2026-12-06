@@ -3,6 +3,15 @@
   'use strict';
   if (typeof window === 'undefined' || !window.DuovaNative) return;
 
+  try {
+    if (window.localStorage.getItem('aov_design') === 'classic') {
+      window.localStorage.setItem('aov_design', 'glass');
+    }
+    if (document && document.documentElement) {
+      document.documentElement.dataset.design = 'glass';
+    }
+  } catch {}
+
   var native = window.DuovaNative;
   var SYNC_KEYS = {
     aov_player_id: true,

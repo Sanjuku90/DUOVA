@@ -99,10 +99,10 @@ function getRKeys(){try{return JSON.parse(LS.getItem('aov_rkeys')||'{}')}catch{r
 function getRoomKey(c){return getRKeys()[c]||''}
 function setRoomKey(c,k){if(!c||!k)return;const m=getRKeys();m[c]=k;LS.setItem('aov_rkeys',JSON.stringify(m))}
 function delRoomKey(c){const m=getRKeys();delete m[c];LS.setItem('aov_rkeys',JSON.stringify(m))}
-const authHeaders=(joinTok='')=>({'X-Duova-Pid':me,'X-Duova-Secret':PSEC,...(joinTok?{'X-Duova-Join':joinTok}:{})});
+const authHeaders=(joinTok='')=>({'X-Duova-Pid':me,'X-Duova-Secret':PSEC,...(IS_ANDROID_APK?{'X-Duova-Apk':'1'}:{}),...(joinTok?{'X-Duova-Join':joinTok}:{})});
 
 const MAX_GROUP_PLAYERS=10;
-let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'';
+let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'',ACCESS_DENIED='';
 let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
 let SETUP=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2};
 let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
@@ -122,7 +122,8 @@ let GOAL_TAB='active',GOAL_CAT='weekend',GOAL_FORM=false,GOAL_CUR=(GOAL_CURS[LS.
 let UNREAD_BELOW=0,LAST_MSG_COUNT=0,PULSE_UNTIL=0,LAST_PULSE_SENT=0;
 let PRIVACY_BLUR=LS.getItem('aov_priv_blur')!=='0';
 let THEME_MODE=LS.getItem('aov_theme')||'';
-let DESIGN_MODE=LS.getItem('aov_design')==='glass'?'glass':'classic';
+const IS_ANDROID_APK=Boolean(window.DuovaNative);
+let DESIGN_MODE=IS_ANDROID_APK?'glass':(LS.getItem('aov_design')==='glass'?'glass':'classic');
 const BUBBLE_STYLES={
  classic:{label:'Épuré'},
  virgule:{label:'Virgule'},
@@ -414,7 +415,7 @@ function syncMetaThemeColor(){
  if(window.DuovaNative?.setSystemTheme)try{window.DuovaNative.setSystemTheme(isDark,col)}catch{}
 }
 function applyDesign(mode){
- DESIGN_MODE=mode==='classic'?'classic':'glass';
+ DESIGN_MODE=IS_ANDROID_APK?'glass':(mode==='classic'?'classic':'glass');
  LS.setItem('aov_design',DESIGN_MODE);
  document.documentElement.dataset.design=DESIGN_MODE;
  syncMetaThemeColor();
@@ -897,14 +898,19 @@ async function api(url,opts){
  const method=(rest.method||'GET').toUpperCase();
  const cleanUrl=String(url).split('?')[0];
  try{
-  const res=await fetch(url,{...rest,signal:ctrl?.signal,headers:{'Content-Type':'application/json',...(headers||{})}});
+  const reqHeaders={'Content-Type':'application/json','X-Duova-Pid':me,...(IS_ANDROID_APK?{'X-Duova-Apk':'1'}:{}),...(headers||{})};
+  const res=await fetch(url,{...rest,signal:ctrl?.signal,headers:reqHeaders});
   const dur=Math.round((typeof performance!=='undefined'?performance.now():Date.now())-t0);
   if(!cleanUrl.includes('/api/telemetry')){
    window.DUOVA_TELEMETRY?.reportApiTiming(cleanUrl,method,res.status,dur);
   }
   const data=await res.json().catch(()=>({}));
   if(!res.ok){
-   if(res.status>=500&&!cleanUrl.includes('/api/telemetry')){
+   if(res.status===403&&data?.accessBlocked){
+    ACCESS_DENIED=data.error||'Accès restreint par l’administrateur.';
+    try{stop()}catch{}
+    if(ready)render();
+   }else if(res.status>=500&&!cleanUrl.includes('/api/telemetry')){
     window.DUOVA_TELEMETRY?.captureError(new Error(data.error||`HTTP ${res.status}`),{crashKind:'api',severity:'error',source:`${method} ${cleanUrl}`,meta:{status:res.status,dur}});
    }
    throw Object.assign(new Error(data.error||'Erreur serveur'),{status:res.status,data});
@@ -1349,6 +1355,10 @@ async function subscribe(){
     sseOpen=true;lastSseAt=Date.now();
     try{
      const d=JSON.parse(e.data);
+     if(d.type==='banned'){
+      ACCESS_DENIED='Ton accès à DUOVA a été restreint par l’administrateur.';
+      closeEs();stop();render();return;
+     }
      if(d.type==='deleted')gone(targetRoom,d.reason==='expired');
      else if(d.type==='expiration'&&d.expiration){
       saveRoomExp(targetRoom,d.expiration);
@@ -2323,7 +2333,7 @@ const ACT={
  },
  togglesync(){SHOW_SYNC=!SHOW_SYNC;render()},
  setui(t){applyTheme(t);window.DUOVA_TELEMETRY?.track('theme_change',{theme:THEME_MODE||'auto'},'ui','info');render()},
- setdesign(d){applyDesign(d);window.DUOVA_TELEMETRY?.track('design_change',{design:DESIGN_MODE},'ui','info');render()},
+ setdesign(d){if(IS_ANDROID_APK)return;applyDesign(d);window.DUOVA_TELEMETRY?.track('design_change',{design:DESIGN_MODE},'ui','info');render()},
  openlook(){MENU=false;ROOM_SET_OPEN=false;LOOK_DRAFT=room&&G?getBubbleStyle(G):BUBBLE_STYLE;LOOK_OPEN=true;render()},
  cancellook(){LOOK_OPEN=false;if(room&&VIEW==='chat')renderChatSheets();else render()},
  setlookbubble(b){
@@ -4196,7 +4206,7 @@ function account(){
 
  <div class="gsec"><span class="glabel">Apparence</span><section class="glist acct-list">
   <div class="row" style="gap:10px">${icoWrap(ICO.sun)}<span class="nm">Thème</span><div class="seg seg3 compact"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div></div>
-  <div class="row" style="gap:10px">${icoWrap(svgLayers)}<span class="nm">Interface</span><div class="seg compact"><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Glass</button></div></div>
+  ${IS_ANDROID_APK?'':`<div class="row" style="gap:10px">${icoWrap(svgLayers)}<span class="nm">Interface</span><div class="seg compact"><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Glass</button></div></div>`}
   <button class="row" data-a="openlook">${icoWrap(ICO.bubble)}<span class="nm">Style des bulles</span><span class="ar-val">${esc(curBubLbl)}</span><span class="chev">›</span></button>
  </section></div>
 
@@ -4602,6 +4612,11 @@ function inviteAcceptView(){
 
 function render(){
  if(!ready||LOCKED)return;
+ if(ACCESS_DENIED){
+  resetChatViewport();
+  app.className='onb-page';
+  return set(`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker" style="color:var(--ko)">Accès restreint</p><h1 class="onb-title">Connexion bloquée</h1><p class="onb-lead">${esc(ACCESS_DENIED)}</p></div></div></div>`);
+ }
  if(!name){
   resetChatViewport();
   app.className='onb-page';

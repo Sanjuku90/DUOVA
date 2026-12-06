@@ -115,7 +115,7 @@
       (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
       window.navigator.standalone === true
     );
-    var displayMode = standalone ? 'pwa' : (inFrame ? 'iframe' : 'browser');
+    var displayMode = window.DuovaNative ? 'apk' : (standalone ? 'pwa' : (inFrame ? 'iframe' : 'browser'));
     var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
     var darkPref = false;
     var motionPref = false;
@@ -281,7 +281,7 @@
       pid: '',
       view: window.location.pathname.indexOf('/ludo') === 0 ? 'ludo' : window.location.pathname.indexOf('/pool') === 0 ? 'pool' : 'app',
       roomCode: '',
-      design: document.documentElement.dataset.design || 'classic',
+      design: window.DuovaNative ? 'glass' : (document.documentElement.dataset.design || 'classic'),
       theme: document.documentElement.dataset.theme || 'auto',
       path: clip(window.location.pathname, 64)
     };
@@ -338,9 +338,12 @@
       } catch (e) {}
     }
     try {
+      var headers = { 'Content-Type': 'application/json' };
+      if (payload && payload.pid) headers['X-Duova-Pid'] = String(payload.pid);
+      if (window.DuovaNative) headers['X-Duova-Apk'] = '1';
       fetch('/api/telemetry', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: headers,
         body: body,
         keepalive: Boolean(useBeacon)
       }).catch(function () {});
