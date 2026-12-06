@@ -10,6 +10,7 @@ export const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR
 
 export const INDEX_HTML_PATH = path.join(ROOT_DIR, 'index.html');
 export const LUDO_HTML_PATH = path.join(ROOT_DIR, 'ludo.html');
+export const POOL_HTML_PATH = path.join(ROOT_DIR, 'pool.html');
 export const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 export const CONSOLE_DIR = path.join(ROOT_DIR, 'console');
 export const CONSOLE_HTML_PATH = path.join(CONSOLE_DIR, 'index.html');
@@ -21,7 +22,7 @@ const RAW_ADMIN_SLUG = String(process.env.ADMIN_PATH || '/_duova-studio-7k9x')
   .replace(/^\/+|\/+$/g, '')
   .replace(/[^A-Za-z0-9_-]/g, '');
 const SAFE_ADMIN_SLUG =
-  RAW_ADMIN_SLUG && !['api', 'ludo', 'admin', 'healthz'].includes(RAW_ADMIN_SLUG.toLowerCase())
+  RAW_ADMIN_SLUG && !['api', 'ludo', 'pool', 'admin', 'healthz'].includes(RAW_ADMIN_SLUG.toLowerCase())
     ? RAW_ADMIN_SLUG
     : '_duova-studio-7k9x';
 
@@ -49,6 +50,7 @@ function computeAppBuildId() {
     path.join(ROOT_DIR, 'package.json'),
     INDEX_HTML_PATH,
     LUDO_HTML_PATH,
+    POOL_HTML_PATH,
     path.join(ROOT_DIR, 'server.js'),
     path.join(PUBLIC_DIR, 'sw.js'),
     path.join(PUBLIC_DIR, 'styles.css'),
@@ -57,6 +59,11 @@ function computeAppBuildId() {
     path.join(PUBLIC_DIR, 'ludo', 'board2d.js'),
     path.join(PUBLIC_DIR, 'ludo', 'main.js'),
     path.join(PUBLIC_DIR, 'ludo', 'ludo.css'),
+    path.join(PUBLIC_DIR, 'pool', 'physics.js'),
+    path.join(PUBLIC_DIR, 'pool', 'rules.js'),
+    path.join(PUBLIC_DIR, 'pool', 'board2d.js'),
+    path.join(PUBLIC_DIR, 'pool', 'main.js'),
+    path.join(PUBLIC_DIR, 'pool', 'pool.css'),
   ];
   for (const fp of targets) {
     try {

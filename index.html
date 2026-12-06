@@ -57,6 +57,7 @@
 <script src="/duova-crypto.js"></script>
 <script src="/duova-export.js"></script>
 <script type="module" src="/ludo/duo-bridge.js"></script>
+<script type="module" src="/pool/duo-bridge.js"></script>
 <script type="module" src="/liquid-glass-boot.js"></script>
 <script src="/duova-telemetry.js"></script>
 <script>
@@ -681,6 +682,7 @@ function ensureShape(g){
  g.dates=Array.isArray(g.dates)?g.dates:[];
  g.goals=Array.isArray(g.goals)?g.goals:[];
  if(g.ludo&&typeof g.ludo!=='object')g.ludo=null;
+ if(g.pool&&typeof g.pool!=='object')g.pool=null;
  if(g.appearance&&typeof g.appearance==='object'){
   const bb=g.appearance.bubble?normBubble(g.appearance.bubble):null;
   if(bb)g.appearance={bubble:bb};else delete g.appearance;
@@ -1175,6 +1177,7 @@ function showPulseAnim(isSelf,senderName=''){
 function detach(fromPop=false){
  sendPresence('offline');
  disposeLudoBoard();
+ disposePoolBoard();
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);clearInterval(SIMUL_INT);clearInterval(BC_INT);TIMER_INT=null;PRES_INT=null;SIMUL_INT=null;BC_INT=null};
  cancelRec();cancelVid();stopAudio();resetRelAccent();
  room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
@@ -1184,6 +1187,7 @@ function detach(fromPop=false){
 }
 function enter(c,g){
  disposeLudoBoard();
+ disposePoolBoard();
  room=c;G=ensureShape(g);applyRelAccent(G);
  VIEW='chat';SETUP=false;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2};
  LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
@@ -1597,6 +1601,7 @@ function msgPreview(m){
  if(m.k==='memory')return 'Mémoire du Lien : '+(m.q||'');
  if(m.k==='decide')return (m.kind==='coin'?'Pile ou face':'Choix rapide')+' : '+(m.res||'');
  if(m.k==='ludo')return m.t||'Partie de Ludo 2D';
+ if(m.k==='pool')return m.t||'Partie de 8-Ball Pool';
  if(m.k==='recap')return 'Fin de partie : '+(m.t||'');
  if(m.once)return m.viewed?'Média éphémère ouvert':(m.kind==='video'||m.video?'Vidéo vue unique':'Photo vue unique');
  if(m.video)return 'Capsule vidéo'+(m.dur?` (${m.dur}s)`:'');
@@ -1862,6 +1867,105 @@ const ACT={
     LUDO_BUSY=false;
     if(room&&VIEW==='ludo')render();
    },ms);
+  }
+ },
+ poolmute(){const apiObj=window.DUOVA_POOL;if(!apiObj)return;apiObj.setMuted(!apiObj.isMuted());render()},
+ poolresetask(){POOL_RESET_ASK=!POOL_RESET_ASK;render()},
+ poolspinreset(){POOL_SPIN_X=0;POOL_SPIN_Y=0;if(POOL_BOARD)POOL_BOARD.setSpin(0,0);render()},
+ poolnudge(dir){if(!POOL_BOARD||POOL_BUSY)return;POOL_BOARD.nudgeAim(Number(dir)||0)},
+ poolfelt(f){if(['tournament','emerald','burgundy'].includes(f)){POOL_FELT=f;if(POOL_BOARD)POOL_BOARD.setFeltTheme(f);render()}},
+ async poolcancel(){
+  if(!G?.pool)return;
+  POOL_RESET_ASK=false;
+  const ok=await mut(g=>{
+   if(!g.pool)return false;
+   g.pool=null;
+   const lastMsg=g.msgs[g.msgs.length-1];
+   if(lastMsg&&lastMsg.k==='pool'){
+    lastMsg.k='sys';lastMsg.ts=Date.now();lastMsg.t=`${name} a annulé la partie de 8-Ball Pool`;
+   }else{
+    post(g,{k:'sys',t:`${name} a annulé la partie de 8-Ball Pool`});
+   }
+  });
+  if(ok){
+   disposePoolBoard();
+   VIEW='chat';
+   render();
+   toast('Partie annulée');
+  }
+ },
+ async poolstart(){
+  const apiObj=await ensurePoolApi();
+  if(!apiObj||!G||G.players.length<2)return toast(`Attends que ${otherName(G)} rejoigne le salon.`);
+  POOL_RESET_ASK=false;POOL_SPIN_X=0;POOL_SPIN_Y=0;POOL_POWER=0;
+  const ok=await mut(g=>{
+   if(g.players.length<2)return `En attente de ${otherName(g)}.`;
+   const p0=g.players[0],p1=g.players[1];
+   const game=apiObj.createPoolGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]});
+   g.pool=game;
+   const lastMsg=g.msgs[g.msgs.length-1];
+   if(lastMsg&&lastMsg.k==='pool'){
+    lastMsg.gameId=game.id;lastMsg.by=me;lastMsg.ts=Date.now();lastMsg.t=`${name} a lancé une partie de 8-Ball Pool`;
+   }else{
+    post(g,{k:'pool',gameId:game.id,by:me,t:`${name} a lancé une partie de 8-Ball Pool`});
+   }
+   credit(g,me);
+  });
+  if(ok){POOL_LAST_SEQ=0;POOL_LOCAL_SEQ=-1;POOL_LAST_TURN_KEY='';window.DUOVA_TELEMETRY?.track('pool_start',{mode:'duo'},'game','info');render()}
+ },
+ async poolplace(x,y){
+  const apiObj=await ensurePoolApi();
+  if(!apiObj||!G?.pool||POOL_BUSY)return;
+  if(G.pool.phase!=='place'||G.pool.players[G.pool.turnSeat]?.pid!==me)return;
+  const ok=await mut(g=>{
+   if(!g.pool||g.pool.phase!=='place'||g.pool.players[g.pool.turnSeat]?.pid!==me)return false;
+   if(!apiObj.placeCueBall(g.pool,x,y))return false;
+   POOL_LOCAL_SEQ=g.pool.seq;
+  });
+  if(ok&&room&&VIEW==='pool')render();
+ },
+ async poolcallpocket(pocketId){
+  const apiObj=await ensurePoolApi();
+  if(!apiObj||!G?.pool||POOL_BUSY)return;
+  if(G.pool.players[G.pool.turnSeat]?.pid!==me)return;
+  const pkId=Number(pocketId);
+  const ok=await mut(g=>{
+   if(!g.pool||g.pool.players[g.pool.turnSeat]?.pid!==me)return false;
+   return apiObj.setCalledPocket(g.pool,pkId);
+  });
+  if(ok&&POOL_BOARD){
+   const pk=apiObj.POCKETS[pkId];
+   POOL_BOARD.showCallout(`Poche annoncée : ${pk?.label||''}`);
+   render();
+  }
+ },
+ async poolshoot(shotParams){
+  const apiObj=await ensurePoolApi();
+  if(!apiObj||!G?.pool||POOL_BUSY)return;
+  const game=G.pool;
+  if(game.phase==='over'||game.players[game.turnSeat]?.pid!==me)return;
+  if(apiObj.needsPocketCall(game,game.turnSeat)&&!Number.isInteger(shotParams.calledPocket??game.calledPocket)){
+   POOL_BOARD?.showCallout('Annoncez d’abord une poche sur la table');
+   return toast('Annonce une poche sur la table pour la bille 8');
+  }
+  let shotRes=null;
+  const ok=await mut(g=>{
+   if(!g.pool||g.pool.phase==='over'||g.pool.players[g.pool.turnSeat]?.pid!==me)return false;
+   const r=apiObj.applyShot(g.pool,shotParams);
+   if(!r.ok)return false;
+   shotRes=r;
+   POOL_LOCAL_SEQ=g.pool.seq;
+   credit(g,me);
+   if(r.gameOver){
+    const champ=g.pool.players[g.pool.winnerSeat];
+    post(g,{k:'recap',game:'pool',t:`${champ.name} remporte le 8-Ball Pool`,scores:g.pool.players.map(pl=>({name:pl.name,score:pl.stats.pots}))});
+   }
+  });
+  if(ok&&shotRes){
+   POOL_BUSY=true;
+   POOL_POWER=0;
+   POOL_PENDING_ANIM=ok.pool.lastShot;
+   render();
   }
  },
  togglemenu(){MENU=!MENU;render()},
@@ -3782,7 +3886,7 @@ const shrink=f=>new Promise((ok,ko)=>{const fr=new FileReader();fr.onerror=()=>k
 const shrinkAvatar=f=>new Promise((ok,ko)=>{const fr=new FileReader();fr.onerror=()=>ko(new Error('Fichier illisible'));fr.onload=()=>{const i=new Image();i.onerror=()=>ko(new Error('Image illisible'));i.onload=()=>{const side=Math.min(i.width,i.height),sx=Math.floor((i.width-side)/2),sy=Math.floor((i.height-side)*0.35),c=document.createElement('canvas');c.width=256;c.height=256;const ctx=c.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(i,sx,sy,side,side,0,0,256,256);const isPng=/png|webp/i.test(f.type);let out=isPng?c.toDataURL('image/webp',.84):c.toDataURL('image/jpeg',.82);if(!/^data:image\/(webp|jpeg|png);base64,/i.test(out)||out.length>120000)out=c.toDataURL('image/jpeg',.74);ok(out)};i.src=fr.result};fr.readAsDataURL(f)});
 const imgTag=(r,id,timeBadge='')=>{const s=safeMediaSrc(r,'img');return s?`<div class="mwrap${timeBadge?' nocap':' hascap'}"><img class="ph" src="${esc(s)}" alt="Photo" data-a="zoomimg:${id}">${timeBadge}</div>`:''};
 const vidTag=(r,id,dur=0,timeBadge='')=>{const s=safeMediaSrc(r,'video');return s?`<div class="mwrap${timeBadge?' nocap':' hascap'}"><div class="vid-card" data-a="zoomvid:${id}"><video class="vid-poster" muted playsinline preload="metadata" src="${esc(s)}#t=0.1"></video><span class="vid-dur-pill">${ICO.video} ${dur?fmtSec(dur):'Vidéo'}</span><span class="vid-play-btn">${ICO.play}</span></div>${timeBadge}</div>`:''};
-function notify(g){const l=g.msgs.filter(m=>['m','card','quiz','decide','mirror','blackcard','quest','capsule','memory'].includes(m.k)).pop();if(notify.r!==room){notify.r=room;notify.id=l?.id;return}if(!l||l.id===notify.id)return;notify.id=l.id;if(l.by===me||!document.hidden)return;notify.n=(notify.n||0)+1;document.title='('+notify.n+') DUOVA';if('Notification' in window&&Notification.permission==='granted'){const w=g.players.find(p=>p.id===l.by);try{if(DISCREET_PUSH)new Notification('DUOVA',{body:'Nouveau message',tag:room});else new Notification(w?.name||'DUOVA',{body:msgPreview(l),tag:room})}catch{}}}
+function notify(g){const l=g.msgs.filter(m=>['m','card','quiz','decide','mirror','blackcard','quest','capsule','memory','ludo','pool'].includes(m.k)).pop();if(notify.r!==room){notify.r=room;notify.id=l?.id;return}if(!l||l.id===notify.id)return;notify.id=l.id;if(l.by===me||!document.hidden)return;notify.n=(notify.n||0)+1;document.title='('+notify.n+') DUOVA';if('Notification' in window&&Notification.permission==='granted'){const w=g.players.find(p=>p.id===l.by);try{if(DISCREET_PUSH)new Notification('DUOVA',{body:'Nouveau message',tag:room});else new Notification(w?.name||'DUOVA',{body:msgPreview(l),tag:room})}catch{}}}
 function setPrivacyBlur(on){
  const el=$('privacy-blur');if(!el)return;
  el.classList.toggle('on',Boolean(on&&PRIVACY_BLUR&&!LOCKED));
@@ -3947,6 +4051,7 @@ const ICO={
  sun:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
  moon:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
  ludo:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3.5"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></svg>',
+ pool:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="9.5" r="2.2"/><circle cx="12" cy="14.5" r="2.5"/></svg>',
  shield:'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l7 3v6c0 5-3.5 9-7 11-3.5-2-7-6-7-11V5z"/></svg>',
  cloud:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.4-8.98A6 6 0 0 1 18.2 9a4.5 4.5 0 0 1-.7 10z"/></svg>',
  rain:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 16H7a4.5 4.5 0 0 1-.4-8.98A6 6 0 0 1 18.2 6a4.5 4.5 0 0 1-.7 10z"/><path d="M9 19l-1 3M13 19l-1 3M17 19l-1 3"/></svg>',
@@ -4313,11 +4418,13 @@ function render(){
   const dismissInv=inv?`<button class="link ctr" data-a="cancelinvite">Ignorer l’invitation</button>`:'';
   return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel"><div class="seg" role="tablist"><button role="tab" aria-selected="${ONB_TAB==='new'}" class="${ONB_TAB==='new'?'on':''}" data-a="onbtab:new">Nouveau</button><button role="tab" aria-selected="${ONB_TAB==='import'}" class="${ONB_TAB==='import'?'on':''}" data-a="onbtab:import">Importer</button></div>${tabBody}</section>${dismissInv}${installCta}</div></div></div>${iosModalHtml()}${profileSheetHtml()}`);
  }
- if(!room&&PENDING_JOIN&&!ACCT){resetRelAccent();disposeLudoBoard();return inviteAcceptView()}
- if(!room){resetRelAccent();disposeLudoBoard();resetChatViewport();return ACCT?account():home()}
+ if(!room&&PENDING_JOIN&&!ACCT){resetRelAccent();disposeLudoBoard();disposePoolBoard();return inviteAcceptView()}
+ if(!room){resetRelAccent();disposeLudoBoard();disposePoolBoard();resetChatViewport();return ACCT?account():home()}
  if(G)applyRelAccent(G);
  if(VIEW!=='ludo')disposeLudoBoard();
+ if(VIEW!=='pool')disposePoolBoard();
  if(VIEW==='ludo')return ludoView();
+ if(VIEW==='pool')return poolView();
  if(VIEW==='cards'){resetChatViewport();return cardsView()}
  if(VIEW==='stats'){resetChatViewport();return statsView()}
  if(VIEW==='gallery'){resetChatViewport();return galleryView()}
@@ -4500,6 +4607,232 @@ function ludoView(){
  }
 }
 
+let POOL_BOARD=null,POOL_HOST=null,POOL_LAST_SEQ=-1,POOL_LOCAL_SEQ=-1,POOL_BUSY=false,POOL_PENDING_ANIM=null,POOL_RESET_ASK=false,POOL_SPIN_X=0,POOL_SPIN_Y=0,POOL_POWER=0,POOL_LAST_TURN_KEY='',POOL_FELT='tournament';
+function ensurePoolApi(){
+ if(window.DUOVA_POOL)return Promise.resolve(window.DUOVA_POOL);
+ return import('/pool/duo-bridge.js').then(m=>m.DUOVA_POOL||window.DUOVA_POOL);
+}
+function disposePoolBoard(){
+ POOL_BUSY=false;POOL_PENDING_ANIM=null;POOL_RESET_ASK=false;POOL_SPIN_X=0;POOL_SPIN_Y=0;POOL_POWER=0;POOL_LAST_TURN_KEY='';
+ if(POOL_BOARD){try{POOL_BOARD.dispose()}catch{}POOL_BOARD=null}
+ POOL_HOST=null;POOL_LAST_SEQ=-1;POOL_LOCAL_SEQ=-1;
+}
+function wirePoolDuoControls(){
+ const spinPad=$('pool-spin-pad'),powerTrack=$('pool-power-track');
+ if(spinPad&&!spinPad.dataset.wired){
+  spinPad.dataset.wired='1';
+  let spinPid=null;
+  const updSpin=e=>{
+   const r=spinPad.getBoundingClientRect();
+   const nx=(e.clientX-(r.left+r.width*0.5))/(r.width*0.4);
+   const ny=-((e.clientY-(r.top+r.height*0.5))/(r.height*0.4));
+   const len=Math.hypot(nx,ny);
+   if(len>1){POOL_SPIN_X=Number((nx/len).toFixed(3));POOL_SPIN_Y=Number((ny/len).toFixed(3))}
+   else{POOL_SPIN_X=Number(nx.toFixed(3));POOL_SPIN_Y=Number(ny.toFixed(3))}
+   if(POOL_BOARD)POOL_BOARD.setSpin(POOL_SPIN_X,POOL_SPIN_Y);
+   const dot=$('pool-spin-dot');
+   if(dot){dot.style.left=`${50+POOL_SPIN_X*36}%`;dot.style.top=`${50-POOL_SPIN_Y*36}%`}
+  };
+  spinPad.addEventListener('pointerdown',e=>{
+   if(POOL_BUSY)return;
+   spinPid=e.pointerId;spinPad.setPointerCapture(e.pointerId);updSpin(e);
+  });
+  spinPad.addEventListener('pointermove',e=>{if(e.pointerId===spinPid)updSpin(e)});
+  const endSpin=e=>{if(e.pointerId!==spinPid)return;spinPid=null;try{spinPad.releasePointerCapture(e.pointerId)}catch{}};
+  spinPad.addEventListener('pointerup',endSpin);
+  spinPad.addEventListener('pointercancel',endSpin);
+  spinPad.addEventListener('dblclick',()=>ACT.poolspinreset());
+ }
+ if(powerTrack&&!powerTrack.dataset.wired){
+  powerTrack.dataset.wired='1';
+  let dragPid=null,startX=0;
+  const syncPowUi=val=>{
+   POOL_POWER=Math.max(0,Math.min(1,val));
+   const pct=Math.round(POOL_POWER*100);
+   const fill=$('pool-power-fill'),thumb=$('pool-power-thumb'),txt=$('pool-power-text');
+   if(fill)fill.style.width=`${pct}%`;
+   if(thumb){const maxM=Math.max(0,(powerTrack.clientWidth||150)-24);thumb.style.transform=`translateX(${Math.round(POOL_POWER*maxM)}px)`}
+   if(txt)txt.textContent=pct===0?'Glisser pour tirer':pct<6?'Relâcher pour annuler':`${pct}%`;
+   if(POOL_BOARD)POOL_BOARD.setPullPower(POOL_POWER);
+  };
+  powerTrack.addEventListener('pointerdown',e=>{
+   if(powerTrack.classList.contains('disabled')||POOL_BUSY||!POOL_BOARD)return;
+   dragPid=e.pointerId;startX=e.clientX;powerTrack.setPointerCapture(e.pointerId);powerTrack.classList.add('dragging');syncPowUi(0);
+  });
+  powerTrack.addEventListener('pointermove',e=>{
+   if(e.pointerId!==dragPid)return;
+   const trackW=Math.max(96,powerTrack.clientWidth-26);
+   syncPowUi(Math.max(0,Math.min(1,(e.clientX-startX)/trackW)));
+  });
+  const endPow=e=>{
+   if(e.pointerId!==dragPid)return;
+   dragPid=null;powerTrack.classList.remove('dragging');
+   try{powerTrack.releasePointerCapture(e.pointerId)}catch{}
+   const fired=POOL_POWER;
+   syncPowUi(0);
+   if(fired>=0.06&&POOL_BOARD){
+    ACT.poolshoot({
+     angle:POOL_BOARD.getAimAngle(),
+     power:Number(fired.toFixed(4)),
+     spinX:POOL_SPIN_X,
+     spinY:POOL_SPIN_Y,
+     calledPocket:G?.pool?.calledPocket
+    });
+   }
+  };
+  powerTrack.addEventListener('pointerup',endPow);
+  powerTrack.addEventListener('pointercancel',endPow);
+ }
+}
+function poolView(){
+ const g=ensureShape(G);
+ const apiObj=window.DUOVA_POOL;
+ if(!apiObj){
+  ensurePoolApi().then(()=>{if(room&&VIEW==='pool')render()}).catch(()=>{toast('Impossible de charger la table de billard.')});
+ }
+ const needInit=app.dataset.m!==room||app.dataset.v!=='pool'||!$('pool-stage')||!$('pool-dock');
+ if(needInit){
+  disposePoolBoard();
+  resetChatViewport();
+  app.dataset.m=room;app.dataset.v='pool';app.className='pool-duo';
+  app.innerHTML=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">8-Ball Pool</span><div class="top-acts"><button id="pool-mute-btn" class="ludo-icon-btn" data-a="poolmute" aria-label="Son"></button><button id="pool-new-btn" class="ludo-txt-btn" data-a="poolresetask">Partie</button></div></header><div id="pool-players" class="ludo-players pool-players"></div><div class="pool-stage-wrap"><div id="pool-stage" class="pool-stage" aria-label="Table 8-Ball Pool 2D"></div></div><div id="pool-dock" class="pool-dock"></div>`;
+ }
+ const stage=$('pool-stage'),pBox=$('pool-players'),dock=$('pool-dock'),muteBtn=$('pool-mute-btn'),newBtn=$('pool-new-btn');
+ if(muteBtn&&apiObj){
+  const muted=apiObj.isMuted();
+  muteBtn.setAttribute('aria-label',muted?'Activer le son':'Couper le son');
+  muteBtn.title=muted?'Son coupé':'Son activé';
+  muteBtn.innerHTML=muted?'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>':'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+ }
+ if(newBtn){
+  newBtn.style.display=g.players.length>=2&&g.pool?'':'none';
+  newBtn.textContent=POOL_RESET_ASK?'Fermer':'Partie';
+ }
+
+ if(apiObj&&stage&&(!POOL_BOARD||POOL_HOST!==stage)){
+  POOL_HOST=stage;
+  POOL_BOARD=apiObj.createPoolBoard2D(stage,{
+   onCallPocket:(pocketId)=>ACT.poolcallpocket(pocketId),
+   onPlaceCue:(x,y)=>ACT.poolplace(x,y),
+   onSound:(kind,intensity)=>{
+    if(kind==='cue')apiObj.playCueStrike(intensity);
+    else if(kind==='ball')apiObj.playBallHit(intensity);
+    else if(kind==='rail')apiObj.playCushionHit(intensity);
+    else if(kind==='pocket')apiObj.playPocketDrop();
+   }
+  });
+ }
+ if(POOL_BOARD){
+  POOL_BOARD.setStudioTheme(isDarkStudio()?'obsidian':'alabaster');
+  POOL_BOARD.setFeltTheme(POOL_FELT);
+ }
+
+ const p0=g.players[0],p1=g.players[1];
+ const game=g.pool;
+
+ if(!p1){
+  if(pBox)pBox.innerHTML=`<div class="ludo-pcard pool-pcard on"><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0?.name||'Toi')}</span><span class="ludo-ptag">Table ouverte</span></div><span class="pool-rack-open">Prêt</span></div><div class="ludo-pcard pool-pcard"><div class="ludo-pmeta"><span class="ludo-pname">2e joueur</span><span class="ludo-ptag">En attente</span></div><span class="pool-rack-open">En attente</span></div>`;
+  if(POOL_BOARD&&apiObj)POOL_BOARD.syncState(apiObj.createPoolGame({mode:'duo',playerNames:[p0?.name||'Toi','2e joueur'],playerIds:[p0?.id]}),{canInteract:false});
+  if(dock){
+   dock.classList.remove('my-turn','ask');
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">En attente de ${esc(relCfg(g).otherWord)}</div><div class="ludo-dsub">Partage le lien du salon pour jouer ensemble</div></div><button class="btn" data-a="copy">Copier le lien</button>`;
+  }
+  return;
+ }
+
+ if(!game||!apiObj){
+  if(pBox)pBox.innerHTML=`<div class="ludo-pcard pool-pcard"><div class="ludo-pmeta"><span class="ludo-pname">${esc(p0.name)}</span><span class="ludo-ptag">${p0.id===me?'Toi':'En face'}</span></div><span class="pool-rack-open">Table ouverte</span></div><div class="ludo-pcard pool-pcard"><div class="ludo-pmeta"><span class="ludo-pname">${esc(p1.name)}</span><span class="ludo-ptag">${p1.id===me?'Toi':'En face'}</span></div><span class="pool-rack-open">Table ouverte</span></div>`;
+  if(POOL_BOARD&&apiObj)POOL_BOARD.syncState(apiObj.createPoolGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]}),{canInteract:false});
+  if(dock){
+   dock.classList.add('my-turn');dock.classList.remove('ask');
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">8-Ball Pool en duo</div><div class="ludo-dsub">Physique avancée synchronisée avec ${esc(p0.id===me?p1.name:p0.name)}</div></div><button class="btn" data-a="poolstart"${apiObj?'':' disabled'}>Casser</button>`;
+  }
+  return;
+ }
+
+ const curPlayer=game.players[game.turnSeat];
+ const isMyTurn=game.phase!=='over'&&curPlayer?.pid===me;
+ const canPlay=!POOL_BUSY&&isMyTurn;
+ const mustCall=canPlay&&apiObj.needsPocketCall(game,game.turnSeat)&&game.calledPocket===null;
+
+ if(pBox){
+  pBox.innerHTML=game.players.map(pl=>{
+   const active=game.phase!=='over'&&game.turnSeat===pl.seatIdx;
+   const liveName=g.players.find(x=>x.id===pl.pid)?.name||pl.name;
+   const grpLabel=pl.group?(pl.group==='solids'?`Pleines · ${apiObj.getGroupRemainingCount(game.balls,'solids')} rest.`:`Rayées · ${apiObj.getGroupRemainingCount(game.balls,'stripes')} rest.`):'Table ouverte';
+   const roleTag=game.phase==='over'&&game.winnerSeat===pl.seatIdx?'Vainqueur':active?(pl.pid===me?(game.phase==='place'?'Bille en main':mustCall?'Annoncer poche':'À toi de jouer'):'Son tour'):(pl.pid===me?'Toi':'En face');
+   return `<div class="ludo-pcard pool-pcard${active?' on':''}"><div class="ludo-pmeta"><span class="ludo-pname">${esc(liveName)}</span><span class="ludo-ptag">${esc(roleTag)} · ${esc(grpLabel)}</span></div>${apiObj.renderBallRackHtml(game.balls,pl.group)}</div>`;
+  }).join('');
+ }
+
+ let animShot=POOL_PENDING_ANIM;
+ POOL_PENDING_ANIM=null;
+ const curSeq=game.seq||0;
+ if(!animShot&&POOL_LAST_SEQ!==-1&&curSeq>POOL_LAST_SEQ&&curSeq!==POOL_LOCAL_SEQ){
+  if(game.lastShot&&game.lastShot.seq===curSeq){
+   animShot=game.lastShot;
+   POOL_BUSY=true;
+  }
+ }
+ POOL_LAST_SEQ=curSeq;
+
+ let shouldAutoAim=false;
+ if(canPlay&&!animShot){
+  const tk=`${game.id}:${game.turnCount}:${game.turnSeat}`;
+  if(tk!==POOL_LAST_TURN_KEY){POOL_LAST_TURN_KEY=tk;shouldAutoAim=true}
+ }
+
+ if(POOL_BOARD){
+  const animRef=animShot;
+  POOL_BOARD.syncState(game,{
+   canInteract:canPlay&&!animRef,
+   spinX:POOL_SPIN_X,
+   spinY:POOL_SPIN_Y,
+   autoAim:shouldAutoAim,
+   ...(animRef?{
+    animateShot:animRef,
+    onShotSettled:()=>{
+     POOL_BUSY=false;
+     if(game.phase==='over'){apiObj.playWin();celebrate()}
+     else if(animRef.foul){apiObj.playFoul();POOL_BOARD?.showCallout('Faute · Bille en main')}
+     else if(animRef.pottedIds?.length&&!animRef.turnChanged){POOL_BOARD?.showCallout(`${animRef.pottedIds.length} bille${animRef.pottedIds.length>1?'s':''} empochée${animRef.pottedIds.length>1?'s':''}`)}
+     if(room&&VIEW==='pool')render();
+    }
+   }:{})
+  });
+ }
+
+ if(dock){
+  dock.classList.toggle('my-turn',canPlay);
+  dock.classList.toggle('ask',POOL_RESET_ASK);
+  if(POOL_RESET_ASK){
+   const isOver=game.phase==='over';
+   const felts=[['tournament','Tournoi'],['emerald','Émeraude'],['burgundy','Bordeaux']].map(([k,lbl])=>`<button type="button" class="${POOL_FELT===k?'on':''}" data-a="poolfelt:${k}">${lbl}</button>`).join('');
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">${isOver?'Partie terminée':'Table & partie'}</div><div class="ludo-dsub">Tapis de table · Relancer ou annuler</div></div><div class="seg pool-felt-seg">${felts}</div><div class="ludo-dock-acts"><button class="btn line sm ludo-cancel-btn" data-a="poolcancel">Annuler la partie</button><button class="btn sm" data-a="poolstart">${isOver?'Rejouer':'Relancer'}</button></div>`;
+  }else if(game.phase==='over'){
+   dock.classList.remove('ask');
+   const champ=game.players[game.winnerSeat];
+   const champName=g.players.find(x=>x.id===champ?.pid)?.name||champ?.name||'Vainqueur';
+   dock.innerHTML=`<div class="ludo-dinfo"><div class="ludo-dtitle">${esc(champName)} remporte la partie</div><div class="ludo-dsub">${esc(game.winReason||'8-Ball empochée')} · ${game.turnCount} coups</div></div><button class="btn" data-a="poolstart">Rejouer</button>`;
+  }else{
+   if(!$('pool-power-track')){
+    dock.innerHTML=`<div class="pool-spin-wrap"><div id="pool-spin-pad" class="pool-spin-pad" role="slider" aria-label="Effet sur la bille blanche" title="Glisser pour effet · Double-clic pour centrer"><div id="pool-spin-dot" class="pool-spin-dot"></div></div></div><div class="pool-dock-mid"><div class="ludo-dtitle"></div><div class="ludo-dsub"></div><div class="pool-nudge-row"><button type="button" id="pool-nudge-l" class="pool-nudge" data-a="poolnudge:-0.014" aria-label="Affiner à gauche">‹</button><button type="button" class="pool-nudge pool-nudge-c" data-a="poolspinreset" title="Centrer l’effet">Centre</button><button type="button" id="pool-nudge-r" class="pool-nudge" data-a="poolnudge:0.014" aria-label="Affiner à droite">›</button></div></div><div class="pool-power-box"><div id="pool-power-track" class="pool-power-track" role="slider" aria-label="Puissance de tir" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="pool-power-fill" class="pool-power-fill"></div><div id="pool-power-thumb" class="pool-power-thumb"></div><span id="pool-power-text" class="pool-power-text">Glisser pour tirer</span></div></div>`;
+    wirePoolDuoControls();
+   }
+   const curName=g.players.find(x=>x.id===curPlayer?.pid)?.name||curPlayer?.name||'Joueur';
+   const titleTxt=POOL_BUSY?'Billes en mouvement…':isMyTurn?(mustCall?'À toi · Annoncer une poche':game.phase==='place'?'À toi · Placer la blanche':'À toi · Viser et tirer'):`Tour de ${curName}`;
+   const subTxt=mustCall?'Touche une des 6 poches pour la 8':game.phase==='place'&&isMyTurn?(game.ballInHandBehindHead?'Glisse la blanche derrière la ligne':'Glisse la blanche où tu veux'):(game.lastEvent||'Vise sur la table puis tire la queue');
+   const tEl=dock.querySelector('.ludo-dtitle');if(tEl)tEl.textContent=titleTxt;
+   const sEl=dock.querySelector('.ludo-dsub');if(sEl)sEl.textContent=subTxt;
+   const pTrack=$('pool-power-track'),nL=$('pool-nudge-l'),nR=$('pool-nudge-r'),sDot=$('pool-spin-dot');
+   if(pTrack)pTrack.classList.toggle('disabled',!canPlay||mustCall);
+   if(nL)nL.disabled=!canPlay;
+   if(nR)nR.disabled=!canPlay;
+   if(sDot){sDot.style.left=`${50+POOL_SPIN_X*36}%`;sDot.style.top=`${50-POOL_SPIN_Y*36}%`}
+  }
+ }
+}
+
 function home(){
  resetRelAccent();
  app.className='home-page';
@@ -4511,7 +4844,7 @@ function home(){
   listHtml='<div class="duo-empty">Aucun duo pour l’instant.<br>Crée un salon avec un ami ou un proche, ou colle un lien secret.</div>';
  }else{
   listHtml=`<section class="glist">${entries.map(([c,g])=>{
-   const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
+   const o=g.players.find(p=>p.id!==me),s=sk(g),m=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','pool','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
    const rel=relCfg(g);
    const expInfo=ROOM_EXP[c];
    const expSoon=expInfo?.ttlDays>0&&expInfo?.expiresAt&&(expInfo.expiresAt-Date.now()<=3*86400000);
@@ -5078,7 +5411,9 @@ function setupSheetHtml(){
  const body=SETUP_TAB==='exp'
   ?`<div class="exp-list">
    <button class="exp-row" data-a="startblackcard"><span class="exp-ico">${ICO.blackcard}</span><span class="exp-txt"><b>La Carte Noire</b><small>1 fois par mois · 3 min d’écoute</small></span><span class="chev">›</span></button>
+   <button class="exp-row" data-a="view:pool"><span class="exp-ico">${ICO.pool}</span><span class="exp-txt"><b>8-Ball Pool en duo</b><small>Billard physique avancée et effets en direct</small></span><span class="chev">›</span></button>
    <button class="exp-row" data-a="view:ludo"><span class="exp-ico">${ICO.ludo}</span><span class="exp-txt"><b>Ludo 2D en duo</b><small>Plateau synchronisé en direct à deux</small></span><span class="chev">›</span></button>
+   <a class="exp-row" href="/pool" style="text-decoration:none"><span class="exp-ico">${ICO.pool}</span><span class="exp-txt"><b>8-Ball Pool · Solo &amp; IA</b><small>3 niveaux d’IA, duo local ou entraînement libre</small></span><span class="chev">›</span></a>
   </div>`
   :`<div class="sheet-row"><span class="sheet-lbl">Ambiance (${esc(relCfg(g).label)})</span><div class="theme-grid cols3">${thBtns}</div></div>
   <div class="sheet-row"><span class="sheet-lbl">Chrono</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${TIMERS.map(sec=>`<button class="${SETUP_CFG.timer===sec?'on':''}" data-a="settimer:${sec}">${sec?sec+'s':'Off'}</button>`).join('')}</div></div>
@@ -5361,9 +5696,9 @@ function chat(){
  if(CARD_ROOM!==room){
   CARD_ROOM=room;SEEN_CARDS=new Set();NEW_CARDS=new Map();SEEN_MSGS=new Set();NEW_MSGS=new Map();
   g.msgs.forEach(x=>{
-   if(['card','blackcard','decide','recap','ludo'].includes(x.k))SEEN_CARDS.add(x.id);
-   else if(x.id)SEEN_MSGS.add(x.id);
-  });
+   if(['card','blackcard','decide','recap','ludo','pool'].includes(x.k))SEEN_CARDS.add(x.id);
+  else if(x.id)SEEN_MSGS.add(x.id);
+ });
  }
  const nowTs=Date.now(),activeCardId=g.game?.turn?.cardId||'';
  const isNewCard=id=>{
@@ -5384,7 +5719,12 @@ function chat(){
  const pinEl=$('pin-bar');
  if(pinEl){
   const pinnedDates=sortDates(g.dates.filter(x=>x.pin),g.tz);
-  if(g.ludo&&g.ludo.phase!=='over'){
+  if(g.pool&&g.pool.phase!=='over'){
+   const curPp=g.pool.players[g.pool.turnSeat];
+   const myPoolTurn=curPp?.pid===me;
+   const curPName=g.players.find(x=>x.id===curPp?.pid)?.name||curPp?.name||'l’autre joueur';
+   pinEl.innerHTML=`<button class="pin-strip ludo-strip${myPoolTurn?' my-turn':''}" data-a="view:pool"><span class="pin-strip-l">${ICO.pool}<span class="pin-strip-title">8-Ball Pool · ${myPoolTurn?'À toi de jouer':'Tour de '+esc(curPName)}</span></span><span class="row-act">${myPoolTurn?'Jouer ›':'Ouvrir ›'}</span></button>`;
+  }else if(g.ludo&&g.ludo.phase!=='over'){
    const curLp=g.ludo.players[g.ludo.turnSeat];
    const myLudoTurn=curLp?.pid===me;
    const curLName=g.players.find(x=>x.id===curLp?.pid)?.name||curLp?.name||'l’autre joueur';
@@ -5406,6 +5746,7 @@ function chat(){
  const starSet=new Set(g.moments.map(x=>x.id));
  const favSet=new Set((g.favorites||[]).map(x=>x.text));
  let lastLudoIdx=-1;for(let i=g.msgs.length-1;i>=0;i--){if(g.msgs[i].k==='ludo'){lastLudoIdx=i;break}}
+ let lastPoolIdx=-1;for(let i=g.msgs.length-1;i>=0;i--){if(g.msgs[i].k==='pool'){lastPoolIdx=i;break}}
  const yd=prev(s.t);let last='',h='';
  if(!o)h+=`<div class="inv-strip"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${relIcon(g.relation||'couple')}<span>${esc(g.duoName||rel.label)} · Code <b>${room}</b></span></span><div class="inv-acts"><button class="row-act" data-a="copy">Copier</button><button class="row-act" data-a="shareinvite">Partager</button></div></div>`;
  g.msgs.forEach((m,idx)=>{
@@ -5549,11 +5890,22 @@ function chat(){
    }else{
     h+=`<div class="sysm">${esc(m.t||'Partie de Ludo 2D')}</div>`;
    }
+  }else if(m.k==='pool'){
+   const isCurrentPool=idx===lastPoolIdx&&g.pool&&g.pool.phase!=='over'&&(!m.gameId||m.gameId===g.pool.id);
+   if(isCurrentPool){
+    const curPp=g.pool.players[g.pool.turnSeat];
+    const myTurn=curPp?.pid===me;
+    const curName=g.players.find(x=>x.id===curPp?.pid)?.name||curPp?.name||otherName(g);
+    const subTxt=myTurn?'À toi de jouer':'Tour de '+curName;
+    h+=`<button type="button" class="ludo-chat-card${isNewCard(m.id)?' is-new':''}${myTurn?' my-turn':''}" data-a="view:pool"><span class="ludo-chat-ico">${ICO.pool}</span><span class="ludo-chat-txt"><small>8-Ball Pool · En duo</small><b>${esc(subTxt)}</b></span><span class="ludo-chat-cta">${myTurn?'Jouer':'Ouvrir'} ›</span></button>`;
+   }else{
+    h+=`<div class="sysm">${esc(m.t||'Partie de 8-Ball Pool')}</div>`;
+   }
   }else if(m.k==='recap'){
    const sc=(m.scores||[]).map(x=>`<span><b>${x.score}</b> ${esc(x.name)}</span>`).join('<span>·</span>');
-   const recapLbl=m.game==='ludo'?'Ludo 2D terminé':`Partie terminée · ${m.rounds||0} manches`;
+   const recapLbl=m.game==='ludo'?'Ludo 2D terminé':m.game==='pool'?'8-Ball Pool terminé':`Partie terminée · ${m.rounds||0} manches`;
    const trHtml=(m.trophies||[]).length?`<div class="trophy-strip">${m.trophies.map(tr=>`<div class="trophy-box"><b>${esc(tr.title)}</b><span>${esc(tr.winner)}</span></div>`).join('')}</div>`:'';
-   const shareBtn=m.game==='ludo'?'':`<button class="btn line sm" style="margin-top:6px" data-a="sharerecap:${m.id}">Partager l’image récap</button>`;
+   const shareBtn=(m.game==='ludo'||m.game==='pool')?'':`<button class="btn line sm" style="margin-top:6px" data-a="sharerecap:${m.id}">Partager l’image récap</button>`;
    h+=`<div class="recap-card${isNewCard(m.id)?' is-new':''}"><p class="eyebrow">${recapLbl}</p><p class="q">${esc(m.t)}</p><div class="recap-scores">${sc}</div>${trHtml}${shareBtn}</div>`;
   }else{
    const newSys=isNewMsg(m.id)?' is-new':'';

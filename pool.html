@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="fr" data-studio="obsidian">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f1ec">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#08090c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DUOVA 8-Ball Pool">
+<title>8-Ball Pool — DUOVA</title>
+<meta name="description" content="Billard américain 8-Ball Pool 2D avec physique avancée, effets et jeu en duo intégré à DUOVA.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DUOVA">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="8-Ball Pool — DUOVA">
+<meta property="og:description" content="Billard américain 8-Ball Pool 2D avec physique avancée, effets et jeu en duo intégré à DUOVA.">
+<meta property="og:image" content="/pwa-512x512.png">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="8-Ball Pool — DUOVA">
+<meta name="twitter:description" content="Billard américain 8-Ball Pool 2D avec physique avancée, effets et jeu en duo intégré à DUOVA.">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/pool/pool.css">
+</head>
+<body>
+<div class="studio-shell">
+  <header class="top-bar">
+    <div class="top-left">
+      <a class="back-link" href="/">‹ DUOVA</a>
+      <span class="brand-sep" aria-hidden="true"></span>
+      <span class="brand-name">8-Ball Pool</span>
+    </div>
+
+    <div id="mode-summary" class="mode-summary" aria-live="polite">Vs IA · Club</div>
+
+    <div class="top-actions">
+      <button id="rules-btn" class="hud-btn" type="button">Règles</button>
+      <button id="mute-btn" class="hud-btn mute-btn" type="button" aria-label="Couper le son"><svg class="mute-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg><span class="mute-lbl">Son : On</span></button>
+      <button id="setup-btn" class="hud-btn" type="button">Partie</button>
+    </div>
+  </header>
+
+  <section id="players-bar" class="players-bar" aria-label="Joueurs"></section>
+
+  <main class="stage-wrap">
+    <div id="table-stage" class="table-stage" aria-label="Table de billard 8-Ball Pool"></div>
+  </main>
+
+  <footer id="bottom-dock" class="bottom-dock">
+    <div class="cue-tools">
+      <div class="spin-widget" title="Effet sur la bille blanche (double-clic pour centrer)">
+        <div id="spin-pad" class="spin-pad" role="slider" aria-label="Effet de queue" tabindex="0">
+          <span class="spin-cross-h" aria-hidden="true"></span>
+          <span class="spin-cross-v" aria-hidden="true"></span>
+          <span id="spin-dot" class="spin-dot"></span>
+        </div>
+        <div class="spin-meta">
+          <span id="spin-label" class="spin-label">Centre</span>
+          <button id="spin-reset" class="spin-reset-btn" type="button">Reset</button>
+        </div>
+      </div>
+
+      <div class="power-zone">
+        <div class="status-row">
+          <span id="status-turn" class="status-turn">À vous</span>
+          <span id="status-sub" class="status-sub">Placez la blanche et cassez</span>
+        </div>
+        <div class="power-bar-row">
+          <div class="fine-nudge" role="group" aria-label="Visée fine">
+            <button id="nudge-left" class="nudge-btn" type="button" title="Pivoter à gauche">‹</button>
+            <button id="nudge-right" class="nudge-btn" type="button" title="Pivoter à droite">›</button>
+          </div>
+          <div id="power-track" class="power-track" role="slider" aria-label="Puissance du tir" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+            <div id="power-fill" class="power-fill"></div>
+            <div id="power-cue-thumb" class="power-cue-thumb" aria-hidden="true"></div>
+            <span id="power-text" class="power-text">Glisser pour tirer</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls-zone">
+      <div class="seg-group" role="group" aria-label="Tapis">
+        <button class="seg-btn on" type="button" data-felt="tournament">Tournoi</button>
+        <button class="seg-btn" type="button" data-felt="emerald">Émeraude</button>
+        <button class="seg-btn" type="button" data-felt="burgundy">Bordeaux</button>
+      </div>
+      <div class="seg-group" role="group" aria-label="Finition">
+        <button class="seg-btn on" type="button" data-theme="obsidian">Obsidienne</button>
+        <button class="seg-btn" type="button" data-theme="alabaster">Albâtre</button>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<div id="mode-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mode-modal-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="mode-modal-title" class="modal-title">Nouvelle partie</h2>
+      <button id="close-modal" class="hud-btn" type="button">Fermer</button>
+    </div>
+    <p class="modal-sub">Pour défier votre duo en direct, ouvrez votre salon DUOVA puis « Jouer à deux → Expériences → 8-Ball Pool ».</p>
+    <div id="mode-list" class="mode-list"></div>
+    <div class="modal-prefs">
+      <div class="seg-group" role="group" aria-label="Tapis">
+        <button class="seg-btn on" type="button" data-felt="tournament">Tournoi</button>
+        <button class="seg-btn" type="button" data-felt="emerald">Émeraude</button>
+        <button class="seg-btn" type="button" data-felt="burgundy">Bordeaux</button>
+      </div>
+      <div class="seg-group" role="group" aria-label="Finition">
+        <button class="seg-btn on" type="button" data-theme="obsidian">Obsidienne</button>
+        <button class="seg-btn" type="button" data-theme="alabaster">Albâtre</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="rules-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h2 id="rules-modal-title" class="modal-title">Règles 8-Ball Pool</h2>
+      <button id="close-rules" class="hud-btn" type="button">Fermer</button>
+    </div>
+    <div class="rules-list">
+      <p><b>Casse :</b> Placez la bille blanche derrière la ligne, puis tirez avec puissance. Au moins 4 billes doivent toucher une bande ou une bille doit être empochée.</p>
+      <p><b>Groupes :</b> La table reste ouverte après la casse. La première bille empochée légalement attribue Pleines (1–7) ou Rayées (9–15).</p>
+      <p><b>Effets :</b> Touchez la bille blanche miniature pour appliquer du rétro (bas), du coulé (haut) ou un effet latéral sur les bandes.</p>
+      <p><b>Bille 8 :</b> Une fois toutes vos billes empochées, touchez la poche choisie sur la table pour l’annoncer avant de tirer la noire.</p>
+    </div>
+  </div>
+</div>
+
+<div id="win-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="win-title">
+  <div class="modal-card">
+    <h2 id="win-title" class="modal-title">Victoire</h2>
+    <p id="win-sub" class="modal-sub"></p>
+    <div id="win-stats" class="win-stats"></div>
+    <div class="modal-actions">
+      <button id="win-mode-btn" class="hud-btn modal-sec-btn" type="button">Changer de mode</button>
+      <button id="replay-btn" class="roll-btn" type="button">Rejouer</button>
+    </div>
+  </div>
+</div>
+
+<script src="/duova-telemetry.js"></script>
+<script type="module" src="/pool/main.js"></script>
+</body>
+</html>

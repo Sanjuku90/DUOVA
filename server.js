@@ -5,6 +5,7 @@ import {
   PORT,
   INDEX_HTML_PATH,
   LUDO_HTML_PATH,
+  POOL_HTML_PATH,
   PUBLIC_DIR,
   CONSOLE_HTML_PATH,
   CONSOLE_CSS_PATH,
@@ -95,6 +96,20 @@ function serveLudo(_req, res) {
   }
 }
 
+function servePool(_req, res) {
+  const nonce = crypto.randomBytes(16).toString('base64');
+  security.setAppCsp(res, nonce);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  try {
+    const html = fs
+      .readFileSync(POOL_HTML_PATH, 'utf8')
+      .replace('<script type="module"', `<script type="module" nonce="${nonce}"`);
+    return res.type('html').send(html);
+  } catch {
+    return res.status(500).send('Erreur de chargement.');
+  }
+}
+
 function serveAdmin(_req, res) {
   const nonce = crypto.randomBytes(16).toString('base64');
   security.setAppCsp(res, nonce);
@@ -158,6 +173,8 @@ app.get(`${ADMIN_PATH}/admin.css`, serveConsoleAsset(CONSOLE_CSS_PATH, 'text/css
 app.get(`${ADMIN_PATH}/admin.js`, serveConsoleAsset(CONSOLE_JS_PATH, 'application/javascript'));
 app.get('/ludo', serveLudo);
 app.get('/ludo/', serveLudo);
+app.get('/pool', servePool);
+app.get('/pool/', servePool);
 app.get('/', serveApp);
 app.use(serveApp);
 

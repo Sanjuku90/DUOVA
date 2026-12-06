@@ -1,0 +1,555 @@
+import {
+  AI_LEVELS,
+  applyShot,
+  chooseAICuePlacement,
+  chooseAIShot,
+  createPoolGame,
+  getGroupRemainingCount,
+  needsPocketCall,
+  placeCueBall,
+  setCalledPocket,
+} from './rules.js';
+import { POCKETS, clamp, q4 } from './physics.js';
+import { createPoolBoard2D } from './board2d.js';
+import { renderBallRackHtml } from './duo-bridge.js';
+import {
+  isMuted,
+  playBallHit,
+  playCueStrike,
+  playCushionHit,
+  playFoul,
+  playPocketDrop,
+  playWin,
+  setMuted,
+} from './audio.js';
+import { initLiquidGlass } from '../liquid-glass.js';
+
+function escHtml(val) {
+  return String(val ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[ch]);
+}
+
+const MODES = [
+  { id: 'ai_club', mode: 'ai', aiLevel: 'club', title: 'Vs IA — Club', desc: 'Adversaire tactique équilibré' },
+  { id: 'ai_master', mode: 'ai', aiLevel: 'master', title: 'Vs IA — Maître', desc: 'Visée chirurgicale et placement précis' },
+  { id: 'ai_casual', mode: 'ai', aiLevel: 'casual', title: 'Vs IA — Détente', desc: 'Partie accessible pour s’entraîner' },
+  { id: 'local', mode: 'local', aiLevel: 'club', title: 'Duo local (2 joueurs)', desc: 'Pass & Play sur le même écran' },
+  { id: 'practice', mode: 'practice', aiLevel: 'club', title: 'Entraînement libre', desc: 'Solo · Travailler les effets et trajectoires' },
+];
+
+const els = {
+  stage: document.getElementById('table-stage'),
+  playersBar: document.getElementById('players-bar'),
+  modeSummary: document.getElementById('mode-summary'),
+  bottomDock: document.getElementById('bottom-dock'),
+  spinPad: document.getElementById('spin-pad'),
+  spinDot: document.getElementById('spin-dot'),
+  spinLabel: document.getElementById('spin-label'),
+  spinReset: document.getElementById('spin-reset'),
+  statusTurn: document.getElementById('status-turn'),
+  statusSub: document.getElementById('status-sub'),
+  nudgeLeft: document.getElementById('nudge-left'),
+  nudgeRight: document.getElementById('nudge-right'),
+  powerTrack: document.getElementById('power-track'),
+  powerFill: document.getElementById('power-fill'),
+  powerThumb: document.getElementById('power-cue-thumb'),
+  powerText: document.getElementById('power-text'),
+  muteBtn: document.getElementById('mute-btn'),
+  rulesBtn: document.getElementById('rules-btn'),
+  setupBtn: document.getElementById('setup-btn'),
+  modal: document.getElementById('mode-modal'),
+  modeList: document.getElementById('mode-list'),
+  closeModal: document.getElementById('close-modal'),
+  rulesModal: document.getElementById('rules-modal'),
+  closeRules: document.getElementById('close-rules'),
+  winModal: document.getElementById('win-modal'),
+  winTitle: document.getElementById('win-title'),
+  winSub: document.getElementById('win-sub'),
+  winStats: document.getElementById('win-stats'),
+  winModeBtn: document.getElementById('win-mode-btn'),
+  replayBtn: document.getElementById('replay-btn'),
+};
+
+const savedName = (() => {
+  try { return (localStorage.getItem('aov_name') || '').trim(); } catch { return ''; }
+})();
+const savedDesign = (() => {
+  try { return localStorage.getItem('aov_design') === 'classic' ? 'classic' : 'glass'; } catch { return 'glass'; }
+})();
+document.documentElement.dataset.design = savedDesign;
+
+let currentModeId = 'ai_club';
+let currentTheme = 'obsidian';
+let currentFelt = 'tournament';
+let game = createPoolGame({ mode: 'ai', aiLevel: 'club', playerNames: [savedName || 'Vous', 'IA (Club)'] });
+let busy = false;
+let aiTimer = 0;
+let spinX = 0;
+let spinY = 0;
+let currentPower = 0;
+let spaceChargeId = 0;
+let lastTurnKey = '';
+
+function syncThemeColor() {
+  const tc = savedDesign === 'classic'
+    ? (currentTheme === 'alabaster' ? '#f7f6f3' : '#101012')
+    : (currentTheme === 'alabaster' ? '#f3f1ec' : '#08090c');
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', tc));
+}
+syncThemeColor();
+
+initLiquidGlass({
+  isActive: () => document.documentElement.dataset.design !== 'classic',
+  isDark: () => currentTheme !== 'alabaster',
+  rules: [
+    { selector: '.modal-card', profile: 'pop' },
+    { selector: '.hud-btn', profile: 'pill' },
+    { selector: '.top-bar, .bottom-dock, .pcard, .seg-group', profile: 'bar' },
+  ],
+});
+
+const boardApi = createPoolBoard2D(els.stage, {
+  onCallPocket: (pocketId) => {
+    if (busy || game.phase === 'over') return;
+    if (setCalledPocket(game, pocketId)) {
+      const pk = POCKETS[pocketId];
+      boardApi.showCallout(`Poche annoncée : ${pk?.label || ''}`);
+      renderHud();
+    }
+  },
+  onPlaceCue: (x, y) => {
+    placeCueBall(game, x, y);
+    renderHud();
+  },
+  onSound: (kind, intensity) => {
+    if (kind === 'cue') playCueStrike(intensity);
+    else if (kind === 'ball') playBallHit(intensity);
+    else if (kind === 'rail') playCushionHit(intensity);
+    else if (kind === 'pocket') playPocketDrop();
+  },
+});
+
+function formatSpinLabel(x, y) {
+  const parts = [];
+  if (y > 0.22) parts.push('Coulé');
+  else if (y < -0.22) parts.push('Rétro');
+  if (x < -0.22) parts.push('Gauche');
+  else if (x > 0.22) parts.push('Droite');
+  return parts.length ? parts.join(' · ') : 'Centre';
+}
+
+function updateSpinUi() {
+  const pctX = 50 + spinX * 36;
+  const pctY = 50 - spinY * 36;
+  els.spinDot.style.left = `${pctX}%`;
+  els.spinDot.style.top = `${pctY}%`;
+  els.spinLabel.textContent = formatSpinLabel(spinX, spinY);
+  boardApi.setSpin(spinX, spinY);
+}
+
+function updatePowerUi(val) {
+  currentPower = clamp(val, 0, 1);
+  const pct = Math.round(currentPower * 100);
+  els.powerFill.style.width = `${pct}%`;
+  const trackW = els.powerTrack.clientWidth || 160;
+  const maxMove = Math.max(0, trackW - 26);
+  els.powerThumb.style.transform = `translateX(${Math.round(currentPower * maxMove)}px)`;
+  els.powerTrack.setAttribute('aria-valuenow', String(pct));
+  if (pct === 0) {
+    els.powerText.textContent = 'Glisser pour tirer';
+  } else if (pct < 6) {
+    els.powerText.textContent = 'Relâcher pour annuler';
+  } else {
+    const tag = pct < 32 ? 'Doux' : pct < 66 ? 'Contrôlé' : pct < 88 ? 'Puissant' : 'Casse';
+    els.powerText.textContent = `${pct}% · ${tag}`;
+  }
+  boardApi.setPullPower(currentPower);
+}
+
+function renderPlayers() {
+  const list = game.mode === 'practice' ? [game.players[0]] : game.players;
+  els.playersBar.style.gridTemplateColumns = list.length === 1 ? 'minmax(0,1fr)' : 'repeat(2, minmax(0,1fr))';
+  els.playersBar.innerHTML = list
+    .map((p) => {
+      const active = game.phase !== 'over' && game.turnSeat === p.seatIdx;
+      const rem = p.group ? getGroupRemainingCount(game.balls, p.group) : 7;
+      let stateText = 'En attente';
+      if (game.phase === 'over' && game.winnerSeat === p.seatIdx) stateText = 'Vainqueur';
+      else if (active) {
+        if (p.isAI) stateText = 'Réfléchit…';
+        else if (game.phase === 'place') stateText = 'Bille en main';
+        else if (needsPocketCall(game, p.seatIdx) && game.calledPocket === null) stateText = 'Annoncer poche';
+        else stateText = 'À vous';
+      } else if (p.isAI) {
+        stateText = `IA · ${AI_LEVELS[game.aiLevel]?.label || 'Club'}`;
+      }
+
+      const grpText = p.group
+        ? `${p.group === 'solids' ? 'Pleines 1–7' : 'Rayées 9–15'} · ${rem} rest.`
+        : 'Table ouverte';
+
+      return `<div class="pcard${active ? ' on' : ''}">
+        <div class="pcard-meta">
+          <div class="pcard-top">
+            <span class="pcard-name">${escHtml(p.name)}</span>
+            <span class="pcard-state">${escHtml(stateText)}</span>
+          </div>
+          <span class="pcard-grp">${escHtml(grpText)}</span>
+        </div>
+        ${renderBallRackHtml(game.balls, p.group)}
+      </div>`;
+    })
+    .join('');
+}
+
+function renderHud(extraSync = {}) {
+  renderPlayers();
+  const modeMeta = MODES.find((m) => m.id === currentModeId);
+  if (els.modeSummary && modeMeta) els.modeSummary.textContent = modeMeta.title;
+
+  const cur = game.players[game.turnSeat];
+  const canPlay = !busy && game.phase !== 'over' && cur && !cur.isAI;
+  const mustCall = canPlay && needsPocketCall(game, game.turnSeat) && game.calledPocket === null;
+
+  els.bottomDock.classList.toggle('my-turn', canPlay);
+  els.powerTrack.classList.toggle('disabled', !canPlay || mustCall);
+  els.nudgeLeft.disabled = !canPlay;
+  els.nudgeRight.disabled = !canPlay;
+
+  if (game.phase === 'over') {
+    const champ = game.players[game.winnerSeat];
+    els.statusTurn.textContent = `${champ.name} remporte la partie`;
+    els.statusSub.textContent = game.winReason;
+    els.winTitle.textContent = `${champ.name} gagne`;
+    els.winSub.textContent = game.winReason;
+    els.winStats.innerHTML = game.players
+      .slice(0, game.mode === 'practice' ? 1 : 2)
+      .map(
+        (pl) => `<div class="wstat"><small>${escHtml(pl.name)}</small><b>${pl.stats.pots} billes · série max ${pl.stats.maxStreak} · ${pl.stats.fouls} faute${pl.stats.fouls > 1 ? 's' : ''}</b></div>`
+      )
+      .join('');
+    els.winModal.classList.add('open');
+  } else if (cur.isAI) {
+    els.statusTurn.textContent = `Tour de ${cur.name}`;
+    els.statusSub.textContent = game.lastEvent;
+  } else if (mustCall) {
+    els.statusTurn.textContent = `${cur.name} · Annoncer une poche`;
+    els.statusSub.textContent = 'Touchez une des 6 poches dorées pour la bille 8';
+  } else if (game.phase === 'place') {
+    els.statusTurn.textContent = `${cur.name} · Bille en main`;
+    els.statusSub.textContent = game.ballInHandBehindHead
+      ? 'Déplacez la blanche derrière la ligne puis tirez'
+      : 'Placez la bille blanche où vous voulez sur le tapis';
+  } else {
+    els.statusTurn.textContent = `${cur.name} · Tour ${game.turnCount}`;
+    els.statusSub.textContent = game.lastEvent;
+  }
+
+  const turnKey = `${game.seq}:${game.turnSeat}`;
+  const shouldAutoAim = !busy && turnKey !== lastTurnKey;
+  lastTurnKey = turnKey;
+
+  boardApi.syncState(game, {
+    canInteract: canPlay,
+    spinX,
+    spinY,
+    autoAim: shouldAutoAim,
+    ...extraSync,
+  });
+}
+
+function executeShot(params) {
+  if (busy || game.phase === 'over') return;
+  if (needsPocketCall(game, game.turnSeat) && !Number.isInteger(params.calledPocket ?? game.calledPocket)) {
+    boardApi.showCallout('Annoncez d’abord une poche sur la table');
+    return;
+  }
+
+  const res = applyShot(game, params);
+  if (!res.ok) return;
+
+  busy = true;
+  updatePowerUi(0);
+
+  renderHud({
+    animateShot: game.lastShot,
+    onShotSettled: () => {
+      busy = false;
+      if (res.foulReason) {
+        playFoul();
+        boardApi.showCallout(`Faute : ${res.foulReason}`);
+      } else if (res.groupClaimed) {
+        boardApi.showCallout(res.groupClaimed === 'solids' ? 'Pleines (1–7) attribuées' : 'Rayées (9–15) attribuées');
+      }
+      if (res.gameOver) {
+        playWin();
+        window.DUOVA_TELEMETRY?.track('pool_standalone_win', { mode: currentModeId, turns: game.turnCount }, 'game', 'info');
+      }
+      spinX = 0;
+      spinY = 0;
+      updateSpinUi();
+      renderHud();
+      scheduleAI();
+    },
+  });
+}
+
+function scheduleAI() {
+  clearTimeout(aiTimer);
+  if (game.phase === 'over') return;
+  const cur = game.players[game.turnSeat];
+  if (!cur || !cur.isAI) return;
+
+  aiTimer = window.setTimeout(() => {
+    if (game.phase === 'place' && game.ballInHand) {
+      const spot = chooseAICuePlacement(game);
+      placeCueBall(game, spot.x, spot.y);
+      renderHud();
+    }
+    const shot = chooseAIShot(game);
+    if (!shot) return;
+    boardApi.setAimAngle(shot.angle);
+    if (Number.isInteger(shot.calledPocket)) {
+      setCalledPocket(game, shot.calledPocket);
+    }
+    aiTimer = window.setTimeout(() => {
+      executeShot(shot);
+    }, 520);
+  }, 620);
+}
+
+// Spin Pad Interaction
+let spinDragging = false;
+function applySpinFromEvent(e) {
+  const r = els.spinPad.getBoundingClientRect();
+  const nx = clamp(((e.clientX - r.left) / (r.width || 1) - 0.5) * 2.4, -1, 1);
+  const ny = clamp((0.5 - (e.clientY - r.top) / (r.height || 1)) * 2.4, -1, 1);
+  const mag = Math.hypot(nx, ny);
+  spinX = q4(mag > 1 ? nx / mag : nx);
+  spinY = q4(mag > 1 ? ny / mag : ny);
+  updateSpinUi();
+}
+els.spinPad.addEventListener('pointerdown', (e) => {
+  spinDragging = true;
+  els.spinPad.setPointerCapture(e.pointerId);
+  applySpinFromEvent(e);
+});
+els.spinPad.addEventListener('pointermove', (e) => {
+  if (spinDragging) applySpinFromEvent(e);
+});
+els.spinPad.addEventListener('pointerup', () => { spinDragging = false; });
+els.spinPad.addEventListener('pointercancel', () => { spinDragging = false; });
+els.spinPad.addEventListener('dblclick', () => {
+  spinX = 0; spinY = 0; updateSpinUi();
+});
+els.spinReset.addEventListener('click', () => {
+  spinX = 0; spinY = 0; updateSpinUi();
+});
+
+// Power Pull Track Interaction
+let powerDragging = false;
+function powerFromEvent(e) {
+  const r = els.powerTrack.getBoundingClientRect();
+  return clamp((e.clientX - r.left) / (r.width || 1), 0, 1);
+}
+els.powerTrack.addEventListener('pointerdown', (e) => {
+  const cur = game.players[game.turnSeat];
+  if (busy || game.phase === 'over' || !cur || cur.isAI) return;
+  if (needsPocketCall(game, game.turnSeat) && game.calledPocket === null) {
+    boardApi.showCallout('Touchez une poche pour l’annoncer');
+    return;
+  }
+  powerDragging = true;
+  els.powerTrack.setPointerCapture(e.pointerId);
+  updatePowerUi(powerFromEvent(e));
+});
+els.powerTrack.addEventListener('pointermove', (e) => {
+  if (!powerDragging) return;
+  updatePowerUi(powerFromEvent(e));
+});
+function releasePowerDrag() {
+  if (!powerDragging) return;
+  powerDragging = false;
+  const p = currentPower;
+  if (p >= 0.06) {
+    executeShot({
+      angle: boardApi.getAimAngle(),
+      power: p,
+      spinX,
+      spinY,
+      calledPocket: game.calledPocket,
+    });
+  } else {
+    updatePowerUi(0);
+  }
+}
+els.powerTrack.addEventListener('pointerup', releasePowerDrag);
+els.powerTrack.addEventListener('pointercancel', () => {
+  powerDragging = false;
+  updatePowerUi(0);
+});
+
+// Fine Aim Nudge Buttons
+els.nudgeLeft.addEventListener('click', () => {
+  if (!busy && game.phase !== 'over') boardApi.nudgeAim(-0.008);
+});
+els.nudgeRight.addEventListener('click', () => {
+  if (!busy && game.phase !== 'over') boardApi.nudgeAim(0.008);
+});
+
+function renderModeOptions() {
+  els.modeList.innerHTML = MODES.map(
+    (m) => `<button class="mode-opt${currentModeId === m.id ? ' on' : ''}" data-mode="${escHtml(m.id)}">
+      <span><b>${escHtml(m.title)}</b><small>${escHtml(m.desc)}</small></span>
+      <span class="mode-opt-tag">${currentModeId === m.id ? 'Actif' : 'Choisir'}</span>
+    </button>`
+  ).join('');
+}
+
+function startNewGame(modeId) {
+  const cfg = MODES.find((m) => m.id === modeId) || MODES[0];
+  currentModeId = cfg.id;
+  clearTimeout(aiTimer);
+  busy = false;
+  spinX = 0;
+  spinY = 0;
+  updateSpinUi();
+  updatePowerUi(0);
+  els.winModal.classList.remove('open');
+  els.modal.classList.remove('open');
+
+  const p1 = savedName || (cfg.mode === 'local' ? 'Joueur 1' : 'Vous');
+  const p2 = cfg.mode === 'ai'
+    ? `IA (${AI_LEVELS[cfg.aiLevel]?.label || 'Club'})`
+    : cfg.mode === 'local'
+      ? 'Joueur 2'
+      : 'Solo';
+  game = createPoolGame({ mode: cfg.mode, aiLevel: cfg.aiLevel, playerNames: [p1, p2] });
+  lastTurnKey = '';
+  window.DUOVA_TELEMETRY?.track('pool_standalone_start', { mode: modeId }, 'game', 'info');
+  renderModeOptions();
+  renderHud();
+  scheduleAI();
+}
+
+els.muteBtn.addEventListener('click', () => {
+  setMuted(!isMuted());
+  const muted = isMuted();
+  els.muteBtn.innerHTML = muted
+    ? '<svg class="mute-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg><span class="mute-lbl">Son : Off</span>'
+    : '<svg class="mute-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg><span class="mute-lbl">Son : On</span>';
+  els.muteBtn.setAttribute('aria-label', muted ? 'Activer le son' : 'Couper le son');
+});
+els.rulesBtn.addEventListener('click', () => els.rulesModal.classList.add('open'));
+els.closeRules.addEventListener('click', () => els.rulesModal.classList.remove('open'));
+els.rulesModal.addEventListener('click', (e) => {
+  if (e.target === els.rulesModal) els.rulesModal.classList.remove('open');
+});
+els.setupBtn.addEventListener('click', () => {
+  renderModeOptions();
+  els.modal.classList.add('open');
+});
+els.closeModal.addEventListener('click', () => els.modal.classList.remove('open'));
+els.modal.addEventListener('click', (e) => {
+  if (e.target === els.modal) els.modal.classList.remove('open');
+});
+els.modeList.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-mode]');
+  if (btn) startNewGame(btn.dataset.mode);
+});
+els.replayBtn.addEventListener('click', () => startNewGame(currentModeId));
+els.winModeBtn.addEventListener('click', () => {
+  els.winModal.classList.remove('open');
+  renderModeOptions();
+  els.modal.classList.add('open');
+});
+
+document.querySelectorAll('[data-theme]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentTheme = btn.dataset.theme;
+    document.documentElement.setAttribute('data-studio', currentTheme);
+    syncThemeColor();
+    document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('on', b.dataset.theme === currentTheme));
+    boardApi.setStudioTheme(currentTheme);
+  });
+});
+
+document.querySelectorAll('[data-felt]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    currentFelt = btn.dataset.felt;
+    document.querySelectorAll('[data-felt]').forEach((b) => b.classList.toggle('on', b.dataset.felt === currentFelt));
+    boardApi.setFeltTheme(currentFelt);
+  });
+});
+
+// Keyboard shortcuts: Left/Right fine aim, Space hold-and-release power shot
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    els.modal.classList.remove('open');
+    els.rulesModal.classList.remove('open');
+    return;
+  }
+  const cur = game.players[game.turnSeat];
+  if (busy || game.phase === 'over' || !cur || cur.isAI) return;
+  if (els.modal.classList.contains('open') || els.rulesModal.classList.contains('open') || els.winModal.classList.contains('open')) return;
+
+  if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    boardApi.nudgeAim(e.shiftKey ? -0.004 : -0.02);
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    boardApi.nudgeAim(e.shiftKey ? 0.004 : 0.02);
+  } else if (e.code === 'Space' && !e.repeat) {
+    e.preventDefault();
+    if (needsPocketCall(game, game.turnSeat) && game.calledPocket === null) {
+      boardApi.showCallout('Annoncez d’abord une poche sur la table');
+      return;
+    }
+    let dir = 1;
+    let p = 0.08;
+    updatePowerUi(p);
+    clearInterval(spaceChargeId);
+    spaceChargeId = window.setInterval(() => {
+      p += dir * 0.026;
+      if (p >= 1) { p = 1; dir = -1; }
+      else if (p <= 0.08) { p = 0.08; dir = 1; }
+      updatePowerUi(p);
+    }, 16);
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space' && spaceChargeId) {
+    e.preventDefault();
+    clearInterval(spaceChargeId);
+    spaceChargeId = 0;
+    const p = currentPower;
+    if (p >= 0.06) {
+      executeShot({
+        angle: boardApi.getAimAngle(),
+        power: p,
+        spinX,
+        spinY,
+        calledPocket: game.calledPocket,
+      });
+    } else {
+      updatePowerUi(0);
+    }
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  clearTimeout(aiTimer);
+  clearInterval(spaceChargeId);
+  boardApi.dispose();
+});
+
+renderModeOptions();
+updateSpinUi();
+updatePowerUi(0);
+renderHud();

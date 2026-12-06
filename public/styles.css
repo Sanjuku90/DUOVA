@@ -157,7 +157,9 @@ body::after{
 html:has(main.chat),
 body:has(main.chat),
 html:has(main.ludo-duo),
-body:has(main.ludo-duo){
+body:has(main.ludo-duo),
+html:has(main.pool-duo),
+body:has(main.pool-duo){
   height:100%;
   min-height:0;
   overflow:hidden;
@@ -3030,6 +3032,7 @@ main.ludo-duo{
   height:100dvh;
   max-height:100dvh;
   display:grid;
+  grid-template-columns:minmax(0,1fr);
   grid-template-rows:auto auto minmax(0,1fr) auto;
   gap:10px;
   padding:calc(10px + env(safe-area-inset-top,0px)) 14px max(14px,env(safe-area-inset-bottom,14px));
@@ -3110,7 +3113,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 
 .ludo-pleft{display:flex;align-items:center;gap:9px;min-width:0}
 .ludo-token-dot{width:14px;height:14px;border-radius:50%;flex:none;box-shadow:inset 0 2px 3px rgba(255,255,255,.45),0 1px 4px rgba(0,0,0,.35)}
-.ludo-pmeta{display:grid;gap:1px;min-width:0}
+.ludo-pmeta{display:grid;grid-template-columns:minmax(0,1fr);gap:1px;min-width:0}
 .ludo-pname{font-size:13.5px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ludo-ptag{font-size:11.5px;color:var(--muted);line-height:1.2;white-space:nowrap}
 .ludo-pcard.on .ludo-ptag{color:var(--gold);font-weight:600}
@@ -3224,7 +3227,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 @keyframes dieHop{0%{transform:translateY(0) scale(1)}42%{transform:translateY(-8px) scale(1.14)}100%{transform:translateY(0) scale(1)}}
 @keyframes dieTumble{0%{transform:rotateX(0deg) rotateY(0deg) rotateZ(0deg)}100%{transform:rotateX(360deg) rotateY(540deg) rotateZ(180deg)}}
 
-.ludo-dinfo{flex:1;min-width:0;display:grid;gap:2px}
+.ludo-dinfo{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
 .ludo-dtitle{font-size:13.5px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ludo-dsub{font-size:12px;color:var(--muted);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ludo-dock .btn{width:auto;min-height:40px;padding:0 16px;font-size:13.5px;border-radius:999px;flex:none}
@@ -3238,6 +3241,264 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   .ludo-stage{width:min(100%,calc(100dvh - 242px),440px);border-radius:22px}
   .ludo-pcard{padding:8px 10px}
   .ludo-pips{display:none}
+}
+
+/* 8-Ball Pool Duo Integrated View */
+main.pool-duo{
+  position:fixed;
+  inset:0;
+  margin:0 auto;
+  width:100%;
+  max-width:980px;
+  height:100dvh;
+  max-height:100dvh;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto auto minmax(0,1fr) auto;
+  gap:8px;
+  padding:calc(10px + env(safe-area-inset-top,0px)) 14px max(12px,env(safe-area-inset-bottom,12px));
+  overflow:hidden;
+  background:var(--bg);
+}
+
+main.pool-duo>.top{
+  padding:4px 8px 4px 12px;
+  min-height:46px;
+}
+main.pool-duo>.top .nav-back{font-size:15px;min-height:38px;font-weight:600}
+main.pool-duo>.top .top-title{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:18px;letter-spacing:-.02em}
+main.pool-duo>.top .top-acts{display:flex;align-items:center;gap:6px}
+
+main.pool-duo .ludo-icon-btn{
+  width:36px;
+  height:36px;
+  border-radius:999px;
+  border:1px solid var(--border);
+  background:var(--surface-2);
+  box-shadow:var(--spec-top);
+  color:var(--text);
+  display:grid;
+  place-items:center;
+  cursor:pointer;
+  transition:border-color .15s ease,transform .14s var(--ease-out);
+}
+main.pool-duo .ludo-icon-btn:active{transform:scale(.92)}
+
+main.pool-duo .ludo-txt-btn{
+  height:36px;
+  padding:0 13px;
+  border-radius:999px;
+  border:1px solid var(--border);
+  background:var(--surface-2);
+  box-shadow:var(--spec-top);
+  color:var(--text);
+  font:600 12.5px/1 inherit;
+  cursor:pointer;
+  white-space:nowrap;
+  transition:border-color .15s ease,transform .14s var(--ease-out);
+}
+main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
+@media (hover:hover) and (pointer:fine){
+  main.pool-duo .ludo-icon-btn:hover,
+  main.pool-duo .ludo-txt-btn:hover{border-color:var(--gold)}
+}
+
+.pool-pcard{padding:8px 12px}
+.pool-rack{display:inline-flex;align-items:center;gap:3px;flex:none}
+.pool-rack-open{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.pool-mini-ball{
+  width:17px;
+  height:17px;
+  border-radius:50%;
+  display:grid;
+  place-items:center;
+  font-size:8.5px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  color:#14151a;
+  background:radial-gradient(circle at 32% 30%,#ffffff 0%,var(--bhi) 26%,var(--bcol) 80%);
+  box-shadow:inset 0 -2px 3px rgba(0,0,0,.38),0 1px 3px rgba(0,0,0,.28);
+  border:1px solid rgba(255,255,255,.16);
+  transition:opacity .2s ease,transform .2s ease;
+}
+.pool-mini-ball.stripe{
+  background:linear-gradient(to bottom,#f6f3ea 0%,#f6f3ea 22%,var(--bcol) 23%,var(--bcol) 77%,#f6f3ea 78%,#f6f3ea 100%);
+}
+.pool-mini-ball.eight{
+  color:#f6f3ea;
+  background:radial-gradient(circle at 32% 30%,#52525b,#14151a 75%);
+}
+.pool-mini-ball.potted{
+  opacity:.22;
+  transform:scale(.84);
+  filter:grayscale(.5);
+}
+
+.pool-stage-wrap{
+  min-width:0;
+  min-height:0;
+  width:100%;
+  height:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+}
+.pool-stage{
+  position:relative;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+  user-select:none;
+  -webkit-user-select:none;
+}
+
+.pool-dock{
+  background:var(--glass-hi);
+  backdrop-filter:var(--blur);
+  -webkit-backdrop-filter:var(--blur);
+  border:1px solid var(--border);
+  box-shadow:var(--spec-top),var(--spec-rim),var(--lift);
+  border-radius:20px;
+  padding:9px 12px;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  transition:border-color .18s ease;
+}
+.pool-dock.my-turn{border-color:color-mix(in srgb,var(--gold) 55%,var(--border))}
+.pool-dock .btn{width:auto;min-height:38px;padding:0 16px;font-size:13.5px;border-radius:999px;flex:none}
+.pool-dock.ask{flex-direction:column;align-items:stretch;gap:9px}
+.pool-felt-seg{width:100%}
+
+.pool-spin-wrap{flex:none;display:flex;align-items:center}
+.pool-spin-pad{
+  width:48px;
+  height:48px;
+  border-radius:50%;
+  position:relative;
+  cursor:crosshair;
+  touch-action:none;
+  background:radial-gradient(circle at 34% 32%,#ffffff 0%,#f1ede2 65%,#c7c0ae 100%);
+  border:1px solid rgba(0,0,0,.26);
+  box-shadow:inset 0 -3px 6px rgba(0,0,0,.25),0 3px 10px rgba(0,0,0,.22);
+}
+.pool-spin-pad::before,
+.pool-spin-pad::after{
+  content:"";
+  position:absolute;
+  background:rgba(20,22,28,.16);
+  pointer-events:none;
+}
+.pool-spin-pad::before{left:7px;right:7px;top:50%;height:1px}
+.pool-spin-pad::after{top:7px;bottom:7px;left:50%;width:1px}
+.pool-spin-dot{
+  position:absolute;
+  left:50%;
+  top:50%;
+  width:10px;
+  height:10px;
+  border-radius:50%;
+  background:#dc2626;
+  border:1.5px solid #ffffff;
+  box-shadow:0 1px 3px rgba(0,0,0,.42);
+  transform:translate(-50%,-50%);
+  pointer-events:none;
+}
+
+.pool-dock-mid{
+  flex:1;
+  min-width:0;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:4px;
+}
+.pool-nudge-row{
+  display:flex;
+  align-items:center;
+  gap:4px;
+}
+.pool-nudge{
+  height:26px;
+  min-width:30px;
+  padding:0 8px;
+  border-radius:8px;
+  border:1px solid var(--border);
+  background:var(--surface-2);
+  color:var(--text);
+  font:600 13px/1 inherit;
+  cursor:pointer;
+}
+.pool-nudge-c{font-size:11px;font-weight:600;color:var(--muted)}
+.pool-nudge:active:not(:disabled){transform:scale(.94)}
+.pool-nudge:disabled{opacity:.45;cursor:default}
+
+.pool-power-box{
+  width:min(210px,38vw);
+  flex:none;
+}
+.pool-power-track{
+  position:relative;
+  width:100%;
+  height:40px;
+  border-radius:12px;
+  border:1px solid var(--border);
+  background:var(--surface);
+  overflow:hidden;
+  cursor:ew-resize;
+  touch-action:none;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.pool-power-track.disabled{opacity:.44;cursor:default}
+.pool-power-fill{
+  position:absolute;
+  left:0;
+  top:0;
+  bottom:0;
+  width:0%;
+  background:linear-gradient(90deg,#38d399 0%,#eab308 58%,#f05a52 100%);
+  opacity:.86;
+  pointer-events:none;
+}
+.pool-power-thumb{
+  position:absolute;
+  left:6px;
+  top:5px;
+  bottom:5px;
+  width:13px;
+  border-radius:5px;
+  background:linear-gradient(180deg,#f3dcb5,#c89756);
+  border:1px solid rgba(0,0,0,.3);
+  box-shadow:0 2px 6px rgba(0,0,0,.35);
+  pointer-events:none;
+  transform:translateX(0);
+}
+.pool-power-text{
+  position:relative;
+  z-index:2;
+  font-size:11.5px;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+  color:var(--text);
+  text-shadow:0 1px 3px rgba(0,0,0,.45);
+  pointer-events:none;
+}
+
+@media (max-width:640px){
+  main.pool-duo{padding:calc(4px + env(safe-area-inset-top,0px)) 6px max(6px,env(safe-area-inset-bottom,6px));gap:5px}
+  main.pool-duo>.top{min-height:38px}
+  .pool-pcard{padding:5px 9px}
+  .pool-rack{display:none}
+  .pool-dock{flex-wrap:wrap;gap:6px;padding:6px 9px;border-radius:16px}
+  .pool-spin-pad{width:38px;height:38px}
+  .pool-power-track{height:34px}
+  .pool-power-box{width:100%;flex-basis:100%}
 }
 
 /* Creation Sheet, Experiences, Stats & Subviews */
@@ -3613,7 +3874,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 /* ==========================================================================
    Liquid Glass (iOS 26 Authentique) — Navigation, Contrôles, Menus & Modales
    ========================================================================== */
-:root:not([data-design="classic"]) main:not(.chat):not(.ludo-duo)>.top{
+:root:not([data-design="classic"]) main:not(.chat):not(.ludo-duo):not(.pool-duo)>.top{
   position:sticky;
   top:calc(10px + env(safe-area-inset-top,0px));
   z-index:25;
@@ -3622,7 +3883,8 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root:not([data-design="classic"]) .top,
 :root:not([data-design="classic"]) .onb-top,
 :root:not([data-design="classic"]) main.chat>.top,
-:root:not([data-design="classic"]) main.ludo-duo>.top{
+:root:not([data-design="classic"]) main.ludo-duo>.top,
+:root:not([data-design="classic"]) main.pool-duo>.top{
   background:transparent;
   background-image:none;
   backdrop-filter:none;
@@ -3719,6 +3981,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root:not([data-design="classic"]) .seg,
 :root:not([data-design="classic"]) .recbar,
 :root:not([data-design="classic"]) .ludo-dock,
+:root:not([data-design="classic"]) .pool-dock,
 :root:not([data-design="classic"]) .ludo-pcard,
 :root:not([data-design="classic"]) .rchip,
 :root:not([data-design="classic"]) .kbtn:not(.ghost),
@@ -3740,6 +4003,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root:not([data-design="classic"]) .btn.line,
 :root:not([data-design="classic"]) .recbar,
 :root:not([data-design="classic"]) .ludo-dock,
+:root:not([data-design="classic"]) .pool-dock,
 :root:not([data-design="classic"]) .ludo-pcard:not(.on),
 :root:not([data-design="classic"]) .rchip,
 :root:not([data-design="classic"]) .kbtn:not(.ghost),
@@ -3802,6 +4066,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root:not([data-design="classic"]) .seg::before,
 :root:not([data-design="classic"]) .recbar::before,
 :root:not([data-design="classic"]) .ludo-dock::before,
+:root:not([data-design="classic"]) .pool-dock::before,
 :root:not([data-design="classic"]) .ludo-pcard:not(.on)::before,
 :root:not([data-design="classic"]) .rchip::before,
 :root:not([data-design="classic"]) .kbtn:not(.ghost)::before,
@@ -4241,7 +4506,8 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root[data-design="classic"] .top,
 :root[data-design="classic"] .onb-top,
 :root[data-design="classic"] main.chat>.top,
-:root[data-design="classic"] main.ludo-duo>.top{
+:root[data-design="classic"] main.ludo-duo>.top,
+:root[data-design="classic"] main.pool-duo>.top{
   background:transparent;
   background-image:none;
   backdrop-filter:none;
@@ -4280,7 +4546,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 
 :root[data-design="classic"] .ico-btn,
 :root[data-design="classic"] main.ludo-duo .ludo-icon-btn,
-:root[data-design="classic"] main.ludo-duo .ludo-txt-btn{
+:root[data-design="classic"] main.ludo-duo .ludo-txt-btn,
+:root[data-design="classic"] main.pool-duo .ludo-icon-btn,
+:root[data-design="classic"] main.pool-duo .ludo-txt-btn{
   background:var(--card-bg);
   backdrop-filter:none;
   -webkit-backdrop-filter:none;
@@ -4294,7 +4562,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 @media (hover:hover) and (pointer:fine){
   :root[data-design="classic"] .ico-btn:hover,
   :root[data-design="classic"] main.ludo-duo .ludo-icon-btn:hover,
-  :root[data-design="classic"] main.ludo-duo .ludo-txt-btn:hover{
+  :root[data-design="classic"] main.ludo-duo .ludo-txt-btn:hover,
+  :root[data-design="classic"] main.pool-duo .ludo-icon-btn:hover,
+  :root[data-design="classic"] main.pool-duo .ludo-txt-btn:hover{
     border-color:var(--border-strong);
     background:var(--card-bg-2);
   }
@@ -4302,7 +4572,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 
 :root[data-design="classic"] .ico-btn:active,
 :root[data-design="classic"] main.ludo-duo .ludo-icon-btn:active,
-:root[data-design="classic"] main.ludo-duo .ludo-txt-btn:active{
+:root[data-design="classic"] main.ludo-duo .ludo-txt-btn:active,
+:root[data-design="classic"] main.pool-duo .ludo-icon-btn:active,
+:root[data-design="classic"] main.pool-duo .ludo-txt-btn:active{
   transform:scale(.95);
 }
 
@@ -4395,7 +4667,8 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root[data-design="classic"] .gage-note,
 :root[data-design="classic"] .ludo-chat-card,
 :root[data-design="classic"] .ludo-pcard,
-:root[data-design="classic"] .ludo-dock{
+:root[data-design="classic"] .ludo-dock,
+:root[data-design="classic"] .pool-dock{
   background:var(--card-bg);
   background-image:none;
   backdrop-filter:none;
@@ -5133,6 +5406,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
 
 :root[data-design="classic"] .splash,
 :root[data-design="classic"] main.ludo-duo,
+:root[data-design="classic"] main.pool-duo,
 :root[data-design="classic"] .lock-overlay{
   background:var(--bg);
   backdrop-filter:none;
@@ -5213,7 +5487,7 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
     --blur:none;
     --blur-soft:none;
   }
-  .top,.onb-top,.home-acts,.panel,.repbar,.recbar,.pin-strip,.ritual-strip,.inv-strip,.menu,.plus-pop,.rpick,.sheet-bg,.sheet-card,.modal-bg,.modal-card,.pill,.ico-btn,.btn.line,.scroll-down,.swipe-badge,.ludo-pcard,.ludo-dock,.rchip,.kbtn,.lock-overlay,.priv-blur,#toast{
+  .top,.onb-top,.home-acts,.panel,.repbar,.recbar,.pin-strip,.ritual-strip,.inv-strip,.menu,.plus-pop,.rpick,.sheet-bg,.sheet-card,.modal-bg,.modal-card,.pill,.ico-btn,.btn.line,.scroll-down,.swipe-badge,.ludo-pcard,.ludo-dock,.pool-dock,.rchip,.kbtn,.lock-overlay,.priv-blur,#toast{
     backdrop-filter:none !important;
     -webkit-backdrop-filter:none !important;
   }

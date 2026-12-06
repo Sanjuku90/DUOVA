@@ -43,4 +43,37 @@ test('sécurité client et ergonomie mobile : échappement Ludo, safeMediaSrc pa
   assert.ok(ludoJs.includes('escHtml(p.name)'));
   assert.ok(ludoHtml.includes('id="players-bar"'));
   assert.ok(html.includes('function runAutoNotifTest('));
+
+  const poolHtml = fs.readFileSync(path.join(root, 'pool.html'), 'utf8');
+  const poolJs = fs.readFileSync(path.join(root, 'public/pool/main.js'), 'utf8');
+  assert.ok(!/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(\.0)?\b/i.test(poolHtml));
+  assert.ok(poolHtml.includes('id="table-stage"'));
+  assert.ok(poolHtml.includes('id="players-bar"'));
+  assert.ok(poolJs.includes('function escHtml('));
+  assert.ok(html.includes('function poolView('));
+});
+
+test('moteur 8-Ball Pool : casse déterministe, placement bille blanche et tir IA valide', async () => {
+  const { createPoolGame, applyShot, placeCueBall, chooseAIShot } = await import('../public/pool/rules.js');
+  const g1 = createPoolGame({ mode: 'ai', aiLevel: 'club', playerNames: ['Alice', 'IA'] });
+  const g2 = structuredClone(g1);
+  assert.equal(g1.balls.length, 16);
+  assert.equal(g1.phase, 'place');
+
+  const breakShot = { angle: 0, power: 0.92, spinX: 0, spinY: 0.2 };
+  const r1 = applyShot(g1, breakShot);
+  const r2 = applyShot(g2, breakShot);
+  assert.equal(r1.ok, true);
+  assert.equal(r2.ok, true);
+  assert.deepEqual(g1.balls, g2.balls);
+
+  if (g1.phase === 'place') {
+    const placed = placeCueBall(g1, 450, 500);
+    assert.equal(typeof placed, 'boolean');
+  }
+  const aiShot = chooseAIShot(g1);
+  assert.equal(typeof aiShot.angle, 'number');
+  assert.ok(aiShot.power > 0 && aiShot.power <= 1);
+  const r3 = applyShot(g1, aiShot);
+  assert.equal(r3.ok, true);
 });

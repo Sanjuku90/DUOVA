@@ -279,7 +279,7 @@
   function safeContext() {
     var base = {
       pid: '',
-      view: window.location.pathname.indexOf('/ludo') === 0 ? 'ludo' : 'app',
+      view: window.location.pathname.indexOf('/ludo') === 0 ? 'ludo' : window.location.pathname.indexOf('/pool') === 0 ? 'pool' : 'app',
       roomCode: '',
       design: document.documentElement.dataset.design || 'classic',
       theme: document.documentElement.dataset.theme || 'auto',

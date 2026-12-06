@@ -83,6 +83,20 @@ test('/ludo répond 200 avec nonce CSP et modules 2D accessibles', { skip: !hasD
   assert.equal(d.status, 200);
 });
 
+test('/pool répond 200 avec nonce CSP et modules physiques 2D accessibles', { skip: !hasDeps }, async () => {
+  const r = await fetch(`${base}/pool`);
+  assert.equal(r.status, 200);
+  const csp = r.headers.get('content-security-policy') || '';
+  assert.ok(/nonce-[^']+/.test(csp));
+  const body = await r.text();
+  assert.ok(body.includes('<script type="module" nonce="'));
+  assert.ok(!body.includes('importmap'));
+  for (const mod of ['/pool/physics.js', '/pool/rules.js', '/pool/board2d.js', '/pool/duo-bridge.js']) {
+    const mRes = await fetch(`${base}${mod}`);
+    assert.equal(mRes.status, 200, `${mod} devrait répondre 200`);
+  }
+});
+
 test('rituel quotidien : création de salon et mise à jour de l\'horaire', { skip: !hasDeps }, async () => {
   const code = 'TESTR';
   const pid = 'player-ritual-1';

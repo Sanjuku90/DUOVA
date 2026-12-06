@@ -499,7 +499,7 @@ export function sanitizeRoomState(raw) {
     const cipher = { v: 1, iv: c.iv, ct: c.ct };
     if (typeof c.lastId === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(c.lastId)) cipher.lastId = c.lastId;
     if (typeof c.lastBy === 'string' && ID_RE.test(c.lastBy)) cipher.lastBy = c.lastBy;
-    if (['m', 'card', 'quiz', 'duel', 'mirror', 'blackcard', 'capsule', 'quest'].includes(c.lastKind)) cipher.lastKind = c.lastKind;
+    if (['m', 'card', 'quiz', 'duel', 'mirror', 'blackcard', 'capsule', 'quest', 'ludo', 'pool'].includes(c.lastKind)) cipher.lastKind = c.lastKind;
     return {
       rev: raw.rev,
       players,
@@ -583,6 +583,7 @@ export function sanitizeRoomState(raw) {
     goals: Array.isArray(raw.goals) ? raw.goals.slice(0, 15) : [],
     appearance: raw.appearance && typeof raw.appearance === 'object' ? raw.appearance : undefined,
     ludo: raw.ludo && typeof raw.ludo === 'object' && !Array.isArray(raw.ludo) ? raw.ludo : undefined,
+    pool: raw.pool && typeof raw.pool === 'object' && !Array.isArray(raw.pool) ? raw.pool : undefined,
     relation: typeof raw.relation === 'string' ? raw.relation.slice(0, 24) : undefined,
     duoName: typeof raw.duoName === 'string' ? raw.duoName.slice(0, 40) : undefined,
     defaultAmbiance: typeof raw.defaultAmbiance === 'string' ? raw.defaultAmbiance.slice(0, 24) : undefined,
