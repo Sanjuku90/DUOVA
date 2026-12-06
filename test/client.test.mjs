@@ -99,6 +99,7 @@ test('application native Android Kotlin + notifications FCM/SSE + workflow APK p
   assert.ok(gradleApp.includes('applicationId = "com.duova.app"'));
   assert.ok(gradleApp.includes('firebase-messaging-ktx'));
   assert.ok(gradleApp.includes('syncDuovaAssets'));
+  assert.ok(gradleApp.includes('androidx.fragment:fragment-ktx:'));
   assert.ok(gradleApp.includes('androidx.compose.material:material-icons-extended'));
   const gradleRoot = fs.readFileSync(path.join(root, 'android/build.gradle.kts'), 'utf8');
   assert.ok(gradleRoot.includes('org.jetbrains.kotlin.plugin.compose'));
