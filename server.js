@@ -1375,7 +1375,8 @@ function serveApp(_req, res) {
   try {
     const html = fs
       .readFileSync(INDEX_HTML_PATH, 'utf8')
-      .replace('<script>', `<script nonce="${nonce}">`);
+      .replace('<script>', `<script nonce="${nonce}">`)
+      .replace('href="/_duova-studio-7k9x"', `href="${ADMIN_PATH}"`);
     return res.type('html').send(html);
   } catch {
     return res.status(500).send('Erreur de chargement.');
