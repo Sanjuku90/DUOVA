@@ -45,6 +45,7 @@
 <script src="/duova-export.js"></script>
 <script type="module" src="/ludo/duo-bridge.js"></script>
 <script type="module" src="/liquid-glass-boot.js"></script>
+<script src="/duova-telemetry.js"></script>
 <script>
 const WISH_CATS={sortie:'Sortie',film:'Film',defi:'Défi',autre:'Envie'};
 const DATE_CATS={retrouvailles:'Retrouvailles',anniv:'Anniversaire',voyage:'Voyage',autre:'Date clé'};
@@ -72,7 +73,7 @@ const _RAW_LS=(()=>{try{const s=window.localStorage,k='__duova_t';s.setItem(k,'1
 const LS={
  getItem(k){try{return _RAW_LS?_RAW_LS.getItem(k):(_MEM_LS.get(k)??null)}catch{return _MEM_LS.get(k)??null}},
  setItem(k,v){const s=String(v);_MEM_LS.set(k,s);try{if(_RAW_LS)_RAW_LS.setItem(k,s)}catch{}},
- removeItem(k){_MEM_LS.delete(k);try{if(_RAW_LS)_RAW_LS.delete(k)}catch{}},
+ removeItem(k){_MEM_LS.delete(k);try{if(_RAW_LS)_RAW_LS.removeItem(k)}catch{}},
  keys(){try{return _RAW_LS?Object.keys(_RAW_LS):[..._MEM_LS.keys()]}catch{return [..._MEM_LS.keys()]}}
 };
 let me=LS.getItem('aov_player_id');
@@ -119,6 +120,7 @@ function normBubble(b){
 let BUBBLE_STYLE=normBubble(LS.getItem('aov_bubble_style'));
 LS.removeItem('aov_chat_theme');
 let LOOK_OPEN=false,LOOK_DRAFT=BUBBLE_STYLE;
+window.DUOVA_TELEMETRY?.setContext(()=>({pid:me,view:room?VIEW:(!name?'onboarding':ACCT?'account':'home'),roomCode:room||'',design:DESIGN_MODE,theme:THEME_MODE||'auto',bubble:BUBBLE_STYLE}));
 const PROF_STYLES=[
  {id:'classic',num:1,label:'Classique',short:'Classique',sub:'Sans contour'},
  {id:'ring',num:2,label:'Anneau premium',short:'Anneau',sub:'Contour dégradé'},
@@ -758,10 +760,21 @@ async function api(url,opts){
  try{
   const res=await fetch(url,{...rest,signal:ctrl?.signal,headers:{'Content-Type':'application/json',...(headers||{})}});
   const data=await res.json().catch(()=>({}));
-  if(!res.ok)throw Object.assign(new Error(data.error||'Erreur serveur'),{status:res.status,data});
+  if(!res.ok){
+   if(res.status>=500&&!String(url).includes('/api/telemetry')){
+    window.DUOVA_TELEMETRY?.captureError(new Error(data.error||`HTTP ${res.status}`),{crashKind:'api',severity:'error',source:`${rest.method||'GET'} ${String(url).split('?')[0]}`,meta:{status:res.status}});
+   }
+   throw Object.assign(new Error(data.error||'Erreur serveur'),{status:res.status,data});
+  }
   return data;
  }catch(e){
-  if(e?.name==='AbortError')throw new Error('Connexion trop lente, réessaie.');
+  if(e?.name==='AbortError'){
+   window.DUOVA_TELEMETRY?.captureError(new Error('API timeout: '+String(url).split('?')[0]),{crashKind:'api',severity:'warn',source:String(url).split('?')[0]});
+   throw new Error('Connexion trop lente, réessaie.');
+  }
+  if(!e?.status&&!String(url).includes('/api/telemetry')){
+   window.DUOVA_TELEMETRY?.captureError(e,{crashKind:'api',severity:'warn',source:String(url).split('?')[0]});
+  }
   throw e;
  }finally{
   if(timer)clearTimeout(timer);
@@ -1168,6 +1181,7 @@ async function subscribe(){
    if(closed||room!==targetRoom)return;
    if(err?.status===410||err?.data?.deleted){gone(targetRoom,Boolean(err?.data?.expired));return}
    if(err?.status===404){await syncRoom(targetRoom);scheduleReconnect(2000);return}
+   window.DUOVA_TELEMETRY?.track('sse_connect_fail',{status:err?.status||0},'system','warn');
    scheduleReconnect(err?.status===403?8000:backoff);
   }finally{
    connecting=false;
@@ -1514,7 +1528,7 @@ async function joinByCode(rawInput,keyArg=''){
   post(g,{k:'sys',t:name+' a rejoint le salon.'});
  },c,joinTok,key);
  clearInviteUrl();
- if(r)enter(c,r);
+ if(r){window.DUOVA_TELEMETRY?.track('room_join',{roomCode:c},'room','info');enter(c,r)}
 }
 
 const ACT={
@@ -1547,6 +1561,7 @@ const ACT={
   post(g,{k:'sys',t:`Salon ${dn?dn+' · ':''}${relLbl} créé. Partage le lien secret pour inviter ${relCfg(g).otherWord}.`});
   CREATE_OPEN=false;
   try{await S.add(c,g)}catch(e){delRoomKey(c);return toast(e.message)}
+  window.DUOVA_TELEMETRY?.track('room_create',{relation:g.relation,entity:g.entity,ambiance:g.defaultAmbiance},'room','info');
   enter(c,g);
  },
  join(){return joinByCode(val('code'))},
@@ -1634,7 +1649,7 @@ const ACT={
    }
    credit(g,me);
   });
-  if(ok){LUDO_LAST_SEQ=0;LUDO_LOCAL_SEQ=-1;render()}
+  if(ok){LUDO_LAST_SEQ=0;LUDO_LOCAL_SEQ=-1;window.DUOVA_TELEMETRY?.track('ludo_start',{mode:'duo'},'game','info');render()}
  },
  async ludoroll(){
   const apiObj=await ensureLudoApi();
@@ -1696,7 +1711,7 @@ const ACT={
    setTimeout(()=>{
     if(moveInfo.captures.length)apiObj.playCapture();
     if(moveInfo.reachedGoal)apiObj.playGoal();
-    if(moveInfo.gameOver){apiObj.playWin();celebrate()}
+    if(moveInfo.gameOver){apiObj.playWin();celebrate();window.DUOVA_TELEMETRY?.track('ludo_win',{mode:'duo'},'game','info')}
     LUDO_BUSY=false;
     if(room&&VIEW==='ludo')render();
    },ms);
@@ -1758,6 +1773,8 @@ const ACT={
   if(!ok){
    PENDING_MEDIA={...media,cap};REPLY=rep;
    renderMediaPreview();render();
+  }else{
+   window.DUOVA_TELEMETRY?.track('media_send',{type:media.type,once:Boolean(once)},'media','info');
   }
  },
  togglevidonce(){VID_ONCE=!VID_ONCE;renderVidModal()},
@@ -1931,8 +1948,8 @@ const ACT={
   showPulseAnim(true);
  },
  togglesync(){SHOW_SYNC=!SHOW_SYNC;render()},
- setui(t){applyTheme(t);render()},
- setdesign(d){applyDesign(d);render()},
+ setui(t){applyTheme(t);window.DUOVA_TELEMETRY?.track('theme_change',{theme:THEME_MODE||'auto'},'ui','info');render()},
+ setdesign(d){applyDesign(d);window.DUOVA_TELEMETRY?.track('design_change',{design:DESIGN_MODE},'ui','info');render()},
  openlook(){MENU=false;ROOM_SET_OPEN=false;LOOK_DRAFT=room&&G?getBubbleStyle(G):BUBBLE_STYLE;LOOK_OPEN=true;render()},
  cancellook(){LOOK_OPEN=false;if(room&&VIEW==='chat')renderChatSheets();else render()},
  setlookbubble(b){
@@ -2310,6 +2327,7 @@ const ACT={
   try{r=await Notification.requestPermission()}catch{r=Notification.permission}
   if(r==='granted'){
    const ok=await syncPushSubscriptions(false);
+   window.DUOVA_TELEMETRY?.track('push_enable',{ok:Boolean(ok)},'system','info');
    toast(ok?'Notifications push activées (même app fermée)':'Notifications activées');
   }else if(r==='denied'){
    toast(IN_FRAME?'Ouvre DUOVA dans un onglet pour autoriser les notifications.':'Notifications bloquées dans les réglages du navigateur.');
@@ -2317,7 +2335,7 @@ const ACT={
   render();
  },
  async installapp(){
-  if(PWA_PROMPT){await PWA_PROMPT.prompt();const ch=await PWA_PROMPT.userChoice.catch(()=>({}));if(ch?.outcome==='accepted')PWA_PROMPT=null;render();return}
+  if(PWA_PROMPT){await PWA_PROMPT.prompt();const ch=await PWA_PROMPT.userChoice.catch(()=>({}));if(ch?.outcome==='accepted'){PWA_PROMPT=null;window.DUOVA_TELEMETRY?.track('pwa_install',{},'lifecycle','info')}render();return}
   if(IS_IOS){IOS_GUIDE=true;render()}
  },
  closeios(){IOS_GUIDE=false;render()},
@@ -2327,7 +2345,7 @@ const ACT={
    const pass=[...rb].map(x=>chars[x%chars.length]).join('');
    const {blob,auth}=await encryptTransferBundle(pass,{id:me,name,psec:PSEC,rooms:rooms(),rkeys:getRKeys()});
    const d=await api('/api/transfer',{method:'POST',body:JSON.stringify({blob,auth})});
-   TRANSFER_CODE=d.code+'-'+pass;render();
+   TRANSFER_CODE=d.code+'-'+pass;window.DUOVA_TELEMETRY?.track('transfer_gen',{},'auth','info');render();
   }catch(e){toast(e.message||'Impossible de générer le code')}
  },
  copytransfer(){if(!TRANSFER_CODE)return;navigator.clipboard?.writeText(TRANSFER_CODE).then(()=>toast('Code de transfert copié')).catch(()=>toast('Code : '+TRANSFER_CODE))},
@@ -2347,7 +2365,7 @@ const ACT={
    const merged=[...new Set([...rooms(),...(d.rooms||[])])];
    LS.setItem('aov_rooms',JSON.stringify(merged));
    LS.setItem('aov_rkeys',JSON.stringify({...getRKeys(),...(d.rkeys||{})}));
-   ACCT=false;ONB_TAB='new';ONB_NAME_DRAFT='';toast('Profil, clés et duos restaurés');loadHome();
+   ACCT=false;ONB_TAB='new';ONB_NAME_DRAFT='';window.DUOVA_TELEMETRY?.track('transfer_claim',{roomsCount:(d.rooms||[]).length},'auth','info');toast('Profil, clés et duos restaurés');loadHome();
   }catch(e){toast(e.message||'Code invalide, expiré ou mauvais secret')}
  },
  async mediafile(f){
@@ -2552,7 +2570,8 @@ const ACT={
   const dealt=deal(g,type,m.theme||'leger');
   const dur=dealt.duel?(m.timerSec||45):(m.timerSec||0);
   const cm=post(g,{k:'card',cardId:dealt.cardId,type,theme:dealt.ambKey,duel:dealt.duel,by:me,t:dealt.text,a:dealt.a,b:dealt.b});
-  m.turn={pid:me,type,ambiance:dealt.ambKey,duel:dealt.duel,duelDone:{},text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:dur}
+  m.turn={pid:me,type,ambiance:dealt.ambKey,duel:dealt.duel,duelDone:{},text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:dur};
+  window.DUOVA_TELEMETRY?.track('card_draw',{type,ambiance:dealt.ambKey,duel:Boolean(dealt.duel)},'game','info');
  })},
  dueldone(){return mut(g=>{
   const t=g.game?.turn;if(!t||!t.duel||t.state!=='wait')return false;
@@ -3730,7 +3749,7 @@ function account(){
   ${canInstall?`<button class="row" data-a="installapp">${icoWrap(svgDl)}<span class="nm">Installer l’application</span><span class="chev">›</span></button>`:''}
  </section></div>
 
- <footer class="acct-foot">${ICO.lock}<span>DUOVA · Chiffré de bout en bout · Sans compte</span></footer>
+ <footer class="acct-foot">${ICO.lock}<span>DUOVA · Chiffré de bout en bout · Sans compte · <a href="/admin" style="color:inherit;text-decoration:underline">Console</a></span></footer>
  ${iosModalHtml()}${lookSheetHtml()}${profileSheetHtml()}${profInfoSheetHtml()}${profCardSheetHtml()}${lightboxHtml()}`);
 }
 

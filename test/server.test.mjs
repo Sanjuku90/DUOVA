@@ -113,3 +113,109 @@ test('rituel quotidien : création de salon et mise à jour de l\'horaire', { sk
   assert.equal(roomData.ritual.enabled, true);
   assert.equal(roomData.ritual.hour, 21);
 });
+
+test('console admin & Crashlytics : ingestion télémétrie, modèle de téléphone et auth', { skip: !hasDeps }, async () => {
+  const pageRes = await fetch(`${base}/admin`);
+  assert.equal(pageRes.status, 200);
+  const csp = pageRes.headers.get('content-security-policy') || '';
+  assert.ok(csp.includes("script-src 'self'"));
+
+  assert.equal((await fetch(`${base}/api/admin/overview`)).status, 401);
+  assert.equal((await fetch(`${base}/api/admin/issues`)).status, 401);
+  assert.equal((await fetch(`${base}/api/admin/events`)).status, 401);
+  assert.equal((await fetch(`${base}/api/admin/devices`)).status, 401);
+
+  const stRes = await fetch(`${base}/api/admin/status`);
+  assert.equal(stRes.status, 200);
+  const stData = await stRes.json();
+  assert.equal(stData.configured, false);
+
+  const telRes = await fetch(`${base}/api/telemetry`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      sessionId: 'sess-s23-1',
+      pid: 'player-tel-1',
+      device: {
+        model: 'SM-S918B',
+        brand: 'Samsung',
+        os: 'Android 14',
+        browser: 'Chrome 124',
+        displayMode: 'pwa',
+        screen: '1440x3088 @3x',
+        viewport: '412x915',
+        network: '4g',
+        online: true,
+      },
+      app: { view: 'chat', design: 'glass', theme: 'dark', roomCode: 'TESTR' },
+      items: [
+        { kind: 'event', ts: Date.now(), category: 'room', name: 'room_join', severity: 'info', meta: { ok: true } },
+        {
+          kind: 'crash',
+          ts: Date.now(),
+          crashKind: 'error',
+          severity: 'fatal',
+          title: 'TypeError',
+          message: 'Cannot read properties of undefined (reading id)',
+          source: 'index.html:1420:12',
+          stack: 'TypeError: Cannot read properties of undefined\n    at renderChat (index.html:1420:12)',
+          breadcrumbs: [{ ts: Date.now() - 500, type: 'ui', label: 'tap:open' }],
+        },
+      ],
+    }),
+  });
+  assert.equal(telRes.status, 202);
+  const telBody = await telRes.json();
+  assert.equal(telBody.accepted, 2);
+
+  const claimRes = await fetch(`${base}/api/admin/claim`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ passcode: 'secret-admin-2026' }),
+  });
+  assert.equal(claimRes.status, 201);
+  const claimBody = await claimRes.json();
+  assert.ok(claimBody.token);
+
+  const badLogin = await fetch(`${base}/api/admin/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ passcode: 'wrong-pass' }),
+  });
+  assert.equal(badLogin.status, 403);
+
+  const loginRes = await fetch(`${base}/api/admin/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ passcode: 'secret-admin-2026' }),
+  });
+  assert.equal(loginRes.status, 200);
+  const { token } = await loginRes.json();
+  const hdrs = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+
+  const ov = await fetch(`${base}/api/admin/overview`, { headers: hdrs }).then((r) => r.json());
+  assert.equal(ov.kpis.openIssues, 1);
+  assert.ok(ov.topModels.some((m) => m.model === 'SM-S918B' && m.crashes === 1));
+
+  const issuesBody = await fetch(`${base}/api/admin/issues?model=SM-S918B`, { headers: hdrs }).then((r) => r.json());
+  assert.equal(issuesBody.issues.length, 1);
+  const issueId = issuesBody.issues[0].id;
+  assert.equal(issuesBody.issues[0].samples[0].device.model, 'SM-S918B');
+  assert.equal(issuesBody.issues[0].samples[0].breadcrumbs[0].label, 'tap:open');
+
+  const patchRes = await fetch(`${base}/api/admin/issues/${issueId}`, {
+    method: 'PATCH',
+    headers: hdrs,
+    body: JSON.stringify({ status: 'resolved' }),
+  });
+  assert.equal(patchRes.status, 200);
+  const patched = await patchRes.json();
+  assert.equal(patched.issue.status, 'resolved');
+
+  const devsBody = await fetch(`${base}/api/admin/devices`, { headers: hdrs }).then((r) => r.json());
+  assert.ok(devsBody.devices.some((d) => d.model === 'SM-S918B' && d.displayMode === 'pwa'));
+
+  const evBody = await fetch(`${base}/api/admin/events?model=SM-S918B`, { headers: hdrs }).then((r) => r.json());
+  assert.ok(evBody.events.length >= 2);
+});
+

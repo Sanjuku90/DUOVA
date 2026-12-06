@@ -245,7 +245,10 @@ function executeMove(pawnIdx) {
   window.setTimeout(() => {
     if (res.captures.length > 0) playCapture();
     if (res.reachedGoal) playGoal();
-    if (res.gameOver) playWin();
+    if (res.gameOver) {
+      playWin();
+      window.DUOVA_TELEMETRY?.track('ludo_standalone_win', { mode: currentMode, turns: game.turnCount }, 'game', 'info');
+    }
     busy = false;
     renderHud();
     scheduleAI();
@@ -264,6 +267,7 @@ function startNewGame(mode) {
   els.modal.classList.remove('open');
   const firstLabel = mode.startsWith('ai') ? savedName || 'Vous' : savedName || 'Joueur 1';
   game = createGame({ mode, playerNames: [firstLabel] });
+  window.DUOVA_TELEMETRY?.track('ludo_standalone_start', { mode }, 'game', 'info');
   renderModeOptions();
   renderHud();
   scheduleAI();

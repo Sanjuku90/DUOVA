@@ -12,6 +12,7 @@ const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
 const INDEX_HTML_PATH = path.join(__dirname, 'index.html');
 const LUDO_HTML_PATH = path.join(__dirname, 'ludo.html');
+const ADMIN_HTML_PATH = path.join(__dirname, 'admin.html');
 const ROOMS_FILE = path.join(DATA_DIR, 'duova-rooms.json');
 const AUTH_FILE = path.join(DATA_DIR, 'duova-auth.json');
 const PROFILES_FILE = path.join(DATA_DIR, 'duova-profiles.json');
@@ -19,6 +20,11 @@ const PUSH_FILE = path.join(DATA_DIR, 'duova-push.json');
 const VAPID_FILE = path.join(DATA_DIR, 'duova-vapid.json');
 const DELETED_FILE = path.join(DATA_DIR, 'duova-deleted.json');
 const IPBANS_FILE = path.join(DATA_DIR, 'duova-ipbans.json');
+const TELEMETRY_FILE = path.join(DATA_DIR, 'duova-telemetry.json');
+const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'duova-admin.json');
+const ADMIN_SESSION_SECRET = process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+const ADMIN_TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
+const SERVER_START_TIME = Date.now();
 const RAW_TTL_DAYS = process.env.ROOM_TTL_DAYS !== undefined && process.env.ROOM_TTL_DAYS !== '' ? Number(process.env.ROOM_TTL_DAYS) : 30;
 const DEFAULT_ROOM_TTL_DAYS = Number.isInteger(RAW_TTL_DAYS) && RAW_TTL_DAYS >= 0 && RAW_TTL_DAYS <= 365 ? RAW_TTL_DAYS : 30;
 const ALLOWED_TTL_DAYS = new Set([0, 1, 7, 30, 90, DEFAULT_ROOM_TTL_DAYS]);
@@ -42,6 +48,8 @@ const listeners = new Map();
 const presenceState = new Map();
 const sseTickets = new Map();
 const lastTouchSave = new Map();
+const adminListeners = new Set();
+const adminSseTickets = new Map();
 
 function loadJsonMap(filePath, targetMap) {
   try {
@@ -67,12 +75,471 @@ function atomicWrite(filePath, map) {
   }
 }
 
+function atomicWriteObj(filePath, obj) {
+  try {
+    const tmp = `${filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(obj), { mode: 0o600 });
+    fs.renameSync(tmp, filePath);
+  } catch {
+    // Ignore ephemeral filesystem errors
+  }
+}
+
 loadJsonMap(ROOMS_FILE, rooms);
 loadJsonMap(AUTH_FILE, roomAuth);
 loadJsonMap(PROFILES_FILE, profiles);
 loadJsonMap(PUSH_FILE, pushSubs);
 loadJsonMap(DELETED_FILE, deletedRooms);
 loadJsonMap(IPBANS_FILE, ipBans);
+
+const telemetryStore = {
+  issues: {},
+  events: [],
+  devices: {},
+};
+try {
+  if (fs.existsSync(TELEMETRY_FILE)) {
+    const savedTel = JSON.parse(fs.readFileSync(TELEMETRY_FILE, 'utf8'));
+    if (savedTel && typeof savedTel === 'object') {
+      if (savedTel.issues && typeof savedTel.issues === 'object' && !Array.isArray(savedTel.issues)) {
+        telemetryStore.issues = savedTel.issues;
+      }
+      if (Array.isArray(savedTel.events)) {
+        telemetryStore.events = savedTel.events.slice(-1500);
+      }
+      if (savedTel.devices && typeof savedTel.devices === 'object' && !Array.isArray(savedTel.devices)) {
+        telemetryStore.devices = savedTel.devices;
+      }
+    }
+  }
+} catch {
+  // Ignore corrupted telemetry cache on boot
+}
+
+let telemetrySaveTimer = null;
+function persistTelemetryNow() {
+  if (telemetrySaveTimer) {
+    clearTimeout(telemetrySaveTimer);
+    telemetrySaveTimer = null;
+  }
+  atomicWriteObj(TELEMETRY_FILE, telemetryStore);
+}
+
+function scheduleTelemetrySave() {
+  if (telemetrySaveTimer) return;
+  telemetrySaveTimer = setTimeout(() => {
+    telemetrySaveTimer = null;
+    atomicWriteObj(TELEMETRY_FILE, telemetryStore);
+  }, 1500);
+  telemetrySaveTimer.unref?.();
+}
+
+let adminClaimedAuth = null;
+try {
+  if (fs.existsSync(ADMIN_AUTH_FILE)) {
+    const parsedAdmin = JSON.parse(fs.readFileSync(ADMIN_AUTH_FILE, 'utf8'));
+    if (parsedAdmin && typeof parsedAdmin.salt === 'string' && typeof parsedAdmin.hash === 'string') {
+      adminClaimedAuth = parsedAdmin;
+    }
+  }
+} catch {
+  adminClaimedAuth = null;
+}
+
+function isAdminConfigured() {
+  const envCode = String(process.env.ADMIN_PASSCODE || '').trim();
+  return Boolean(envCode || (adminClaimedAuth && adminClaimedAuth.hash));
+}
+
+function verifyAdminPasscode(passcode) {
+  const candidate = String(passcode || '');
+  if (!candidate || candidate.length > 200) return false;
+  const envCode = String(process.env.ADMIN_PASSCODE || '').trim();
+  if (envCode) {
+    const a = crypto.createHash('sha256').update(candidate, 'utf8').digest();
+    const b = crypto.createHash('sha256').update(envCode, 'utf8').digest();
+    return crypto.timingSafeEqual(a, b);
+  }
+  if (!adminClaimedAuth?.salt || !adminClaimedAuth?.hash) return false;
+  try {
+    const derived = crypto.scryptSync(candidate, adminClaimedAuth.salt, 64);
+    const expected = Buffer.from(adminClaimedAuth.hash, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function issueAdminToken() {
+  const now = Date.now();
+  const payload = Buffer.from(JSON.stringify({ iat: now, exp: now + ADMIN_TOKEN_TTL_MS, jti: crypto.randomBytes(8).toString('hex') }), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', ADMIN_SESSION_SECRET).update(payload).digest('base64url');
+  return { token: `${payload}.${sig}`, expiresAt: now + ADMIN_TOKEN_TTL_MS };
+}
+
+function verifyAdminToken(token) {
+  if (typeof token !== 'string' || !token.includes('.')) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [payload, sig] = parts;
+  if (!payload || !sig) return false;
+  try {
+    const expected = crypto.createHmac('sha256', ADMIN_SESSION_SECRET).update(payload).digest('base64url');
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!parsed || !Number.isFinite(parsed.exp) || Date.now() >= parsed.exp) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function requireAdmin(req, res, next) {
+  const auth = String(req.get('authorization') || '');
+  const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  if (!verifyAdminToken(token)) {
+    return res.status(401).json({ error: 'Authentification console requise.' });
+  }
+  return next();
+}
+
+function clipStr(v, max = 200) {
+  if (v === null || v === undefined) return '';
+  return String(v).slice(0, max);
+}
+
+function sanitizeTelMeta(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [k, v] of Object.entries(raw).slice(0, 16)) {
+    const key = clipStr(k, 32);
+    if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    if (/secret|token|key|pass|pin|ct|iv|blob|auth/i.test(key)) continue;
+    if (v === null || v === undefined) continue;
+    if (typeof v === 'number' || typeof v === 'boolean') out[key] = v;
+    else out[key] = clipStr(v, 220);
+  }
+  return out;
+}
+
+function safeLabel(val, max, fallback) {
+  const s = clipStr(val || fallback, max) || fallback;
+  return s === '__proto__' || s === 'constructor' || s === 'prototype' ? fallback : s;
+}
+
+function normalizeTelDevice(raw) {
+  const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  return {
+    model: safeLabel(d.model, 64, 'Inconnu'),
+    brand: safeLabel(d.brand, 32, ''),
+    os: safeLabel(d.os, 40, 'Inconnu'),
+    browser: safeLabel(d.browser, 40, 'Inconnu'),
+    displayMode: ['pwa', 'iframe', 'browser'].includes(d.displayMode) ? d.displayMode : 'browser',
+    screen: clipStr(d.screen || '', 32),
+    viewport: clipStr(d.viewport || '', 24),
+    lang: clipStr(d.lang || '', 16),
+    tz: clipStr(d.tz || '', 48),
+    cores: Number.isFinite(d.cores) ? Math.min(128, Math.max(1, Math.round(d.cores))) : null,
+    memory: Number.isFinite(d.memory) ? Math.min(512, Math.max(0.25, Number(d.memory))) : null,
+    network: clipStr(d.network || '', 32),
+    online: d.online !== false,
+    ua: clipStr(d.ua || '', 240),
+  };
+}
+
+function broadcastAdmin(payload) {
+  if (adminListeners.size === 0) return;
+  const msg = `data: ${JSON.stringify(payload)}\n\n`;
+  for (const res of [...adminListeners]) {
+    if (res.writableEnded || res.destroyed) {
+      adminListeners.delete(res);
+      continue;
+    }
+    try {
+      res.write(msg);
+    } catch {
+      adminListeners.delete(res);
+    }
+  }
+}
+
+function pushTelemetryEvent(ev) {
+  telemetryStore.events.push(ev);
+  if (telemetryStore.events.length > 1500) {
+    telemetryStore.events.splice(0, telemetryStore.events.length - 1500);
+  }
+  scheduleTelemetrySave();
+  broadcastAdmin({ type: 'event', event: ev });
+}
+
+function recordServerEvent(category, name, details = {}) {
+  const ev = {
+    id: crypto.randomBytes(6).toString('hex'),
+    ts: Date.now(),
+    source: 'server',
+    category: clipStr(category || 'system', 24),
+    name: clipStr(name || 'event', 64),
+    severity: ['info', 'warn', 'error', 'fatal'].includes(details.severity) ? details.severity : 'info',
+    pid: clipStr(details.pid || '', 64),
+    sessionId: '',
+    roomCode: clipStr(details.roomCode || '', 10),
+    device: details.device || null,
+    meta: sanitizeTelMeta(details.meta || details),
+  };
+  pushTelemetryEvent(ev);
+  return ev;
+}
+
+function recordServerCrash(title, err, meta = {}) {
+  const msg = clipStr(err instanceof Error ? err.message : String(err || 'Erreur serveur'), 320);
+  const stack = clipStr(err instanceof Error ? (err.stack || '') : '', 2400);
+  const fpSource = `server|${title}|${msg.replace(/\b[A-Z0-9]{5}\b/g, '#')}`;
+  const fp = crypto.createHash('sha1').update(fpSource).digest('hex').slice(0, 14);
+  const now = Date.now();
+  let issue = telemetryStore.issues[fp];
+  if (!issue) {
+    issue = {
+      id: fp,
+      fingerprint: fp,
+      kind: 'server',
+      severity: 'fatal',
+      title: clipStr(title || 'ServerError', 80),
+      message: msg,
+      source: 'server.js',
+      stack,
+      status: 'open',
+      count: 0,
+      firstSeen: now,
+      lastSeen: now,
+      affectedPids: [],
+      affectedDevices: { 'Serveur Node.js': 0 },
+      affectedOs: { [`Node ${process.version}`]: 0 },
+      affectedBrowsers: { Express: 0 },
+      samples: [],
+    };
+    telemetryStore.issues[fp] = issue;
+  } else if (issue.status === 'resolved') {
+    issue.status = 'open';
+  }
+  issue.count += 1;
+  issue.lastSeen = now;
+  issue.affectedDevices['Serveur Node.js'] = (issue.affectedDevices['Serveur Node.js'] || 0) + 1;
+  issue.samples.unshift({
+    ts: now,
+    pid: '',
+    sessionId: '',
+    view: 'server',
+    roomCode: clipStr(meta.roomCode || '', 10),
+    device: { model: 'Serveur Node.js', os: `Node ${process.version}`, browser: 'Express', displayMode: 'server', screen: '', viewport: '', network: '', online: true },
+    app: { view: 'server', path: clipStr(meta.path || '', 64) },
+    breadcrumbs: [],
+    stack,
+    meta: sanitizeTelMeta(meta),
+  });
+  if (issue.samples.length > 8) issue.samples.length = 8;
+  scheduleTelemetrySave();
+  broadcastAdmin({ type: 'issue', issue });
+  recordServerEvent('crash', title || 'server_error', { severity: 'fatal', message: msg, issueId: fp, ...meta });
+}
+
+function touchDeviceTelemetry(dev, pid, sessionId, isCrash, isErr) {
+  const key = `${dev.model}|${dev.os}|${dev.browser}|${dev.displayMode}`.slice(0, 140);
+  const now = Date.now();
+  let rec = telemetryStore.devices[key];
+  if (!rec) {
+    rec = {
+      key,
+      model: dev.model,
+      brand: dev.brand,
+      os: dev.os,
+      browser: dev.browser,
+      displayMode: dev.displayMode,
+      screen: dev.screen,
+      firstSeen: now,
+      lastSeen: now,
+      sessions: [],
+      pids: [],
+      eventsCount: 0,
+      errorsCount: 0,
+      crashesCount: 0,
+    };
+    telemetryStore.devices[key] = rec;
+  }
+  rec.lastSeen = now;
+  if (dev.screen) rec.screen = dev.screen;
+  if (dev.brand && !rec.brand) rec.brand = dev.brand;
+  if (sessionId && !rec.sessions.includes(sessionId)) {
+    rec.sessions.push(sessionId);
+    if (rec.sessions.length > 100) rec.sessions.shift();
+  }
+  if (pid && !rec.pids.includes(pid)) {
+    rec.pids.push(pid);
+    if (rec.pids.length > 60) rec.pids.shift();
+  }
+  rec.eventsCount += 1;
+  if (isErr) rec.errorsCount += 1;
+  if (isCrash) rec.crashesCount += 1;
+
+  const keys = Object.keys(telemetryStore.devices);
+  if (keys.length > 500) {
+    keys.sort((a, b) => (telemetryStore.devices[a].lastSeen || 0) - (telemetryStore.devices[b].lastSeen || 0));
+    for (let i = 0; i < keys.length - 450; i++) {
+      delete telemetryStore.devices[keys[i]];
+    }
+  }
+}
+
+function pruneTelemetryIssues() {
+  const keys = Object.keys(telemetryStore.issues);
+  if (keys.length <= 400) return;
+  keys.sort((a, b) => {
+    const ia = telemetryStore.issues[a];
+    const ib = telemetryStore.issues[b];
+    if (ia.status !== ib.status) return ia.status === 'resolved' ? -1 : 1;
+    return (ia.lastSeen || 0) - (ib.lastSeen || 0);
+  });
+  for (let i = 0; i < keys.length - 350; i++) {
+    delete telemetryStore.issues[keys[i]];
+  }
+}
+
+function ingestClientTelemetry(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { accepted: 0 };
+  const items = Array.isArray(body.items) ? body.items.slice(0, 25) : [];
+  if (!items.length) return { accepted: 0 };
+  const dev = normalizeTelDevice(body.device);
+  const pid = clipStr(body.pid || '', 64);
+  const sessionId = clipStr(body.sessionId || '', 32);
+  const appCtx = sanitizeTelMeta(body.app);
+  let accepted = 0;
+
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const ts = Number.isFinite(item.ts) && item.ts > 0 ? Math.min(Date.now() + 60000, Math.floor(item.ts)) : Date.now();
+    const view = clipStr(item.view || appCtx.view || '', 32);
+    const roomCode = clipStr(item.roomCode || appCtx.roomCode || '', 10);
+
+    if (item.kind === 'crash') {
+      const title = clipStr(item.title || 'Error', 80) || 'Error';
+      const message = clipStr(item.message || 'Unknown error', 320) || 'Unknown error';
+      const source = clipStr(item.source || '', 160);
+      const stack = clipStr(item.stack || '', 2400);
+      const crashKind = ['error', 'rejection', 'api', 'console', 'resource'].includes(item.crashKind) ? item.crashKind : 'error';
+      const severity = ['fatal', 'error', 'warn'].includes(item.severity) ? item.severity : 'error';
+      const topFrame = stack.split('\n').find((l) => l.includes('at ') || l.includes('@')) || source;
+      const fpRaw = `${crashKind}|${title}|${message.replace(/\d+/g, '#')}|${clipStr(topFrame, 100).replace(/:\d+:\d+/g, '')}`;
+      const fp = crypto.createHash('sha1').update(fpRaw).digest('hex').slice(0, 14);
+
+      let issue = telemetryStore.issues[fp];
+      if (!issue) {
+        issue = {
+          id: fp,
+          fingerprint: fp,
+          kind: crashKind,
+          severity,
+          title,
+          message,
+          source,
+          stack,
+          status: 'open',
+          count: 0,
+          firstSeen: ts,
+          lastSeen: ts,
+          affectedPids: [],
+          affectedDevices: {},
+          affectedOs: {},
+          affectedBrowsers: {},
+          samples: [],
+        };
+        telemetryStore.issues[fp] = issue;
+      } else {
+        if (issue.status === 'resolved' && severity !== 'warn') issue.status = 'open';
+        if (severity === 'fatal') issue.severity = 'fatal';
+        if (!issue.stack && stack) issue.stack = stack;
+        if (!issue.source && source) issue.source = source;
+      }
+
+      issue.count += 1;
+      issue.lastSeen = Math.max(issue.lastSeen || 0, ts);
+      if (pid && !issue.affectedPids.includes(pid)) {
+        issue.affectedPids.push(pid);
+        if (issue.affectedPids.length > 80) issue.affectedPids.shift();
+      }
+      issue.affectedDevices[dev.model] = (issue.affectedDevices[dev.model] || 0) + 1;
+      issue.affectedOs[dev.os] = (issue.affectedOs[dev.os] || 0) + 1;
+      issue.affectedBrowsers[dev.browser] = (issue.affectedBrowsers[dev.browser] || 0) + 1;
+
+      const crumbs = Array.isArray(item.breadcrumbs)
+        ? item.breadcrumbs.slice(-20).map((b) => ({
+            ts: Number.isFinite(b?.ts) ? b.ts : ts,
+            type: clipStr(b?.type || '', 24),
+            label: clipStr(b?.label || '', 80),
+            data: sanitizeTelMeta(b?.data),
+          }))
+        : [];
+
+      issue.samples.unshift({
+        ts,
+        pid,
+        sessionId,
+        view,
+        roomCode,
+        device: dev,
+        app: appCtx,
+        breadcrumbs: crumbs,
+        stack,
+        source,
+        message,
+        meta: sanitizeTelMeta(item.meta),
+      });
+      if (issue.samples.length > 8) issue.samples.length = 8;
+
+      pruneTelemetryIssues();
+      touchDeviceTelemetry(dev, pid, sessionId, severity === 'fatal', true);
+      broadcastAdmin({ type: 'issue', issue });
+
+      pushTelemetryEvent({
+        id: crypto.randomBytes(6).toString('hex'),
+        ts,
+        source: 'client',
+        category: 'crash',
+        name: `${crashKind}:${title}`,
+        severity,
+        pid,
+        sessionId,
+        roomCode,
+        device: { model: dev.model, os: dev.os, browser: dev.browser, displayMode: dev.displayMode, screen: dev.screen, network: dev.network },
+        meta: { message: message.slice(0, 140), source, view, issueId: fp, ...sanitizeTelMeta(item.meta) },
+      });
+      accepted++;
+    } else if (item.kind === 'event') {
+      const cat = clipStr(item.category || 'app', 24);
+      const evName = clipStr(item.name || 'event', 64);
+      const sev = ['info', 'warn', 'error', 'fatal'].includes(item.severity) ? item.severity : 'info';
+      touchDeviceTelemetry(dev, pid, sessionId, false, sev === 'error' || sev === 'fatal');
+      pushTelemetryEvent({
+        id: crypto.randomBytes(6).toString('hex'),
+        ts,
+        source: 'client',
+        category: cat,
+        name: evName,
+        severity: sev,
+        pid,
+        sessionId,
+        roomCode,
+        device: { model: dev.model, os: dev.os, browser: dev.browser, displayMode: dev.displayMode, screen: dev.screen, network: dev.network },
+        meta: { view, ...appCtx, ...sanitizeTelMeta(item.meta) },
+      });
+      accepted++;
+    }
+  }
+
+  scheduleTelemetrySave();
+  return { accepted };
+}
 
 let vapidKeys = null;
 try {
@@ -206,6 +673,7 @@ function expireRoom(code) {
   persistPush();
   persistDeleted();
   broadcast(code, { type: 'deleted', reason: 'expired' });
+  recordServerEvent('room', 'room_expire', { roomCode: code });
   return true;
 }
 
@@ -419,6 +887,7 @@ function recordIpFailure(scope, ip) {
     rec.windowStart = now;
     ipBans.set(key, rec);
     persistIpBans();
+    recordServerEvent('auth', 'ip_blocked', { severity: 'warn', scope, strikes: rec.strikes, retryAfterSec: Math.ceil(dur / 1000) });
     return {
       blocked: true,
       remainingMs: dur,
@@ -804,6 +1273,7 @@ function rateLimit(name, max, windowMs) {
     }
     rec.count += 1;
     if (rec.count > max) {
+      recordServerEvent('auth', 'rate_limit', { severity: 'warn', bucket: name });
       return res.status(429).json({ error: 'Trop de tentatives, réessaie dans un moment.' });
     }
     if (rateBuckets.size > 5000) {
@@ -915,6 +1385,18 @@ function serveLudo(_req, res) {
   }
 }
 
+function serveAdmin(_req, res) {
+  const nonce = crypto.randomBytes(16).toString('base64');
+  setAppCsp(res, nonce);
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  try {
+    const html = fs.readFileSync(ADMIN_HTML_PATH, 'utf8');
+    return res.type('html').send(html);
+  } catch {
+    return res.status(500).send('Erreur de chargement.');
+  }
+}
+
 app.get('/healthz', (_req, res) => {
   res.status(200).json({ ok: true });
 });
@@ -967,6 +1449,7 @@ app.post('/api/rooms/:code/push', rateLimit('push', 40, 60000), (req, res) => {
   filtered.push({ endpoint: cleanSub.endpoint, sub: cleanSub, discreet: !!discreet });
   roomMap[pid] = filtered.slice(-5);
   persistPush();
+  recordServerEvent('system', 'push_register', { roomCode: code, pid, discreet: Boolean(discreet) });
   return res.json({ ok: true });
 });
 
@@ -1082,6 +1565,7 @@ app.post('/api/rooms', rateLimit('room-create', 20, 60000), (req, res) => {
   persistAuth();
   persistRooms();
   persistDeleted();
+  recordServerEvent('room', 'room_create', { roomCode: code, pid: creds.pid, ciphered: Boolean(state.cipher) });
   return res.status(201).json({ state, expiration: getRoomExpiration(code) });
 });
 
@@ -1199,6 +1683,9 @@ app.put('/api/rooms/:code', rateLimit('room-put', 240, 60000), (req, res) => {
   persistRooms();
   const expiration = getRoomExpiration(code);
   broadcast(code, { type: 'state', state });
+  if (!isMember) {
+    recordServerEvent('room', 'room_join', { roomCode: code, pid: creds.pid });
+  }
   notifyPush(code, current, state).catch(() => {});
   return res.json({ ok: true, state, expiration });
 });
@@ -1303,6 +1790,7 @@ app.delete('/api/rooms/:code', rateLimit('room-del', 20, 60000), (req, res) => {
   persistPush();
   persistDeleted();
   broadcast(code, { type: 'deleted', reason: 'deleted' });
+  recordServerEvent('room', 'room_delete', { roomCode: code, pid: creds.pid });
   return res.json({ ok: true });
 });
 
@@ -1503,6 +1991,7 @@ app.post('/api/transfer', rateLimit('transfer-gen', 10, 60000), (req, res) => {
     ts: Date.now(),
   });
   persistProfiles();
+  recordServerEvent('auth', 'transfer_created', { severity: 'info' });
   return res.status(201).json({ code });
 });
 
@@ -1554,6 +2043,7 @@ app.post('/api/transfer/claim', (req, res) => {
   clearIpFailures('transfer', ip);
   profiles.delete(code);
   persistProfiles();
+  recordServerEvent('auth', 'transfer_claimed', { severity: 'info' });
   return res.json({ blob: entry.blob });
 });
 
@@ -1566,17 +2056,382 @@ app.get('/api/transfer/:code', (req, res) => {
   return res.status(404).json({ error: 'Route introuvable.' });
 });
 
+app.post('/api/telemetry', rateLimit('telemetry', 140, 60000), (req, res) => {
+  const len = Number(req.get('content-length') || 0);
+  if (len > 96 * 1024) {
+    return res.status(413).json({ error: 'Payload télémétrie trop volumineux.' });
+  }
+  const result = ingestClientTelemetry(req.body);
+  return res.status(202).json({ ok: true, ...result });
+});
+
+app.get('/api/admin/status', (_req, res) => {
+  return res.json({
+    configured: isAdminConfigured(),
+    envLocked: Boolean(String(process.env.ADMIN_PASSCODE || '').trim()),
+  });
+});
+
+app.post('/api/admin/claim', rateLimit('admin-claim', 15, 60000), (req, res) => {
+  if (isAdminConfigured()) {
+    return res.status(409).json({ error: 'Code administrateur déjà configuré.' });
+  }
+  const passcode = String(req.body?.passcode || '');
+  if (passcode.length < 6 || passcode.length > 128) {
+    return res.status(400).json({ error: 'Le mot de passe doit contenir au moins 6 caractères.' });
+  }
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(passcode, salt, 64).toString('hex');
+  adminClaimedAuth = { salt, hash, createdAt: Date.now() };
+  atomicWriteObj(ADMIN_AUTH_FILE, adminClaimedAuth);
+  const sess = issueAdminToken();
+  recordServerEvent('auth', 'admin_claimed', { severity: 'info' });
+  return res.status(201).json(sess);
+});
+
+app.post('/api/admin/login', rateLimit('admin-login', 20, 60000), (req, res) => {
+  const ip = getClientIp(req);
+  const blockStatus = getIpBlockStatus('admin', ip);
+  if (blockStatus) return sendIpBlocked(res, blockStatus);
+  if (!isAdminConfigured()) {
+    return res.status(409).json({ error: 'Console non initialisée.', needsClaim: true });
+  }
+  const passcode = String(req.body?.passcode || '');
+  if (!verifyAdminPasscode(passcode)) {
+    const fail = recordIpFailure('admin', ip);
+    recordServerEvent('auth', 'admin_login_fail', { severity: 'warn', remainingAttempts: fail.remainingAttempts });
+    if (fail.blocked) return sendIpBlocked(res, fail);
+    return res.status(403).json({
+      error: `Mot de passe incorrect (${fail.remainingAttempts} essai${fail.remainingAttempts > 1 ? 's' : ''} restant${fail.remainingAttempts > 1 ? 's' : ''}).`,
+      remainingAttempts: fail.remainingAttempts,
+    });
+  }
+  clearIpFailures('admin', ip);
+  const sess = issueAdminToken();
+  recordServerEvent('auth', 'admin_login_ok', { severity: 'info' });
+  return res.json(sess);
+});
+
+app.get('/api/admin/overview', requireAdmin, (_req, res) => {
+  const now = Date.now();
+  const issuesList = Object.values(telemetryStore.issues);
+  const openIssues = issuesList.filter((i) => i.status === 'open');
+  const fatalOpen = openIssues.filter((i) => i.severity === 'fatal');
+  const totalIssuesCount = issuesList.reduce((s, i) => s + (i.count || 0), 0);
+  const totalCrashCount = issuesList.filter((i) => i.severity === 'fatal').reduce((s, i) => s + (i.count || 0), 0);
+  const devicesList = Object.values(telemetryStore.devices);
+  const uniqueSessions = new Set();
+  const crashSessions = new Set();
+  for (const d of devicesList) {
+    for (const sid of d.sessions || []) uniqueSessions.add(sid);
+  }
+  for (const iss of issuesList) {
+    if (iss.severity === 'fatal') {
+      for (const sp of iss.samples || []) {
+        if (sp.sessionId) crashSessions.add(sp.sessionId);
+      }
+    }
+  }
+  const crashFreeRate = uniqueSessions.size > 0
+    ? Math.max(0, Math.round(((uniqueSessions.size - crashSessions.size) / uniqueSessions.size) * 1000) / 10)
+    : 100;
+
+  let sseTotal = 0;
+  for (const subs of listeners.values()) sseTotal += subs.size;
+
+  let onlineUsers = 0;
+  for (const code of rooms.keys()) {
+    onlineUsers += Object.keys(getFreshPresence(code)).length;
+  }
+
+  let pushSubsTotal = 0;
+  for (const roomMap of pushSubs.values()) {
+    for (const list of Object.values(roomMap || {})) {
+      if (Array.isArray(list)) pushSubsTotal += list.length;
+    }
+  }
+
+  const events24h = telemetryStore.events.filter((e) => now - (e.ts || 0) <= DAY_MS);
+  const buckets = Array.from({ length: 12 }, (_, idx) => {
+    const end = now - (11 - idx) * 2 * 3600000;
+    const start = end - 2 * 3600000;
+    return { label: new Date(end).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }), events: 0, errors: 0, start, end };
+  });
+  for (const ev of events24h) {
+    const b = buckets.find((x) => ev.ts >= x.start && ev.ts <= x.end);
+    if (b) {
+      b.events += 1;
+      if (ev.severity === 'error' || ev.severity === 'fatal') b.errors += 1;
+    }
+  }
+
+  const modelStats = {};
+  for (const d of devicesList) {
+    if (!modelStats[d.model]) {
+      modelStats[d.model] = { model: d.model, os: d.os, sessions: 0, crashes: 0, errors: 0, events: 0 };
+    }
+    modelStats[d.model].sessions += (d.sessions || []).length;
+    modelStats[d.model].crashes += d.crashesCount || 0;
+    modelStats[d.model].errors += d.errorsCount || 0;
+    modelStats[d.model].events += d.eventsCount || 0;
+  }
+
+  const mem = process.memoryUsage();
+  return res.json({
+    server: {
+      uptimeSec: Math.floor((now - SERVER_START_TIME) / 1000),
+      nodeVersion: process.version,
+      rssMb: Math.round(mem.rss / 1048576),
+      heapUsedMb: Math.round(mem.heapUsed / 1048576),
+      vapidReady: Boolean(vapidKeys),
+      roomsCount: rooms.size,
+      deletedCount: deletedRooms.size,
+      profilesTransferCount: profiles.size,
+      pushSubsCount: pushSubsTotal,
+      sseCount: sseTotal,
+      onlineUsers,
+      ipBansCount: [...ipBans.values()].filter((v) => (v?.blockedUntil || 0) > now).length,
+    },
+    kpis: {
+      crashFreeRate,
+      sessionsCount: uniqueSessions.size,
+      openIssues: openIssues.length,
+      fatalOpen: fatalOpen.length,
+      totalIssuesOccurrences: totalIssuesCount,
+      totalCrashes: totalCrashCount,
+      events24h: events24h.length,
+      totalEventsStored: telemetryStore.events.length,
+      devicesCount: devicesList.length,
+    },
+    timeline: buckets.map(({ label, events, errors }) => ({ label, events, errors })),
+    topIssues: [...openIssues].sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0)).slice(0, 5),
+    topModels: Object.values(modelStats).sort((a, b) => (b.crashes + b.errors) - (a.crashes + a.errors) || b.sessions - a.sessions).slice(0, 6),
+    recentEvents: [...telemetryStore.events].slice(-18).reverse(),
+  });
+});
+
+app.get('/api/admin/issues', requireAdmin, (req, res) => {
+  const status = String(req.query.status || 'all');
+  const severity = String(req.query.severity || 'all');
+  const model = String(req.query.model || '').trim().toLowerCase();
+  const q = String(req.query.q || '').trim().toLowerCase();
+  let list = Object.values(telemetryStore.issues);
+  if (status !== 'all') list = list.filter((i) => i.status === status);
+  if (severity !== 'all') list = list.filter((i) => i.severity === severity);
+  if (model) {
+    list = list.filter((i) => Object.keys(i.affectedDevices || {}).some((m) => m.toLowerCase().includes(model)));
+  }
+  if (q) {
+    list = list.filter((i) =>
+      `${i.title} ${i.message} ${i.source} ${Object.keys(i.affectedDevices || {}).join(' ')}`.toLowerCase().includes(q)
+    );
+  }
+  list.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+  return res.json({ issues: list });
+});
+
+app.get('/api/admin/issues/:id', requireAdmin, (req, res) => {
+  const id = String(req.params.id || '');
+  const issue = telemetryStore.issues[id];
+  if (!issue) return res.status(404).json({ error: 'Incident introuvable.' });
+  return res.json({ issue });
+});
+
+app.patch('/api/admin/issues/:id', requireAdmin, (req, res) => {
+  const id = String(req.params.id || '');
+  const issue = telemetryStore.issues[id];
+  if (!issue) return res.status(404).json({ error: 'Incident introuvable.' });
+  const nextStatus = String(req.body?.status || '');
+  if (!['open', 'resolved', 'ignored'].includes(nextStatus)) {
+    return res.status(400).json({ error: 'Statut invalide.' });
+  }
+  issue.status = nextStatus;
+  persistTelemetryNow();
+  broadcastAdmin({ type: 'issue', issue });
+  return res.json({ ok: true, issue });
+});
+
+app.delete('/api/admin/issues', requireAdmin, (req, res) => {
+  const scope = String(req.query.scope || 'resolved');
+  let removed = 0;
+  for (const [id, issue] of Object.entries(telemetryStore.issues)) {
+    if (scope === 'all' || issue.status === 'resolved' || issue.status === 'ignored') {
+      delete telemetryStore.issues[id];
+      removed++;
+    }
+  }
+  persistTelemetryNow();
+  return res.json({ ok: true, removed });
+});
+
+app.get('/api/admin/events', requireAdmin, (req, res) => {
+  const category = String(req.query.category || 'all');
+  const source = String(req.query.source || 'all');
+  const severity = String(req.query.severity || 'all');
+  const model = String(req.query.model || '').trim().toLowerCase();
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const limit = Math.min(500, Math.max(20, Number(req.query.limit) || 200));
+
+  let list = [...telemetryStore.events].reverse();
+  if (category !== 'all') list = list.filter((e) => e.category === category);
+  if (source !== 'all') list = list.filter((e) => e.source === source);
+  if (severity !== 'all') list = list.filter((e) => e.severity === severity);
+  if (model) {
+    list = list.filter((e) => String(e.device?.model || '').toLowerCase().includes(model));
+  }
+  if (q) {
+    list = list.filter((e) => JSON.stringify(e).toLowerCase().includes(q));
+  }
+  return res.json({ events: list.slice(0, limit), total: telemetryStore.events.length });
+});
+
+app.delete('/api/admin/events', requireAdmin, (_req, res) => {
+  const prev = telemetryStore.events.length;
+  telemetryStore.events = [];
+  persistTelemetryNow();
+  return res.json({ ok: true, removed: prev });
+});
+
+app.get('/api/admin/devices', requireAdmin, (_req, res) => {
+  const list = Object.values(telemetryStore.devices)
+    .map((d) => ({
+      ...d,
+      sessionsCount: (d.sessions || []).length,
+      pidsCount: (d.pids || []).length,
+      crashRate: (d.sessions || []).length > 0 ? Math.min(100, Math.round(((d.crashesCount || 0) / (d.sessions || []).length) * 1000) / 10) : 0,
+    }))
+    .sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
+  return res.json({ devices: list });
+});
+
+app.get('/api/admin/rooms', requireAdmin, (_req, res) => {
+  const now = Date.now();
+  const roomList = [];
+  for (const [code, state] of rooms.entries()) {
+    const exp = getRoomExpiration(code);
+    const pres = getFreshPresence(code);
+    const roomPush = pushSubs.get(code) || {};
+    let pushCount = 0;
+    for (const list of Object.values(roomPush)) {
+      if (Array.isArray(list)) pushCount += list.length;
+    }
+    const sseSubs = listeners.get(code)?.size || 0;
+    roomList.push({
+      code,
+      rev: state.rev || 0,
+      playersCount: Array.isArray(state.players) ? state.players.length : 0,
+      ciphered: Boolean(state.cipher),
+      onlineCount: Object.keys(pres).length,
+      sseCount: sseSubs,
+      pushCount,
+      ttlDays: exp.ttlDays,
+      lastActiveAt: exp.lastActiveAt,
+      expiresAt: exp.expiresAt,
+      ritualEnabled: Boolean(roomAuth.get(code)?.ritual?.enabled),
+    });
+  }
+  roomList.sort((a, b) => (b.lastActiveAt || 0) - (a.lastActiveAt || 0));
+
+  const bans = [];
+  for (const [key, rec] of ipBans.entries()) {
+    if ((rec?.blockedUntil || 0) > now) {
+      bans.push({
+        key,
+        strikes: rec.strikes || 1,
+        blockedUntil: rec.blockedUntil,
+        remainingMs: rec.blockedUntil - now,
+      });
+    }
+  }
+  return res.json({ rooms: roomList, ipBans: bans });
+});
+
+app.delete('/api/admin/ipbans/:key', requireAdmin, (req, res) => {
+  const key = String(req.params.key || '');
+  if (!ipBans.has(key)) return res.status(404).json({ error: 'Blocage introuvable.' });
+  ipBans.delete(key);
+  persistIpBans();
+  recordServerEvent('auth', 'admin_unban_ip', { key });
+  return res.json({ ok: true });
+});
+
+app.get('/api/admin/export', requireAdmin, (_req, res) => {
+  return res.json({
+    exportedAt: new Date().toISOString(),
+    nodeVersion: process.version,
+    uptimeSec: Math.floor((Date.now() - SERVER_START_TIME) / 1000),
+    issues: Object.values(telemetryStore.issues),
+    devices: Object.values(telemetryStore.devices),
+    events: telemetryStore.events,
+  });
+});
+
+app.post('/api/admin/sse-token', requireAdmin, (_req, res) => {
+  const now = Date.now();
+  if (adminSseTickets.size > 200) {
+    for (const [k, v] of adminSseTickets.entries()) {
+      if (now >= v.exp) adminSseTickets.delete(k);
+    }
+  }
+  const ticket = crypto.randomBytes(24).toString('base64url');
+  adminSseTickets.set(ticket, { exp: now + 30000 });
+  return res.json({ ticket });
+});
+
+app.get('/api/admin/events/stream', (req, res) => {
+  const ticket = String(req.query?.t || '');
+  const entry = ticket ? adminSseTickets.get(ticket) : null;
+  if (ticket) adminSseTickets.delete(ticket);
+  if (!entry || Date.now() >= entry.exp) {
+    return res.status(401).end();
+  }
+  req.socket?.setTimeout?.(0);
+  req.socket?.setNoDelay?.(true);
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.flushHeaders?.();
+  res.write('retry: 3000\n: connected\n\n');
+  adminListeners.add(res);
+  let cleaned = false;
+  let keepAlive = null;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    clearInterval(keepAlive);
+    adminListeners.delete(res);
+  };
+  keepAlive = setInterval(() => {
+    if (res.writableEnded || res.destroyed) return cleanup();
+    try {
+      res.write('event: ping\ndata: {}\n\n');
+    } catch {
+      cleanup();
+    }
+  }, 15000);
+  req.on('close', cleanup);
+  res.on('close', cleanup);
+  res.on('error', cleanup);
+});
+
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Route introuvable.' });
 });
 
-app.use((err, _req, res, _next) => {
+app.use((err, req, res, _next) => {
   if (err && err.type === 'entity.too.large') {
+    recordServerEvent('error', 'payload_too_large', { severity: 'warn', path: req?.path || '' });
     return res.status(413).json({ error: 'Fichier trop volumineux.' });
   }
+  recordServerCrash('ExpressError', err, { path: req?.path || '', method: req?.method || '' });
   return res.status(500).json({ error: 'Erreur serveur.' });
 });
 
+app.get('/admin', serveAdmin);
+app.get('/admin/', serveAdmin);
 app.get('/ludo', serveLudo);
 app.get('/ludo/', serveLudo);
 app.get('/', serveApp);
@@ -1584,6 +2439,7 @@ app.use(serveApp);
 
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on http://0.0.0.0:${PORT}`);
+  recordServerEvent('system', 'server_boot', { port: PORT, node: process.version, rooms: rooms.size });
 });
 
 function shutdown() {
@@ -1593,6 +2449,10 @@ function shutdown() {
   persistPush();
   persistDeleted();
   persistIpBans();
+  persistTelemetryNow();
+  for (const res of adminListeners) {
+    try { res.end(); } catch {}
+  }
   for (const subs of listeners.values()) {
     for (const res of subs) {
       try { res.end(); } catch {}
