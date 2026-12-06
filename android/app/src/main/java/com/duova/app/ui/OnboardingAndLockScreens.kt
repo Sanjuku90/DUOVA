@@ -19,8 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Backspace
-import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -77,7 +76,7 @@ fun OnboardingScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.LocalFireDepartment,
+                    imageVector = Icons.Default.Lock,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(36.dp)
@@ -275,7 +274,7 @@ fun PinLockScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (key == "<") {
-                                    Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = "Effacer")
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Effacer")
                                 } else {
                                     Text(key, fontSize = 22.sp, fontWeight = FontWeight.Medium)
                                 }
