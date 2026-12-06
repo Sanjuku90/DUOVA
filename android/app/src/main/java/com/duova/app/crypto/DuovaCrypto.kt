@@ -73,11 +73,17 @@ object DuovaCrypto {
         val key = deriveE2eeKey(rkey)
         val iv = randBytes(12)
 
+        val playersArr = g.optJSONArray("players") ?: JSONArray()
+        val maxPlayers = g.optInt("maxPlayers", 2)
+            .coerceAtLeast(playersArr.length().coerceAtLeast(2))
+            .coerceAtMost(10)
+
         val payload = JSONObject()
+        payload.put("maxPlayers", maxPlayers)
         val keys = g.keys()
         while (keys.hasNext()) {
             val k = keys.next()
-            if (k != "rev" && k != "players" && k != "host" && k != "cipher" && !k.startsWith("_")) {
+            if (k != "rev" && k != "players" && k != "host" && k != "maxPlayers" && k != "cipher" && !k.startsWith("_")) {
                 payload.put(k, g.get(k))
             }
         }
@@ -118,7 +124,8 @@ object DuovaCrypto {
 
         return JSONObject()
             .put("rev", g.optInt("rev", 0))
-            .put("players", g.optJSONArray("players") ?: JSONArray())
+            .put("players", playersArr)
+            .put("maxPlayers", maxPlayers)
             .put("host", g.optString("host"))
             .put("cipher", cipherObj)
     }
@@ -139,6 +146,9 @@ object DuovaCrypto {
         val merged = JSONObject()
         merged.put("rev", s.optInt("rev", 0))
         merged.put("players", s.optJSONArray("players") ?: JSONArray())
+        val topMax = s.optInt("maxPlayers", 0)
+        val decMax = dec.optInt("maxPlayers", 0)
+        merged.put("maxPlayers", (if (topMax > 0) topMax else if (decMax > 0) decMax else 2).coerceIn(2, 10))
         if (s.has("host")) merged.put("host", s.optString("host"))
         val decKeys = dec.keys()
         while (decKeys.hasNext()) {
@@ -226,20 +236,50 @@ object DuovaCrypto {
     fun parseInviteInput(raw: String): InviteParsed {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return InviteParsed("", "")
-        val hashIdx = trimmed.indexOf('#')
-        val mainPart = if (hashIdx >= 0) trimmed.substring(0, hashIdx) else trimmed
-        val hashKey = if (hashIdx >= 0) trimmed.substring(hashIdx + 1).trim() else ""
+        val embeddedUrl = Regex("(?:https?://|duova://)[^\\s<>\"']+", RegexOption.IGNORE_CASE)
+            .find(trimmed)?.value
+        val candidate = (embeddedUrl ?: trimmed).replace(Regex("[),.;!?]+$"), "").trim()
+        val keyRegex = Regex("^[A-Za-z0-9_-]{8,128}$")
+        fun cleanKey(k: String?): String =
+            if (!k.isNullOrBlank() && keyRegex.matches(k.trim())) k.trim() else ""
+
+        val hashIdx = candidate.indexOf('#')
+        val mainPart = if (hashIdx >= 0) candidate.substring(0, hashIdx) else candidate
+        val rawHash = if (hashIdx >= 0) candidate.substring(hashIdx + 1).trim() else ""
+        val keyParam = Regex("[?&]key=([A-Za-z0-9_-]{8,128})", RegexOption.IGNORE_CASE)
+            .find(mainPart)?.groupValues?.get(1)
+
+        val hashPair = Regex("^([A-Za-z0-9]{5})(?:\\.([A-Za-z0-9_-]{8,128}))?$").find(rawHash)
+        if (hashPair != null) {
+            return InviteParsed(
+                hashPair.groupValues[1].uppercase(),
+                hashPair.groupValues[2].ifEmpty { cleanKey(keyParam) }
+            )
+        }
 
         val joinMatch = Regex("[?&](?:join|code)=([A-Za-z0-9]{5})", RegexOption.IGNORE_CASE).find(mainPart)
-        val keyMatch = Regex("[?&]key=([A-Za-z0-9_-]{8,128})", RegexOption.IGNORE_CASE).find(mainPart)
         if (joinMatch != null) {
             return InviteParsed(
                 joinMatch.groupValues[1].uppercase(),
-                hashKey.ifEmpty { keyMatch?.groupValues?.get(1).orEmpty() }
+                cleanKey(rawHash).ifEmpty { cleanKey(keyParam) }
             )
         }
-        val bare = mainPart.uppercase().replace(Regex("[^A-Z0-9]"), "")
-        return if (bare.length == 5) InviteParsed(bare, hashKey) else InviteParsed("", hashKey)
+
+        val pathMatch = Regex("/join/([A-Za-z0-9]{5})(?:[/?#]|$)", RegexOption.IGNORE_CASE).find(mainPart)
+        if (pathMatch != null) {
+            return InviteParsed(
+                pathMatch.groupValues[1].uppercase(),
+                cleanKey(rawHash).ifEmpty { cleanKey(keyParam) }
+            )
+        }
+
+        val directPair = Regex("^#?([A-Za-z0-9]{5})(?:[.:]([A-Za-z0-9_-]{8,128}))?$").find(candidate)
+        if (directPair != null) {
+            return InviteParsed(directPair.groupValues[1].uppercase(), directPair.groupValues[2])
+        }
+
+        val bare = trimmed.uppercase().replace(Regex("[^A-Z0-9]"), "")
+        return if (bare.length == 5) InviteParsed(bare, cleanKey(rawHash)) else InviteParsed("", cleanKey(rawHash))
     }
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }

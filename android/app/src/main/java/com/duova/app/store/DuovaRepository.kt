@@ -251,8 +251,12 @@ class DuovaRepository(
 
         val finalState = if (!hasPlayer(dec, myId)) {
             val players = dec.optJSONArray("players") ?: JSONArray().also { dec.put("players", it) }
-            if (players.length() >= 2) {
-                throw IllegalStateException("Ce duo est déjà complet.")
+            val maxPlayers = dec.optInt("maxPlayers", 2).coerceIn(2, 10)
+            if (players.length() >= maxPlayers) {
+                throw IllegalStateException(
+                    if (maxPlayers > 2) "Ce groupe est déjà complet ($maxPlayers/$maxPlayers)."
+                    else "Ce duo est déjà complet."
+                )
             }
             if (rkey.isNotBlank()) prefs.setRoomKey(code, rkey)
             val prevRev = dec.optInt("rev", 0)
@@ -263,7 +267,7 @@ class DuovaRepository(
                     .put("id", DuovaCrypto.generateMsgId())
                     .put("ts", System.currentTimeMillis())
                     .put("k", "sys")
-                    .put("t", "$myName a rejoint le duo")
+                    .put("t", if (maxPlayers > 2) "$myName a rejoint le salon." else "$myName a rejoint le duo")
             )
             dec.put("rev", prevRev + 1)
             val enc = DuovaCrypto.encryptRoomState(dec, rkey)
@@ -338,8 +342,8 @@ class DuovaRepository(
     fun inviteUrl(code: String): String {
         val clean = code.uppercase().trim()
         val rkey = prefs.getRoomKey(clean)
-        val base = prefs.getServerUrl()
-        return if (rkey.isNotBlank()) "$base/?join=$clean#$rkey" else "$base/?join=$clean"
+        val base = prefs.getServerUrl().trimEnd('/')
+        return if (rkey.isNotBlank()) "$base/#$clean.$rkey" else "$base/#$clean"
     }
 
     private suspend fun syncSingleRoomFcm(code: String, joinToken: String = "") {

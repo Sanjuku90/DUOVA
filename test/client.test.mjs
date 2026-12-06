@@ -115,7 +115,64 @@ test('application native Android Kotlin + notifications FCM/SSE + workflow APK p
   assert.ok(regKt.includes('FirebaseMessaging'));
   assert.ok(mainKt.includes('addJavascriptInterface(DuovaJsBridge(), "DuovaNative")'));
   assert.ok(mainKt.includes('duova/index.html'));
+  assert.ok(mainKt.includes('getServerUrl'));
+  assert.ok(mainKt.includes('setServerUrl'));
+  assert.ok(mainKt.includes('__duovaHandleInviteUrl'));
+  assert.ok(repoKt.includes('$base/#$clean.$rkey'));
   assert.ok(nativeJs.includes('window.DuovaNative'));
   assert.ok(serverFcm.includes('fcm.googleapis.com/v1/projects/'));
 });
+
+test('parseInviteInput accepte tous les formats APK, Web et PWA (#CODE.KEY, ?join=CODE#KEY, duova://, message partagé)', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const match = html.match(/function parseInviteInput\(raw\)\{[\s\S]*?\n\}/);
+  assert.ok(match, 'Fonction parseInviteInput introuvable dans index.html');
+  assert.ok(html.includes('window.__duovaHandleInviteUrl=raw=>{'));
+  assert.ok(html.includes('setserverurl(){'));
+
+  const ctx = vm.createContext({
+    URL,
+    location: { origin: 'https://duova.onrender.com' },
+  });
+  vm.runInContext(match[0], ctx);
+  const parse = (v) => JSON.parse(JSON.stringify(ctx.parseInviteInput(v)));
+
+  assert.deepEqual(
+    parse('https://duova.onrender.com/#ab12c.SecretKey_123456'),
+    { code: 'AB12C', key: 'SecretKey_123456', origin: 'https://duova.onrender.com' }
+  );
+  assert.deepEqual(
+    parse('https://duova.onrender.com/?join=ab12c#SecretKey_123456'),
+    { code: 'AB12C', key: 'SecretKey_123456', origin: 'https://duova.onrender.com' }
+  );
+  assert.deepEqual(
+    parse('https://duova.onrender.com/join/ab12c#SecretKey_123456'),
+    { code: 'AB12C', key: 'SecretKey_123456', origin: 'https://duova.onrender.com' }
+  );
+  assert.deepEqual(
+    parse('https://other-host.run.app/?join=ab12c&key=SecretKey_123456'),
+    { code: 'AB12C', key: 'SecretKey_123456', origin: 'https://other-host.run.app' }
+  );
+  assert.deepEqual(
+    parse('duova://join?code=ab12c#SecretKey_123456'),
+    { code: 'AB12C', key: 'SecretKey_123456', origin: '' }
+  );
+  assert.deepEqual(
+    parse('duova://join/#ab12c.SecretKey_123456'),
+    { code: 'AB12C', key: 'SecretKey_123456', origin: '' }
+  );
+  assert.deepEqual(
+    parse('Samir t’invite sur DUOVA (code AB12C)\nhttps://duova.onrender.com/#AB12C.SecretKey_123456.'),
+    { code: 'AB12C', key: 'SecretKey_123456', origin: 'https://duova.onrender.com' }
+  );
+  assert.deepEqual(
+    parse('#ab12c.SecretKey_123456'),
+    { code: 'AB12C', key: 'SecretKey_123456', origin: '' }
+  );
+  assert.deepEqual(
+    parse('ab12c'),
+    { code: 'AB12C', key: '', origin: '' }
+  );
+});
+
 

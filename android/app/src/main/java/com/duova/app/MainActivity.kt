@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.duova.app.crypto.DuovaCrypto
 import com.duova.app.notifications.DuovaLiveService
 import com.duova.app.notifications.DuovaLiveState
 import com.duova.app.notifications.DuovaNotifier
@@ -222,7 +223,19 @@ class MainActivity : ComponentActivity() {
         val url = resolveIntentUrl(intent)
         val roomCode = extractPendingRoom(intent)
         if (!url.isNullOrBlank()) {
-            webView.loadUrl(url)
+            val targetHost = Uri.parse(url).host.orEmpty()
+            val serverHost = Uri.parse(prefs.getServerUrl()).host.orEmpty()
+            if (::webView.isInitialized && targetHost.equals(serverHost, ignoreCase = true)) {
+                val quoted = JSONObject.quote(url)
+                webView.post {
+                    webView.evaluateJavascript(
+                        "(function(){if(window.__duovaHandleInviteUrl){window.__duovaHandleInviteUrl($quoted)}else{location.href=$quoted}})()",
+                        null
+                    )
+                }
+            } else {
+                webView.loadUrl(url)
+            }
             return
         }
         if (!roomCode.isNullOrBlank()) {
@@ -281,12 +294,11 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data ?: return null
         val serverBase = prefs.getServerUrl().trimEnd('/')
         val serverHost = Uri.parse(serverBase).host.orEmpty()
-        if (data.scheme.equals("duova", ignoreCase = true) && data.host.equals("join", ignoreCase = true)) {
-            val code = data.getQueryParameter("code")?.trim()?.uppercase().orEmpty()
-            val key = data.fragment?.trim().orEmpty()
+        if (data.scheme.equals("duova", ignoreCase = true)) {
+            val parsed = DuovaCrypto.parseInviteInput(data.toString())
             return when {
-                code.isNotBlank() && key.isNotBlank() -> "$serverBase/#$code.$key"
-                code.isNotBlank() -> "$serverBase/?join=$code"
+                parsed.code.isNotBlank() && parsed.key.isNotBlank() -> "$serverBase/#${parsed.code}.${parsed.key}"
+                parsed.code.isNotBlank() -> "$serverBase/#${parsed.code}"
                 else -> "$serverBase/"
             }
         }
@@ -595,6 +607,29 @@ class MainActivity : ComponentActivity() {
             val room = pendingOpenRoom.orEmpty()
             pendingOpenRoom = null
             return room
+        }
+
+        @JavascriptInterface
+        fun getServerUrl(): String = prefs.getServerUrl()
+
+        @JavascriptInterface
+        fun setServerUrl(rawUrl: String): Boolean {
+            val clean = rawUrl.trim().trimEnd('/')
+            val uri = try {
+                Uri.parse(clean)
+            } catch (_: Exception) {
+                return false
+            }
+            if (!uri.scheme.equals("https", ignoreCase = true) || uri.host.isNullOrBlank()) {
+                return false
+            }
+            prefs.setServerUrl(clean)
+            runOnUiThread {
+                if (::webView.isInitialized) {
+                    webView.loadUrl("${prefs.getServerUrl()}/")
+                }
+            }
+            return true
         }
 
         @JavascriptInterface
