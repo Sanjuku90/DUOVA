@@ -1,6 +1,7 @@
 package com.duova.app.notifications
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -59,6 +60,7 @@ object DuovaNotifier {
         }
     }
 
+    @SuppressLint("MissingPermission")
     fun showMessageNotification(
         context: Context,
         roomCode: String,

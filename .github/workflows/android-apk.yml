@@ -22,19 +22,48 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Set up Android SDK & Licenses
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "::error::Android SDK directory not found at $SDK_ROOT"
+            exit 1
+          fi
+          sudo chown -R "$USER:$USER" "$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          SDKMGR=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+            "$SDK_ROOT/tools/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then
+              SDKMGR="$candidate"
+              break
+            fi
+          done
+          if [ -z "$SDKMGR" ]; then
+            SDKMGR="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | head -n 1 || true)"
+          fi
+          if [ -n "$SDKMGR" ]; then
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+            "$SDKMGR" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          else
+            echo "::warning::sdkmanager not found, relying on preinstalled SDK components in $SDK_ROOT"
+          fi
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.10.2'
 
@@ -43,18 +72,86 @@ jobs:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         shell: bash
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > android/app/release.jks
-          fi
+          python3 - <<'PY'
+          import base64, os, sys
+
+          raw = os.environ.get("KEYSTORE_B64", "").strip()
+          if not raw:
+              print("No ANDROID_KEYSTORE_BASE64 secret set; building with debug signing.")
+              sys.exit(0)
+
+          cleaned = "".join(raw.strip().strip('"').strip("'").split())
+          pad = (-len(cleaned)) % 4
+          if pad:
+              cleaned += "=" * pad
+
+          data = None
+          for decoder in (base64.b64decode, base64.urlsafe_b64decode):
+              try:
+                  candidate = decoder(cleaned)
+                  if candidate:
+                      data = candidate
+                      break
+              except Exception:
+                  pass
+
+          if not data:
+              print("::error::ANDROID_KEYSTORE_BASE64 secret is not valid base64.")
+              sys.exit(1)
+
+          with open("android/app/release.jks", "wb") as f:
+              f.write(data)
+          print(f"Decoded android/app/release.jks ({len(data)} bytes).")
+          PY
 
       - name: Decode optional Google Services config (FCM)
         env:
-          GS_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          GS_RAW: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         shell: bash
         run: |
-          if [ -n "$GS_B64" ]; then
-            printf '%s' "$GS_B64" | tr -d '\r\n ' | base64 -d > android/app/google-services.json
-          fi
+          python3 - <<'PY'
+          import base64, json, os, sys
+
+          raw = os.environ.get("GS_RAW", "").lstrip("\ufeff").strip()
+          if not raw:
+              print("No GOOGLE_SERVICES_JSON_BASE64 secret set; building without FCM.")
+              sys.exit(0)
+
+          decoded_text = None
+          if raw.startswith("{"):
+              decoded_text = raw
+          else:
+              cleaned = "".join(raw.strip().strip('"').strip("'").split())
+              pad = (-len(cleaned)) % 4
+              if pad:
+                  cleaned += "=" * pad
+              for decoder in (base64.b64decode, base64.urlsafe_b64decode):
+                  try:
+                      candidate = decoder(cleaned).decode("utf-8").lstrip("\ufeff").strip()
+                      if candidate.startswith("{"):
+                          decoded_text = candidate
+                          break
+                  except Exception:
+                      pass
+
+          if not decoded_text:
+              print("::error::GOOGLE_SERVICES_JSON_BASE64 could not be decoded as JSON or base64 JSON.")
+              sys.exit(1)
+
+          try:
+              parsed = json.loads(decoded_text)
+          except Exception as exc:
+              print(f"::error::Decoded Google Services file is invalid JSON: {exc}")
+              sys.exit(1)
+
+          if not isinstance(parsed, dict) or "project_info" not in parsed or "client" not in parsed:
+              print("::error::Decoded JSON does not look like a valid Firebase google-services.json file.")
+              sys.exit(1)
+
+          with open("android/app/google-services.json", "w", encoding="utf-8") as f:
+              json.dump(parsed, f, indent=2)
+          print("Configured android/app/google-services.json successfully.")
+          PY
 
       - name: Build Android APK
         working-directory: android
@@ -63,11 +160,20 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          gradle assembleRelease --no-daemon
-          cp app/build/outputs/apk/release/app-release.apk ../DUOVA.apk
+          gradle assembleRelease --no-daemon --stacktrace --console=plain
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            APK_PATH="$(find app/build/outputs/apk -type f -name '*.apk' | head -n 1 || true)"
+          fi
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "::error::No release APK produced."
+            exit 1
+          fi
+          cp "$APK_PATH" ../DUOVA.apk
+          ls -lh ../DUOVA.apk
 
       - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: DUOVA-Android-APK
           path: DUOVA.apk
