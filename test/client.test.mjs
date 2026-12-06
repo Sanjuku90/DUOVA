@@ -77,3 +77,21 @@ test('moteur 8-Ball Pool : casse déterministe, placement bille blanche et tir I
   const r3 = applyShot(g1, aiShot);
   assert.equal(r3.ok, true);
 });
+
+test('application native Android Kotlin + workflow APK GitHub Actions prêts', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/android-apk.yml'), 'utf8');
+  const gradleApp = fs.readFileSync(path.join(root, 'android/app/build.gradle.kts'), 'utf8');
+  const cryptoKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/crypto/DuovaCrypto.kt'), 'utf8');
+  const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+
+  assert.ok(workflow.includes('gradle assembleRelease'));
+  assert.ok(workflow.includes('DUOVA.apk'));
+  assert.ok(gradleApp.includes('applicationId = "com.duova.app"'));
+  assert.ok(gradleApp.includes('androidx.compose.material3:material3'));
+  assert.ok(cryptoKt.includes('duova-join:'));
+  assert.ok(cryptoKt.includes('duova-e2ee:'));
+  assert.ok(cryptoKt.includes('AES/GCM/NoPadding'));
+  assert.ok(manifest.includes('android.permission.POST_NOTIFICATIONS'));
+  assert.ok(manifest.includes('android.permission.RECORD_AUDIO'));
+});
+
