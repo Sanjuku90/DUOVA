@@ -127,6 +127,7 @@ button,[role="button"],.nav-tab,.rchip,.tchip,.rel-chip,.goal-chip,.exp-row,.pin
 }
 
 @media (pointer:coarse){
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select,
   .inp,.row-inp,.join-bar input,.cap-inp,.txt-area,.date-inp,.mprev-cap-wrap input,.goal-card .join-bar input{
     font-size:16px;
   }
@@ -5554,7 +5555,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   margin-bottom:8px;
   transition:transform .18s var(--ease-out);
 }
-.acct-av-btn:hover{transform:scale(1.02)}
+@media (hover:hover) and (pointer:fine){
+  .acct-av-btn:hover{transform:scale(1.02)}
+}
 .acct-av-btn:active{transform:scale(.96)}
 .acct-av-edit{
   position:absolute;
@@ -5614,7 +5617,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   box-shadow:var(--lift-sm);
   transition:background-color .14s,transform .14s var(--ease-out),border-color .14s;
 }
-.acct-pill:hover{background:var(--surface-2)}
+@media (hover:hover) and (pointer:fine){
+  .acct-pill:hover{background:var(--surface-2)}
+}
 .acct-pill:active{transform:scale(.96)}
 .acct-pill.ghost{
   background:transparent;
@@ -5622,7 +5627,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   font-weight:500;
   color:var(--muted);
 }
-.acct-pill.ghost:hover{color:var(--text);background:var(--surface-2)}
+@media (hover:hover) and (pointer:fine){
+  .acct-pill.ghost:hover{color:var(--text);background:var(--surface-2)}
+}
 :root[data-design="classic"] .acct-pill{
   border-radius:999px;
   box-shadow:var(--lit-edge);
@@ -5771,9 +5778,11 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   cursor:pointer;
   transition:background-color .14s,color .14s,border-color .14s;
 }
-.acct-chip:hover{
-  color:var(--text);
-  background:var(--surface-2);
+@media (hover:hover) and (pointer:fine){
+  .acct-chip:hover{
+    color:var(--text);
+    background:var(--surface-2);
+  }
 }
 .acct-chip:active{transform:scale(.96)}
 
@@ -5913,7 +5922,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   cursor:pointer;
   transition:color .14s,opacity .14s;
 }
-.pst-nav:hover{color:var(--text)}
+@media (hover:hover) and (pointer:fine){
+  .pst-nav:hover{color:var(--text)}
+}
 .pst-nav:active{opacity:.6}
 .pst-done{
   justify-self:end;
@@ -5999,7 +6010,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   padding:0;
   justify-content:center;
 }
-.pst-chip:hover{color:var(--text)}
+@media (hover:hover) and (pointer:fine){
+  .pst-chip:hover{color:var(--text)}
+}
 .pst-chip:active{transform:scale(.93)}
 .pst-chip.on{
   color:var(--text);
@@ -6171,7 +6184,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   box-shadow:0 2px 8px rgba(0,0,0,.05);
   transition:background-color .14s,transform .14s var(--ease-out);
 }
-.pst-act-pill:hover{background:var(--surface-2)}
+@media (hover:hover) and (pointer:fine){
+  .pst-act-pill:hover{background:var(--surface-2)}
+}
 .pst-act-pill:active{transform:scale(.96)}
 .pst-stage.bg-dark .pst-act-pill,
 .pst-stage.bg-dark .pst-act-del{
@@ -6198,7 +6213,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   box-shadow:0 2px 8px rgba(0,0,0,.05);
   transition:background-color .14s,transform .14s var(--ease-out);
 }
-.pst-act-del:hover{background:color-mix(in srgb,var(--ko) 10%,var(--card-bg))}
+@media (hover:hover) and (pointer:fine){
+  .pst-act-del:hover{background:color-mix(in srgb,var(--ko) 10%,var(--card-bg))}
+}
 .pst-act-del:active{transform:scale(.94)}
 
 .pst-stage-hint{
@@ -6486,7 +6503,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   cursor:pointer;
   transition:background-color .14s,border-color .14s,color .14s,transform .12s var(--ease-out);
 }
-.pst-tbtn:hover{background:var(--surface-2)}
+@media (hover:hover) and (pointer:fine){
+  .pst-tbtn:hover{background:var(--surface-2)}
+}
 .pst-tbtn:active{transform:scale(.92)}
 .pst-tbtn.on{
   background:var(--btn);
@@ -6508,7 +6527,9 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   cursor:pointer;
   transition:color .14s,opacity .14s,background-color .14s;
 }
-.pst-reset-btn:not(:disabled):hover{color:var(--text);background:var(--surface-2)}
+@media (hover:hover) and (pointer:fine){
+  .pst-reset-btn:not(:disabled):hover{color:var(--text);background:var(--surface-2)}
+}
 .pst-reset-btn:disabled{opacity:.38;cursor:default}
 
 .pst-adj-bar{
@@ -7124,4 +7145,10 @@ main.ludo-duo .ludo-txt-btn:active{transform:scale(.94)}
   .pav-a-pulse .pav-fx,.pav-a-spin .pav-fx,
   .pav-svg-wave .wv,.pav-shine,
   .pav-svg-spark .sp,.pav-svg-neon .na{animation:none !important}
+  .acct-av-btn:active,.acct-pill:active,.acct-chip:active,
+  .pst-done:active,.pst-chip:active,.pst-cam-fab:active,
+  .pst-act-pill:active,.pst-act-del:active,.pst-item:active,
+  .pst-flt:active,.pst-sym:active,.pst-bd:active,.pst-sw:active,
+  .pst-tbtn:active,.pst-tab:active,.who-av-btn:active,
+  .acct-ban-btn:active,.pcard-av-btn:not(.static):active{transform:none !important}
 }

@@ -308,10 +308,13 @@ test('console privée & Crashlytics : chemins /admin masqués, ingestion télém
   });
   assert.equal(reloginRes.status, 200);
 
+  // Vérifie le rejet des clés Object.prototype sur la consultation d'incidents
+  assert.equal((await fetch(`${base}${adminApi}/issues/__proto__`, { headers: hdrs })).status, 404);
+  assert.equal((await fetch(`${base}${adminApi}/issues/constructor`, { headers: hdrs })).status, 404);
+
   // Vérifie le blocage IP après 3 mauvais mots de passe
   assert.equal((await fetch(`${base}${adminApi}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'bad1' }) })).status, 403);
   assert.equal((await fetch(`${base}${adminApi}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'bad2' }) })).status, 403);
   assert.equal((await fetch(`${base}${adminApi}/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ passcode: 'bad3' }) })).status, 429);
 });
-
 

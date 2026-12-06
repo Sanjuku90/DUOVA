@@ -855,9 +855,17 @@ a:focus-visible {
   .die-cube,
   .hud-btn,
   .roll-btn,
+  .mode-opt,
+  .seg-btn,
   .modal-card {
     animation: none;
     transition: none;
+  }
+  .hud-btn:active,
+  .roll-btn:active:not(:disabled),
+  .die-face:active:not(:disabled),
+  .mode-opt:active {
+    transform: none;
   }
   .modal-backdrop {
     animation: none;

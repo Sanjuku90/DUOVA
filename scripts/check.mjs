@@ -17,6 +17,11 @@ if (bare !== 1) fail(`index.html doit contenir exactement un "<script>" nu (trou
 const scripts = [...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/g)];
 for (const [i, m] of scripts.entries()) {
   if (m[1] && /\bsrc=/.test(m[1])) continue;
+  if (m[1] && /type=["']application\/ld\+json["']/i.test(m[1])) {
+    try { JSON.parse(m[2]); }
+    catch (e) { fail(`JSON-LD invalide dans index.html (script ${i}) : ${e.message}`); }
+    continue;
+  }
   try { new vm.Script(m[2], { filename: `index.html<script#${i}>` }); }
   catch (e) { fail(`Erreur de syntaxe dans index.html (script ${i}) : ${e.message}`); }
 }

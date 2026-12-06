@@ -53,7 +53,7 @@ export const apiProfiler = {
   status4xx: 0,
   status5xx: 0,
   latencies: [],
-  routes: {},
+  routes: Object.create(null),
 };
 
 function normalizeApiRoute(method, rawPath) {
@@ -76,7 +76,7 @@ export function recordApiRequest(method, rawPath, statusCode, durationMs) {
 
   const routeKey = normalizeApiRoute(method, rawPath);
   if (routeKey === '__proto__' || routeKey === 'constructor' || routeKey === 'prototype') return;
-  let r = apiProfiler.routes[routeKey];
+  let r = Object.hasOwn(apiProfiler.routes, routeKey) ? apiProfiler.routes[routeKey] : null;
   if (!r) {
     if (Object.keys(apiProfiler.routes).length > 50) return;
     r = { route: routeKey, count: 0, errors: 0, maxMs: 0, latencies: [] };
@@ -577,24 +577,35 @@ export function buildAnalyticsPayload() {
     return { count: vals.length, p50: percentile(vals, 50), p75: percentile(vals, 75), p95: percentile(vals, 95) };
   };
 
-  const designs = {};
-  const themes = {};
-  const displayModes = {};
-  const browsers = {};
-  const osList = {};
-  const categories = {};
-  const eventNames = {};
+  const designs = Object.create(null);
+  const themes = Object.create(null);
+  const displayModes = Object.create(null);
+  const browsers = Object.create(null);
+  const osList = Object.create(null);
+  const categories = Object.create(null);
+  const eventNames = Object.create(null);
 
   for (const d of Object.values(telemetryStore.devices)) {
-    displayModes[d.displayMode || 'browser'] = (displayModes[d.displayMode || 'browser'] || 0) + (d.sessions?.length || 1);
-    browsers[d.browser || 'Inconnu'] = (browsers[d.browser || 'Inconnu'] || 0) + (d.sessions?.length || 1);
-    osList[d.os || 'Inconnu'] = (osList[d.os || 'Inconnu'] || 0) + (d.sessions?.length || 1);
+    const dm = safeLabel(d.displayMode, 24, 'browser');
+    const br = safeLabel(d.browser, 40, 'Inconnu');
+    const os = safeLabel(d.os, 40, 'Inconnu');
+    displayModes[dm] = (displayModes[dm] || 0) + (d.sessions?.length || 1);
+    browsers[br] = (browsers[br] || 0) + (d.sessions?.length || 1);
+    osList[os] = (osList[os] || 0) + (d.sessions?.length || 1);
   }
   for (const ev of telemetryStore.events) {
-    categories[ev.category || 'app'] = (categories[ev.category || 'app'] || 0) + 1;
-    eventNames[ev.name || 'event'] = (eventNames[ev.name || 'event'] || 0) + 1;
-    if (ev.meta?.design) designs[ev.meta.design] = (designs[ev.meta.design] || 0) + 1;
-    if (ev.meta?.theme) themes[ev.meta.theme] = (themes[ev.meta.theme] || 0) + 1;
+    const cat = safeLabel(ev.category, 24, 'app');
+    const ename = safeLabel(ev.name, 64, 'event');
+    categories[cat] = (categories[cat] || 0) + 1;
+    eventNames[ename] = (eventNames[ename] || 0) + 1;
+    if (ev.meta?.design) {
+      const ds = safeLabel(ev.meta.design, 24, 'glass');
+      designs[ds] = (designs[ds] || 0) + 1;
+    }
+    if (ev.meta?.theme) {
+      const th = safeLabel(ev.meta.theme, 24, 'auto');
+      themes[th] = (themes[th] || 0) + 1;
+    }
   }
 
   const toSortedArr = (map, limit = 10) =>
@@ -603,9 +614,9 @@ export function buildAnalyticsPayload() {
       .sort((a, b) => b.count - a.count)
       .slice(0, limit);
 
-  const clientEndpointMap = {};
+  const clientEndpointMap = Object.create(null);
   for (const sample of telemetryStore.apiLatencies || []) {
-    const k = `${sample.method} ${sample.path}`.slice(0, 72);
+    const k = safeLabel(`${sample.method} ${sample.path}`, 72, 'GET /');
     if (!clientEndpointMap[k]) clientEndpointMap[k] = { route: k, count: 0, errors: 0, latencies: [] };
     clientEndpointMap[k].count += 1;
     if (sample.status >= 400 || sample.status === 0) clientEndpointMap[k].errors += 1;
@@ -799,15 +810,16 @@ export function registerAdminRoutes(app, deps) {
       }
     }
 
-    const modelStats = {};
+    const modelStats = Object.create(null);
     for (const d of devicesList) {
-      if (!modelStats[d.model]) {
-        modelStats[d.model] = { model: d.model, os: d.os, sessions: 0, crashes: 0, errors: 0, events: 0 };
+      const mKey = safeLabel(d.model, 64, 'Inconnu');
+      if (!modelStats[mKey]) {
+        modelStats[mKey] = { model: mKey, os: d.os, sessions: 0, crashes: 0, errors: 0, events: 0 };
       }
-      modelStats[d.model].sessions += (d.sessions || []).length;
-      modelStats[d.model].crashes += d.crashesCount || 0;
-      modelStats[d.model].errors += d.errorsCount || 0;
-      modelStats[d.model].events += d.eventsCount || 0;
+      modelStats[mKey].sessions += (d.sessions || []).length;
+      modelStats[mKey].crashes += d.crashesCount || 0;
+      modelStats[mKey].errors += d.errorsCount || 0;
+      modelStats[mKey].events += d.eventsCount || 0;
     }
 
     const lcpVals = (telemetryStore.vitals || []).map((v) => v.lcpMs).filter((n) => typeof n === 'number' && Number.isFinite(n));
@@ -966,14 +978,14 @@ export function registerAdminRoutes(app, deps) {
 
   app.get(`${ADMIN_API_BASE}/issues/:id`, requireAdmin, (req, res) => {
     const id = String(req.params.id || '');
-    const issue = telemetryStore.issues[id];
+    const issue = Object.hasOwn(telemetryStore.issues, id) ? telemetryStore.issues[id] : null;
     if (!issue) return res.status(404).json({ error: 'Incident introuvable.' });
     return res.json({ issue });
   });
 
   app.patch(`${ADMIN_API_BASE}/issues/:id`, requireAdmin, (req, res) => {
     const id = String(req.params.id || '');
-    const issue = telemetryStore.issues[id];
+    const issue = Object.hasOwn(telemetryStore.issues, id) ? telemetryStore.issues[id] : null;
     if (!issue) return res.status(404).json({ error: 'Incident introuvable.' });
     if (req.body?.status !== undefined) {
       const nextStatus = String(req.body.status || '');

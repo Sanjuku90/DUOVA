@@ -1,4 +1,4 @@
-const CACHE_NAME = 'duova-shell-v38';
+const CACHE_NAME = 'duova-shell-v39';
 const SHELL_ASSETS = [
   '/',
   '/styles.css',

@@ -30,3 +30,15 @@ test('LS.removeItem supprime bien la clé dans localStorage (thème Auto persist
   assert.equal(backing.has('aov_theme'), false);
 });
 
+test('sécurité client et ergonomie mobile : échappement Ludo, safeMediaSrc pairs et zoom accessible', () => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const ludoHtml = fs.readFileSync(path.join(root, 'ludo.html'), 'utf8');
+  const ludoJs = fs.readFileSync(path.join(root, 'public/ludo/main.js'), 'utf8');
+
+  assert.ok(!/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(\.0)?\b/i.test(html));
+  assert.ok(!/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(\.0)?\b/i.test(ludoHtml));
+  assert.ok(html.includes('safeMediaSrc(b.proofImg'));
+  assert.ok(html.includes('safeMediaSrc(sb.img'));
+  assert.ok(ludoJs.includes('function escHtml('));
+  assert.ok(ludoJs.includes('escHtml(p.name)'));
+});

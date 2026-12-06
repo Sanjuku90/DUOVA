@@ -19,6 +19,16 @@ import {
 import { createLudoBoard2D, renderDie3d } from './board2d.js';
 import { initLiquidGlass } from '../liquid-glass.js';
 
+function escHtml(val) {
+  return String(val ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[ch]);
+}
+
 const MODES = [
   { id: 'ai2', title: 'Duel contre l’IA', desc: '1v1 face-à-face · Rouge contre Or' },
   { id: 'ai4', title: '4 joueurs avec IA', desc: 'Vous contre 3 adversaires automatiques' },
@@ -103,7 +113,7 @@ function renderScores() {
       const c = COLORS[p.colorIdx];
       return `<span class="player-item${active ? ' active' : ''}">
         <span class="swatch" style="background:radial-gradient(circle at 32% 30%, ${c.hi}, ${c.css} 62%, ${c.rim})"></span>
-        <span>${p.name}</span>
+        <span>${escHtml(p.name)}</span>
         <span class="player-score">${done}/4</span>
       </span>`;
     })
@@ -275,8 +285,8 @@ function startNewGame(mode) {
 
 function renderModeOptions() {
   els.modeList.innerHTML = MODES.map(
-    (m) => `<button class="mode-opt${currentMode === m.id ? ' on' : ''}" data-mode="${m.id}">
-      <span><b>${m.title}</b><small>${m.desc}</small></span>
+    (m) => `<button class="mode-opt${currentMode === m.id ? ' on' : ''}" data-mode="${escHtml(m.id)}">
+      <span><b>${escHtml(m.title)}</b><small>${escHtml(m.desc)}</small></span>
       <span>${currentMode === m.id ? 'Actif' : 'Choisir'}</span>
     </button>`
   ).join('');

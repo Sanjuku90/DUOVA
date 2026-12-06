@@ -79,6 +79,12 @@
     toastTimer = setTimeout(function () { toastEl.classList.remove('on'); }, 2600);
   }
 
+  function syncAdminThemeColor() {
+    var isDark = state.theme === 'dark' || (!state.theme && Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+    var col = isDark ? '#0f0e0d' : '#f4f1ec';
+    document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { m.setAttribute('content', col); });
+  }
+
   function applyAdminTheme(mode) {
     state.theme = mode === 'light' || mode === 'dark' ? mode : '';
     try {
@@ -87,8 +93,13 @@
     } catch (e) {}
     if (state.theme) document.documentElement.dataset.theme = state.theme;
     else delete document.documentElement.dataset.theme;
+    syncAdminThemeColor();
   }
   applyAdminTheme(state.theme);
+  try {
+    var mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (!state.theme) syncAdminThemeColor(); });
+  } catch (e) {}
 
   function fmtTime(ts) {
     if (!ts) return '—';
@@ -309,12 +320,12 @@
     var maxBar = Math.max(1, Math.max.apply(null, (ov.timeline || []).map(function (b) { return b.events || 0; })));
 
     var barsHtml = (ov.timeline || []).map(function (b) {
-      var hEv = Math.round(((b.events || 0) / maxBar) * 100);
-      var hEr = b.events > 0 ? Math.round(((b.errors || 0) / b.events) * hEv) : 0;
+      var sEv = Math.max(0, Math.min(1, (b.events || 0) / maxBar));
+      var sEr = b.events > 0 ? Math.max(0, Math.min(sEv, ((b.errors || 0) / b.events) * sEv)) : 0;
       return '<div class="adm-bar-col" title="' + esc(b.label + ' : ' + b.events + ' évts / ' + b.errors + ' err') + '">' +
         '<div class="adm-bar-track">' +
-        '<div class="adm-bar-ev" style="height:' + hEv + '%"></div>' +
-        (hEr > 0 ? '<div class="adm-bar-err" style="height:' + hEr + '%"></div>' : '') +
+        '<div class="adm-bar-ev" style="transform:scaleY(' + sEv.toFixed(3) + ')"></div>' +
+        (sEr > 0 ? '<div class="adm-bar-err" style="transform:scaleY(' + sEr.toFixed(3) + ')"></div>' : '') +
         '</div>' +
         '<span class="adm-bar-lbl">' + esc(b.label.slice(0, 2)) + 'h</span></div>';
     }).join('');

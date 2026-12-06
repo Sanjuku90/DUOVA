@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f1ec">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f0e0d">
@@ -12,6 +12,19 @@
 <meta name="apple-mobile-web-app-title" content="DUOVA">
 <title>DUOVA</title>
 <meta name="description" content="Salon privé à deux : messages chiffrés, Action ou Vérité, Ludo et défis en temps réel.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="DUOVA">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="DUOVA — Salon privé à deux">
+<meta property="og:description" content="Salon privé à deux : messages chiffrés, Action ou Vérité, Ludo et défis en temps réel.">
+<meta property="og:image" content="/pwa-512x512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="DUOVA — Salon privé à deux">
+<meta name="twitter:description" content="Salon privé à deux : messages chiffrés, Action ou Vérité, Ludo et défis en temps réel.">
+<meta name="twitter:image" content="/pwa-512x512.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"DUOVA","description":"Salon privé à deux : messages chiffrés, Action ou Vérité, Ludo et défis en temps réel.","applicationCategory":"CommunicationApplication","operatingSystem":"Any","inLanguage":"fr"}</script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
@@ -4930,7 +4943,8 @@ function betsBodyHtml(g){
   <div class="${g.bets.length?'grid2':''}">${g.bets.length?'<button class="btn line sm" data-a="togglebetform">Annuler</button>':''}<button class="btn sm" data-a="addbet">Lancer le pari</button></div>
  </section>`:`<div class="space-add-bar"><span class="eyebrow">${g.bets.length} pari${g.bets.length>1?'s':''}</span><button class="row-act" data-a="togglebetform">+ Nouveau pari</button></div>`;
  const cards=g.bets.length?g.bets.map(b=>{
-  const img=b.proofImg?`<img class="bet-proof" src="${esc(b.proofImg)}" alt="Preuve du gage">`:'';
+  const safeProof=b.proofImg?safeMediaSrc(b.proofImg,'img'):'';
+  const img=safeProof?`<img class="bet-proof" src="${esc(safeProof)}" alt="Preuve du gage">`:'';
   let acts='';
   if(b.status==='open')acts=`<button class="btn line sm" data-a="betlose:${b.id}">J’ai perdu ce pari</button>`;
   else if(b.status==='lost'){
@@ -5436,7 +5450,7 @@ function chat(){
    const revAt=m.revealAt||0,counting=both&&revAt>Date.now();
    let qFoot='';
    if(both&&!counting){
-    qFoot=`<div class="grid2">${g.players.map(pl=>{const sb=subs[pl.id];return `<div class="mirror-row"><b>${esc(pl.name)}</b>${sb.img?`<img class="bet-proof" src="${esc(sb.img)}" alt="Quête">`:''}${sb.text?`<span>${esc(sb.text)}</span>`:''}</div>`}).join('')}</div>`;
+    qFoot=`<div class="grid2">${g.players.map(pl=>{const sb=subs[pl.id];const qImg=sb.img?safeMediaSrc(sb.img,'img'):'';return `<div class="mirror-row"><b>${esc(pl.name)}</b>${qImg?`<img class="bet-proof" src="${esc(qImg)}" alt="Quête">`:''}${sb.text?`<span>${esc(sb.text)}</span>`:''}</div>`}).join('')}</div>`;
    }else if(counting){
     qFoot=`<div class="simul-cd" data-cd="${revAt}">${Math.max(1,Math.ceil((revAt-Date.now())/1000))}</div><p class="mut">Révélation simultanée…</p>`;
    }else if(subs[me]){
