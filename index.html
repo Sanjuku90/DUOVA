@@ -2782,7 +2782,7 @@ const ACT={
   if(ok)toast('Connexion au serveur…');else toast('URL serveur invalide.');
  },
  openapkdl(){
-  const target=NATIVE_APK_UPDATE?.downloadUrl||(location.origin+'/api/apk/download');
+  const target=location.origin+(NATIVE_APK_UPDATE?.directUrl||'/api/apk/download');
   if(window.DUOVA_OPEN_EXTERNAL?.(target))return;
   location.href='/download';
  },

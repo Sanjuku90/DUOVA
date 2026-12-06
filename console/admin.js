@@ -20,6 +20,7 @@
     events: [],
     devices: [],
     roomsData: null,
+    apkData: null,
     securityData: null,
     selectedIssue: null,
     selectedSampleIdx: 0,
@@ -258,7 +259,9 @@
         var resD = await api('/devices');
         state.devices = resD.devices || [];
       } else if (state.tab === 'rooms') {
-        state.roomsData = await api('/rooms');
+        var roomsPair = await Promise.all([api('/rooms'), api('/apk')]);
+        state.roomsData = roomsPair[0];
+        state.apkData = roomsPair[1];
       } else if (state.tab === 'security') {
         var fs = state.filters;
         var qSec = new URLSearchParams({
@@ -614,7 +617,37 @@
       '<div class="adm-card-head"><h2 class="adm-card-title">Blocages IP actifs (anti brute-force)</h2><span class="adm-badge">' + (rd.ipBans || []).length + '</span></div>' +
       '<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Portée / IP</th><th>Récidives</th><th>Restant</th><th></th></tr></thead><tbody>' +
       (banRows || '<tr><td colspan="4" class="adm-empty">Aucun blocage IP en cours.</td></tr>') +
-      '</tbody></table></div></section>';
+      '</tbody></table></div></section>' +
+
+      (function () {
+        var ad = state.apkData || {};
+        var stBadge = ad.available
+          ? '<span class="adm-badge ok">Disponible · v' + esc(ad.versionName || '1.0.0') + (ad.sizeLabel ? ' (' + esc(ad.sizeLabel) + ')' : '') + '</span>'
+          : '<span class="adm-badge warn">Aucun binaire actif</span>';
+        return '<section class="adm-card">' +
+          '<div class="adm-card-head"><h2 class="adm-card-title">Distribution Android (DUOVA.apk)</h2>' + stBadge + '</div>' +
+          '<p class="adm-muted">Dépose directement un fichier <span class="adm-mono">DUOVA.apk</span> (ou une archive <span class="adm-mono">.zip</span> le contenant) ou configure une source distante : la page <span class="adm-mono">/download</span> et les mises à jour Android seront actives immédiatement.</p>' +
+          '<div class="adm-grid-eq">' +
+          '<form id="apk-upload-form" style="display:grid;gap:8px">' +
+          '<b>Déposer un fichier .apk ou .zip</b>' +
+          '<div class="adm-form-row">' +
+          '<input id="apk-file-input" type="file" accept=".apk,.zip,application/vnd.android.package-archive,application/zip" class="adm-inp" style="flex:1;padding:6px 10px" required>' +
+          '<input id="apk-up-ver" type="text" class="adm-inp" style="max-width:130px;height:36px" placeholder="Version (ex: 1.1.0)" value="' + esc(ad.versionName || '') + '">' +
+          '<button type="submit" class="adm-btn sm" id="apk-upload-btn">Publier l’APK</button>' +
+          (ad.hasLocalFile ? '<button type="button" class="adm-btn ko sm" id="apk-del-local-btn">Retirer le fichier local</button>' : '') +
+          '</div>' +
+          (ad.sha256 ? '<small class="adm-muted adm-mono">SHA-256 : ' + esc(ad.sha256) + '</small>' : '') +
+          '</form>' +
+          '<form id="apk-cfg-form" style="display:grid;gap:8px">' +
+          '<b>Lien direct ou jeton de synchronisation (optionnel)</b>' +
+          '<div class="adm-form-row">' +
+          '<input id="apk-cfg-url" type="url" class="adm-inp" style="flex:1;height:36px" placeholder="URL directe .apk ou .zip (https://...)" value="' + esc(ad.customUrl || '') + '">' +
+          '<input id="apk-cfg-token" type="password" class="adm-inp" style="max-width:210px;height:36px" placeholder="' + (ad.hasToken ? 'Jeton enregistré (laisser vide)' : 'Jeton d’accès (Actions/Releases)') + '">' +
+          '<button type="submit" class="adm-btn line sm">Enregistrer</button>' +
+          '</div>' +
+          '</form>' +
+          '</div></section>';
+      })();
   }
 
   function countryFlag(code) {
@@ -1253,6 +1286,66 @@
           await api('/password', { method: 'POST', body: JSON.stringify({ currentPasscode: cur, newPasscode: nw }) });
           pwForm.reset();
           toast('Mot de passe administrateur mis à jour');
+        } catch (err) { toast(err.message); }
+      });
+    }
+
+    var apkUploadForm = document.getElementById('apk-upload-form');
+    if (apkUploadForm) {
+      apkUploadForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var fileInp = document.getElementById('apk-file-input');
+        var file = fileInp && fileInp.files && fileInp.files[0];
+        if (!file) { toast('Sélectionne un fichier .apk'); return; }
+        var btn = document.getElementById('apk-upload-btn');
+        var ver = String(document.getElementById('apk-up-ver')?.value || '').trim();
+        if (btn) btn.disabled = true;
+        try {
+          var buf = await file.arrayBuffer();
+          var res = await fetch(API_BASE + '/apk/upload', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/octet-stream',
+              'Authorization': 'Bearer ' + state.token,
+              'X-Duova-Apk-Version': ver,
+            },
+            body: buf,
+          });
+          var data = await res.json().catch(function () { return {}; });
+          if (!res.ok) throw new Error(data.error || ('Erreur ' + res.status));
+          toast('Fichier DUOVA.apk publié sur /download');
+          loadTabData(false);
+        } catch (err) {
+          toast(err.message || 'Échec de l’envoi');
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
+    }
+
+    var apkDelLocal = document.getElementById('apk-del-local-btn');
+    if (apkDelLocal) {
+      apkDelLocal.addEventListener('click', async function () {
+        try {
+          await api('/apk/local', { method: 'DELETE' });
+          toast('Fichier local retiré');
+          loadTabData(false);
+        } catch (err) { toast(err.message); }
+      });
+    }
+
+    var apkCfgForm = document.getElementById('apk-cfg-form');
+    if (apkCfgForm) {
+      apkCfgForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var url = String(document.getElementById('apk-cfg-url')?.value || '').trim();
+        var tok = String(document.getElementById('apk-cfg-token')?.value || '').trim();
+        var payload = { downloadUrl: url, preferRemoteUrl: Boolean(url) };
+        if (tok) payload.upstreamToken = tok;
+        try {
+          var resCfg = await api('/apk/config', { method: 'POST', body: JSON.stringify(payload) });
+          toast(resCfg && resCfg.info && resCfg.info.available ? ('DUOVA.apk détecté (' + (resCfg.info.sizeLabel || 'prêt') + ')') : 'Configuration enregistrée');
+          loadTabData(false);
         } catch (err) { toast(err.message); }
       });
     }

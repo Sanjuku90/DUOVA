@@ -18,7 +18,7 @@ import {
 import * as security from './server/security.mjs';
 import * as telemetry from './server/telemetry.mjs';
 import * as roomsStore from './server/rooms.mjs';
-import { registerApkRoutes } from './server/apk.mjs';
+import { registerApkRoutes, registerApkAdminRoutes } from './server/apk.mjs';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -170,6 +170,7 @@ telemetry.pruneTelemetryRuntime();
 
 roomsStore.registerRoomRoutes(app);
 registerApkRoutes(app);
+registerApkAdminRoutes(app, { requireAdmin: security.requireAdmin, ADMIN_API_BASE });
 telemetry.registerAdminRoutes(app, { security, roomsStore });
 
 app.use('/api', (_req, res) => {

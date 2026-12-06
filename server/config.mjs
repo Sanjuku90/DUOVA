@@ -43,6 +43,7 @@ export const SECURITY_FILE = path.join(DATA_DIR, 'duova-security.json');
 export const TELEMETRY_FILE = path.join(DATA_DIR, 'duova-telemetry.json');
 export const ADMIN_AUTH_FILE = path.join(DATA_DIR, 'duova-admin.json');
 export const APK_CACHE_FILE = path.join(DATA_DIR, 'duova-apk-cache.json');
+export const APK_CONFIG_FILE = path.join(DATA_DIR, 'duova-apk-config.json');
 
 export const ADMIN_SESSION_SECRET = process.env.ADMIN_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 export const ADMIN_TOKEN_TTL_MS = 8 * 60 * 60 * 1000;

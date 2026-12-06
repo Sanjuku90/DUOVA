@@ -192,9 +192,9 @@
 
       <article class="arch-card" data-reveal>
         <div class="arch-num mono">02</div>
-        <h3>Détection native GitHub Releases</h3>
-        <p>Lorsqu’une évolution système Android modifie le code natif, l’application détecte la nouvelle version publiée et propose sa mise à jour directe.</p>
-        <div class="arch-tag mono">Flux continu GitHub</div>
+        <h3>Mises à jour système transparentes</h3>
+        <p>Lorsqu’une évolution Android modifie le cœur natif, l’application détecte automatiquement la nouvelle version disponible et propose son installation directe.</p>
+        <div class="arch-tag mono">Canal continu</div>
       </article>
 
       <article class="arch-card" data-reveal>
@@ -209,8 +209,8 @@
       <div class="pipe-step">
         <span class="pipe-dot pipe-dot-gold"></span>
         <div>
-          <strong>Build GitHub Actions</strong>
-          <span class="mono">Push → Compilation APK signée</span>
+          <strong>Compilation signée</strong>
+          <span class="mono">Paquet Android vérifié · SHA-256</span>
         </div>
       </div>
       <div class="pipe-line" aria-hidden="true"><span></span></div>
@@ -218,7 +218,7 @@
         <span class="pipe-dot"></span>
         <div>
           <strong>Lien permanent /api/apk/download</strong>
-          <span class="mono">Redirection automatique vers la dernière release</span>
+          <span class="mono">Toujours pointé vers la dernière version</span>
         </div>
       </div>
       <div class="pipe-line" aria-hidden="true"><span></span></div>
@@ -288,7 +288,7 @@
           <div>
             <p class="section-eyebrow">Distribution directe</p>
             <h2 id="ver-title">Dernière version Android</h2>
-            <p id="release-status-line" class="release-sub">Synchronisée en continu avec GitHub Releases.</p>
+            <p id="release-status-line" class="release-sub">Distribution directe en continu pour Android.</p>
           </div>
         </div>
 
@@ -296,10 +296,24 @@
           <a id="dl-secondary-btn" class="btn-primary" href="/api/apk/download">
             <span id="dl-secondary-label">Télécharger DUOVA.apk</span>
           </a>
+          <a class="btn-secondary" href="/">Ouvrir sur Android (Web)</a>
           <button id="copy-link-btn" class="btn-secondary" type="button">Copier le lien</button>
-          <button id="dl-refresh-btn" class="btn-icon" type="button" aria-label="Actualiser la build">
+          <button id="dl-refresh-btn" class="btn-icon" type="button" aria-label="Actualiser la version">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
           </button>
+        </div>
+      </div>
+
+      <div id="apk-file-card" class="apk-file-card">
+        <div class="apk-file-left">
+          <div class="apk-file-badge mono">APK</div>
+          <div>
+            <strong id="apk-file-name" class="mono">DUOVA.apk</strong>
+            <span id="apk-file-desc">Vérification du paquet d’installation Android…</span>
+          </div>
+        </div>
+        <div class="apk-file-right">
+          <span id="apk-file-pill" class="apk-pill">Vérification…</span>
         </div>
       </div>
 
@@ -340,7 +354,6 @@
     <div class="footer-links">
       <a href="/">Ouvrir l’application Web</a>
       <a href="/api/apk/download">Lien direct APK</a>
-      <a id="footer-gh-link" href="https://github.com/Sanjuku90/DUOVA/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
     </div>
   </div>
 </footer>

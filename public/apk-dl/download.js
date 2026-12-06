@@ -28,7 +28,9 @@
   var elSpecSha = document.getElementById('spec-sha');
   var elCopySha = document.getElementById('copy-sha-btn');
   var elReleases = document.getElementById('dl-releases-list');
-  var elFooterGh = document.getElementById('footer-gh-link');
+  var elFileName = document.getElementById('apk-file-name');
+  var elFileDesc = document.getElementById('apk-file-desc');
+  var elFilePill = document.getElementById('apk-file-pill');
   var elToast = document.getElementById('ap-toast');
 
   var segBar = document.querySelector('.seg-bar');
@@ -79,7 +81,7 @@
     } else {
       el.setAttribute('aria-disabled', 'true');
       el.href = '#versions';
-      lbl.textContent = 'En attente de publication';
+      lbl.textContent = 'Fichier APK en attente';
     }
   }
 
@@ -91,8 +93,8 @@
       var empty = document.createElement('div');
       empty.className = 'rel-empty';
       empty.textContent = data.available
-        ? 'Build active : ' + (data.assetName || 'DUOVA.apk') + ' (v' + (data.versionName || '1.0.0') + ').'
-        : 'Aucune release publiée sur GitHub pour le moment — le workflow génère DUOVA.apk dès le prochain build.';
+        ? 'Paquet actif : ' + (data.assetName || 'DUOVA.apk') + ' (v' + (data.versionName || '1.0.0') + ').'
+        : 'Aucun fichier .apk n’est encore déposé sur ce serveur. Vous pouvez toutefois utiliser DUOVA dès maintenant sur Android via le bouton « Ouvrir sur Android (Web) ».';
       elReleases.appendChild(empty);
       return;
     }
@@ -107,10 +109,10 @@
       title.textContent = (rel.title || 'DUOVA Android') + (rel.versionName ? ' · v' + rel.versionName : '');
       var meta = document.createElement('span');
       var parts = [];
-      if (rel.tag) parts.push('Tag ' + rel.tag);
+      if (rel.assetName) parts.push(rel.assetName);
       if (rel.sizeLabel) parts.push(rel.sizeLabel);
       if (rel.publishedAt) parts.push(fmtDate(rel.publishedAt));
-      if (rel.commitSha) parts.push('Commit ' + rel.commitSha);
+      if (rel.commitSha) parts.push('Build ' + rel.commitSha);
       meta.textContent = parts.join(' · ');
 
       left.appendChild(title);
@@ -143,12 +145,20 @@
       else elNavBtn.removeAttribute('aria-disabled');
     }
 
-    if (elFooterGh && data.repo) {
-      elFooterGh.href = 'https://github.com/' + data.repo + '/releases';
-    }
-
     setBtn(elPrimaryBtn, elBtnLabel, data, 'Télécharger DUOVA.apk');
     setBtn(elSecondaryBtn, elSecondaryLabel, data, 'Télécharger DUOVA.apk');
+
+    if (elFileName) elFileName.textContent = data.assetName || 'DUOVA.apk';
+    if (elFileDesc) {
+      elFileDesc.textContent = data.available
+        ? [ver, data.sizeLabel || 'Android', data.publishedAt ? 'Publié le ' + fmtDate(data.publishedAt) : ''].filter(Boolean).join(' · ')
+        : 'Le paquet d’installation DUOVA.apk n’a pas encore été déposé sur ce serveur.';
+    }
+    if (elFilePill) {
+      elFilePill.classList.toggle('is-ready', Boolean(data.available));
+      elFilePill.classList.toggle('is-missing', !data.available);
+      elFilePill.textContent = data.available ? 'Prêt au téléchargement' : 'Non déposé';
+    }
 
     if (elMetaLine) {
       if (data.available) {
@@ -158,26 +168,28 @@
         m.push('Android 8.0+');
         elMetaLine.textContent = m.join(' · ');
       } else {
-        elMetaLine.textContent = 'Version ' + ver + ' · En attente du premier binaire GitHub · Android 8.0+';
+        elMetaLine.textContent = 'Version ' + ver + ' · Fichier DUOVA.apk en attente de mise en ligne · Android 8.0+';
       }
     }
 
-    if (elReleaseStatus && data.repo) {
-      elReleaseStatus.textContent = 'Alimentée en continu depuis github.com/' + data.repo + '.';
+    if (elReleaseStatus) {
+      elReleaseStatus.textContent = data.available
+        ? 'Distribution directe active pour Android.'
+        : 'Aucune build Android active sur cette instance pour le moment.';
     }
 
     if (elSpecVer) elSpecVer.textContent = ver + (data.versionCode ? ' (#' + data.versionCode + ')' : '');
-    if (elSpecSize) elSpecSize.textContent = data.sizeLabel || 'En attente';
+    if (elSpecSize) elSpecSize.textContent = data.sizeLabel || 'Non disponible';
     if (elSpecOta) elSpecOta.textContent = data.otaBuild || '—';
     if (elSpecDate) elSpecDate.textContent = fmtDate(data.publishedAt);
 
     currentSha = data.sha256 || '';
-    if (elSpecSha) elSpecSha.textContent = currentSha || 'Calculée automatiquement à la publication';
+    if (elSpecSha) elSpecSha.textContent = currentSha || 'Calculée dès la mise en ligne du fichier';
     if (elCopySha) elCopySha.hidden = !currentSha;
 
     renderReleases(data);
 
-    if (updated) showToast('Nouvelle build ' + ver + ' disponible');
+    if (updated) showToast('Nouvelle version ' + ver + ' disponible');
     else if (fromManual) showToast('Vérifié à l’instant');
   }
 

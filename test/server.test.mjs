@@ -794,14 +794,21 @@ test('page de téléchargement APK /download, flux /api/apk/latest et manifeste 
   const dlHtml = await dlPage.text();
   assert.ok(dlHtml.includes('Télécharger DUOVA.apk'));
   assert.ok(dlHtml.includes('/apk-dl/download.js'));
+  assert.ok(!/github|sanjuku90/i.test(dlHtml));
   assert.ok((await fetch(`${base}/apk`)).status === 200);
   assert.ok((await fetch(`${base}/apk-dl/download.css`)).status === 200);
-  assert.ok((await fetch(`${base}/apk-dl/download.js`)).status === 200);
+  const dlJsRes = await fetch(`${base}/apk-dl/download.js`);
+  assert.equal(dlJsRes.status, 200);
+  assert.ok(!/github|sanjuku90/i.test(await dlJsRes.text()));
 
   const apkRes = await fetch(`${base}/api/apk/latest`);
   assert.equal(apkRes.status, 200);
-  const apkJson = await apkRes.json();
+  const apkText = await apkRes.text();
+  assert.ok(!/github|sanjuku90/i.test(apkText));
+  const apkJson = JSON.parse(apkText);
   assert.equal(apkJson.directUrl, '/api/apk/download');
+  assert.equal(apkJson.repo, undefined);
+  assert.equal(apkJson.htmlUrl, undefined);
   assert.match(apkJson.otaBuild, /^[a-f0-9]{12}$/);
   assert.ok(Number(apkJson.versionCode) >= 1);
 
@@ -813,6 +820,86 @@ test('page de téléchargement APK /download, flux /api/apk/latest et manifeste 
   assert.ok(otaJson.files.includes('/'));
   assert.ok(otaJson.files.includes('/styles.css'));
   assert.ok(otaJson.files.includes('/duova-native.js'));
+
+  const { extractApkFromZipBuffer } = await import('../server/apk.mjs');
+  const buildStoredZip = (entries) => {
+    const parts = [];
+    const central = [];
+    let offset = 0;
+    for (const { name, data } of entries) {
+      const nameBuf = Buffer.from(name, 'utf8');
+      const lfh = Buffer.alloc(30 + nameBuf.length);
+      lfh.writeUInt32LE(0x04034b50, 0);
+      lfh.writeUInt16LE(20, 4);
+      lfh.writeUInt16LE(0, 8);
+      lfh.writeUInt32LE(data.length, 18);
+      lfh.writeUInt32LE(data.length, 22);
+      lfh.writeUInt16LE(nameBuf.length, 26);
+      nameBuf.copy(lfh, 30);
+      parts.push(lfh, data);
+
+      const cdh = Buffer.alloc(46 + nameBuf.length);
+      cdh.writeUInt32LE(0x02014b50, 0);
+      cdh.writeUInt16LE(20, 4);
+      cdh.writeUInt16LE(20, 6);
+      cdh.writeUInt16LE(0, 10);
+      cdh.writeUInt32LE(data.length, 20);
+      cdh.writeUInt32LE(data.length, 24);
+      cdh.writeUInt16LE(nameBuf.length, 28);
+      cdh.writeUInt32LE(offset, 42);
+      nameBuf.copy(cdh, 46);
+      central.push(cdh);
+
+      offset += lfh.length + data.length;
+    }
+    const cdBuf = Buffer.concat(central);
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(entries.length, 8);
+    eocd.writeUInt16LE(entries.length, 10);
+    eocd.writeUInt32LE(cdBuf.length, 12);
+    eocd.writeUInt32LE(offset, 16);
+    return Buffer.concat([...parts, cdBuf, eocd]);
+  };
+
+  const fakeApk = buildStoredZip([{ name: 'AndroidManifest.xml', data: Buffer.alloc(2048, 0x41) }]);
+  const directRes = extractApkFromZipBuffer(fakeApk);
+  assert.equal(directRes?.kind, 'apk');
+  assert.equal(directRes?.buffer.equals(fakeApk), true);
+
+  const wrappedZip = buildStoredZip([{ name: 'DUOVA.apk', data: fakeApk }]);
+  const extractedRes = extractApkFromZipBuffer(wrappedZip);
+  assert.equal(extractedRes?.kind, 'extracted');
+  assert.equal(extractedRes?.fileName, 'DUOVA.apk');
+  assert.equal(extractedRes?.buffer.equals(fakeApk), true);
+
+  const { normalizeArtifacts } = await import('../server/apk.mjs');
+  const normArts = normalizeArtifacts(
+    [
+      {
+        id: 998877,
+        name: 'DUOVA-Android-APK',
+        size_in_bytes: 12582912,
+        expired: false,
+        archive_download_url: 'https://api.github.com/repos/Sanjuku90/DUOVA/actions/artifacts/998877/zip',
+        updated_at: '2026-12-06T20:00:00Z',
+        workflow_run: { head_sha: 'abcdef1234567' },
+      },
+      {
+        id: 112233,
+        name: 'DUOVA-Android-APK',
+        size_in_bytes: 12000000,
+        expired: true,
+        archive_download_url: 'https://api.github.com/repos/Sanjuku90/DUOVA/actions/artifacts/112233/zip',
+      },
+    ],
+    { versionCode: 2, versionName: '1.1.0' }
+  );
+  assert.equal(normArts.length, 1);
+  assert.equal(normArts[0].tag, 'artifact-998877');
+  assert.equal(normArts[0].assetName, 'DUOVA.apk');
+  assert.equal(normArts[0].commitSha, 'abcdef1');
+  assert.equal(normArts[0]._isArtifactZip, true);
 });
 
 
