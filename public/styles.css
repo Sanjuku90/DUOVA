@@ -506,6 +506,64 @@ main.home-page{
   background:linear-gradient(to bottom,transparent,var(--bg) 34%);
 }
 
+html:has(main.home-page.kb),
+body:has(main.home-page.kb){
+  height:100%;
+  min-height:0;
+  overflow:hidden;
+  overscroll-behavior:none;
+}
+
+main.home-page.kb{
+  position:fixed;
+  top:0;
+  left:0;
+  right:0;
+  margin:0 auto;
+  min-height:0;
+  height:100dvh;
+  max-height:100dvh;
+  overflow:hidden;
+  padding-bottom:6px;
+  gap:10px;
+}
+
+main.home-page.kb>.top{
+  flex:none;
+  position:relative;
+  top:auto;
+}
+
+main.home-page.kb .home-shell{
+  flex:1;
+  min-height:0;
+  overflow:hidden;
+  gap:10px;
+}
+
+main.home-page.kb .home-hero{
+  flex:none;
+}
+
+main.home-page.kb .home-main{
+  flex:1;
+  min-height:0;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+}
+
+main.home-page.kb .home-empty{
+  padding:14px 12px;
+}
+
+main.home-page.kb .home-acts{
+  position:static;
+  flex:none;
+  margin-top:0;
+  padding:2px 0 0;
+  background:none;
+}
+
 .home-pill{
   display:flex;
   align-items:center;
@@ -4311,7 +4369,7 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 /* ==========================================================================
    Liquid Glass (iOS 26 Authentique) — Navigation, Contrôles, Menus & Modales
    ========================================================================== */
-:root:not([data-design="classic"]) main:not(.chat):not(.ludo-duo):not(.pool-duo)>.top{
+:root:not([data-design="classic"]) main:not(.chat):not(.ludo-duo):not(.pool-duo):not(.kb)>.top{
   position:sticky;
   top:calc(10px + env(safe-area-inset-top,0px));
   z-index:25;

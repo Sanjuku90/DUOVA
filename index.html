@@ -4596,6 +4596,37 @@ function isChatEditing(){
 }
 function resetChatViewport(){app.className='';app.style.height='';app.style.maxHeight='';app.style.top='';app.style.bottom='';delete app.dataset.m;delete app.dataset.v;delete app.dataset.bubble}
 function syncChatViewport(){
+ if(app.classList.contains('home-page')){
+  if(window.innerWidth>=860){
+   if(app.classList.contains('kb')){
+    app.classList.remove('kb');
+    app.style.height='';app.style.maxHeight='';app.style.top='';app.style.bottom='';
+   }
+   return;
+  }
+  const vv=window.visualViewport;
+  const editing=document.activeElement?.id==='code';
+  const winH=window.innerHeight||0;
+  const vvH=vv&&vv.height>0?vv.height:winH;
+  const curH=winH>0?Math.min(vvH,winH):vvH;
+  if(!editing||curH>FULL_VH)FULL_VH=Math.max(FULL_VH,winH,vvH);
+  const kbOpen=editing&&curH>0&&((FULL_VH-curH>90)||(TOUCH_KB&&window.innerWidth<860));
+  if(kbOpen){
+   app.style.bottom='auto';
+   app.style.height=curH+'px';
+   app.style.maxHeight=curH+'px';
+   app.style.top=(vv?vv.offsetTop:0)+'px';
+   app.classList.add('kb');
+   if(window.scrollY!==0||window.scrollX!==0)window.scrollTo(0,0);
+  }else if(app.classList.contains('kb')||app.style.height){
+   app.classList.remove('kb');
+   app.style.bottom='';
+   app.style.height='';
+   app.style.maxHeight='';
+   app.style.top='';
+  }
+  return;
+ }
  if(!room||VIEW!=='chat'||!app.classList.contains('chat'))return;
  const vv=window.visualViewport;
  const editing=isChatEditing();
@@ -4653,9 +4684,9 @@ window.addEventListener('orientationchange',()=>{FULL_VH=0;scheduleViewportSync(
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleViewportSync()});
 window.addEventListener('pageshow',()=>scheduleViewportSync());
 window.addEventListener('focus',()=>scheduleViewportSync());
-document.addEventListener('focusin',e=>{if(app.contains(e.target)&&app.classList.contains('chat'))scheduleViewportSync()});
-document.addEventListener('focusout',()=>{if(app.classList.contains('chat'))requestAnimationFrame(scheduleViewportSync)});
-window.addEventListener('scroll',()=>{if(room&&VIEW==='chat'&&(window.scrollY!==0||window.scrollX!==0))window.scrollTo(0,0)},{passive:true});
+document.addEventListener('focusin',e=>{if(app.contains(e.target)&&(app.classList.contains('chat')||(app.classList.contains('home-page')&&e.target.id==='code')))scheduleViewportSync()});
+document.addEventListener('focusout',()=>{if(app.classList.contains('chat')||app.classList.contains('home-page'))requestAnimationFrame(scheduleViewportSync)});
+window.addEventListener('scroll',()=>{if(((room&&VIEW==='chat')||app.classList.contains('kb'))&&(window.scrollY!==0||window.scrollX!==0))window.scrollTo(0,0)},{passive:true});
 function inviteUnavailableCopy(status,hasName,pv=null){
  const btn=hasName?'Retour à mes salons':'Continuer sur DUOVA';
  if(status==='full'){
@@ -5236,6 +5267,7 @@ function home(){
  const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;
  const hasCode=Boolean(String(PENDING_JOIN||'').trim());
  set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div></div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
+ syncChatViewport();
 }
 
 function cardsView(){
