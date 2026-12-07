@@ -107,6 +107,9 @@ let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
 let SETUP=false,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2};
 let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
 let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,HOME_JOIN_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
+let HOME_BAR_POS=LS.getItem('aov_home_bar_pos')==='bottom'?'bottom':'top';
+let HOME_ORDER=(()=>{try{const a=JSON.parse(LS.getItem('aov_room_order')||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'):[]}catch{return[]}})();
+let ROOM_DRAG=null,BAR_DRAG=null,DRAG_RENDER_DEFERRED=false;
 let LIMITS_OPEN=false,RITUAL_OPEN=false,RITUAL_DRAFT={enabled:false,hour:20,minute:0};
 let KNOWME_ID=null,KNOWME_DRAFT={step:0,self:[],guess:[]};
 let MIRROR_ID=null,MIRROR_DRAFT={self:{},other:{}};
@@ -1115,6 +1118,7 @@ function forgetRoom(c){
  if(!c)return;
  const list=rooms().filter(x=>x!==c);
  LS.setItem('aov_rooms',JSON.stringify(list));
+ if(HOME_ORDER.includes(c))saveHomeOrder(HOME_ORDER.filter(x=>x!==c));
  delete ROOM_EXP[c];
  delRoomKey(c);
  cacheDeleteRoom(c);
@@ -1711,6 +1715,26 @@ function roomLastActivityTs(g){
  if(Number.isFinite(g?.season?.startedAt))return g.season.startedAt;
  return 0;
 }
+function saveHomeOrder(list){
+ HOME_ORDER=Array.isArray(list)?list.filter(x=>typeof x==='string'):[];
+ if(HOME_ORDER.length)LS.setItem('aov_room_order',JSON.stringify(HOME_ORDER));
+ else LS.removeItem('aov_room_order');
+}
+function setHomeBarPos(pos){
+ HOME_BAR_POS=pos==='bottom'?'bottom':'top';
+ LS.setItem('aov_home_bar_pos',HOME_BAR_POS);
+}
+function fmtRoomTime(ts){
+ if(!ts)return '';
+ const d=new Date(ts),now=new Date(),today=dayKey(undefined,now),yest=prev(today),k=dayKey(undefined,d);
+ if(k===today)return d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+ if(k===yest)return 'Hier';
+ if(Date.now()-ts<6*86400000){
+  const w=d.toLocaleDateString('fr-FR',{weekday:'short'}).replace(/\.$/,'');
+  return w?w.charAt(0).toUpperCase()+w.slice(1):'';
+ }
+ return d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'}).replace(/\.$/,'');
+}
 
 function msgPreview(m){
  if(!m)return '';
@@ -1887,6 +1911,11 @@ const ACT={
   }
   render();
   if(HOME_JOIN_OPEN)requestAnimationFrame(()=>$('code')?.focus());
+ },
+ resetroomorder(){
+  saveHomeOrder([]);
+  navigator.vibrate?.(8);
+  render();
  },
  clearcode(){
   const el=$('code'),pill=el?.closest('.home-pill');
@@ -3880,6 +3909,307 @@ function endSwipe(){
 }
 document.addEventListener('touchend',endSwipe,{passive:true});
 document.addEventListener('touchcancel',endSwipe,{passive:true});
+
+function flushDeferredDragRender(){
+ if(DRAG_RENDER_DEFERRED){DRAG_RENDER_DEFERRED=false;render()}
+}
+function clearRoomDragVisuals(d){
+ clearTimeout(d.holdTimer);
+ if(d.raf){cancelAnimationFrame(d.raf);d.raf=0}
+ document.body.classList.remove('is-reordering');
+ d.items.forEach(it=>{
+  it.el.classList.remove('is-dragging','is-drag-sibling');
+  it.el.style.transition='';
+  it.el.style.transform='';
+ });
+}
+function activateRoomDrag(){
+ const d=ROOM_DRAG;
+ if(!d||d.dead||d.active)return;
+ d.active=true;
+ document.body.classList.add('is-reordering');
+ navigator.vibrate?.(12);
+ d.items.forEach(it=>{
+  const r=it.el.getBoundingClientRect();
+  it.top=r.top;
+  it.height=r.height;
+  it.mid=r.top+r.height/2;
+  if(it.el===d.el){
+   it.el.classList.add('is-dragging');
+   it.el.style.transition='none';
+  }else{
+   it.el.classList.add('is-drag-sibling');
+  }
+ });
+ const stepScroll=()=>{
+  if(!ROOM_DRAG||!ROOM_DRAG.active){if(ROOM_DRAG)ROOM_DRAG.raf=0;return}
+  const y=ROOM_DRAG.curY,vh=window.innerHeight;
+  let delta=0;
+  if(y<78)delta=-Math.max(2,Math.round((78-y)/9));
+  else if(y>vh-78)delta=Math.max(2,Math.round((y-(vh-78))/9));
+  if(delta){
+   const before=window.scrollY;
+   window.scrollBy(0,delta);
+   const moved=window.scrollY-before;
+   if(moved){
+    ROOM_DRAG.scrollOffset+=moved;
+    updateRoomDragPositions();
+   }
+  }
+  ROOM_DRAG.raf=requestAnimationFrame(stepScroll);
+ };
+ d.raf=requestAnimationFrame(stepScroll);
+ updateRoomDragPositions();
+}
+function updateRoomDragPositions(){
+ const d=ROOM_DRAG;
+ if(!d||!d.active)return;
+ const dy=(d.curY-d.y0)+d.scrollOffset;
+ d.el.style.transform=`translate3d(0,${dy.toFixed(1)}px,0) scale(1.022)`;
+ const dragItem=d.items[d.fromIdx];
+ const dragMid=dragItem.mid+dy;
+ let nextIdx=d.fromIdx;
+ for(let i=0;i<d.items.length;i++){
+  if(i===d.fromIdx)continue;
+  const it=d.items[i];
+  if(i<d.fromIdx&&dragMid<it.mid){nextIdx=Math.min(nextIdx,i)}
+  else if(i>d.fromIdx&&dragMid>it.mid){nextIdx=Math.max(nextIdx,i)}
+ }
+ if(nextIdx!==d.toIdx){
+  d.toIdx=nextIdx;
+  navigator.vibrate?.(6);
+  const shiftH=dragItem.height;
+  d.items.forEach((it,i)=>{
+   if(i===d.fromIdx)return;
+   let offset=0;
+   if(d.fromIdx<d.toIdx&&i>d.fromIdx&&i<=d.toIdx)offset=-shiftH;
+   else if(d.fromIdx>d.toIdx&&i>=d.toIdx&&i<d.fromIdx)offset=shiftH;
+   it.el.style.transform=offset?`translate3d(0,${offset}px,0)`:'';
+  });
+ }
+}
+function endRoomDrag(cancel=false){
+ const d=ROOM_DRAG;
+ if(!d)return;
+ clearTimeout(d.holdTimer);
+ if(d.raf){cancelAnimationFrame(d.raf);d.raf=0}
+ if(!d.active){ROOM_DRAG=null;return}
+ ROOM_DRAG=null;
+ SWIPE_SUPPRESS=Date.now();
+ const changed=!cancel&&d.toIdx!==d.fromIdx;
+ let targetDy=0;
+ if(changed){
+  const fromItem=d.items[d.fromIdx],toItem=d.items[d.toIdx];
+  targetDy=d.toIdx>d.fromIdx
+   ?(toItem.top+toItem.height)-(fromItem.top+fromItem.height)
+   :toItem.top-fromItem.top;
+ }
+ d.el.style.transition='transform .2s var(--ease-out),box-shadow .2s var(--ease-out)';
+ d.el.style.transform=`translate3d(0,${targetDy.toFixed(1)}px,0) scale(1)`;
+ setTimeout(()=>{
+  clearRoomDragVisuals(d);
+  if(changed){
+   const ordered=d.items.map(it=>it.code);
+   const [moved]=ordered.splice(d.fromIdx,1);
+   ordered.splice(d.toIdx,0,moved);
+   saveHomeOrder(ordered);
+   DRAG_RENDER_DEFERRED=false;
+   render();
+  }else{
+   flushDeferredDragRender();
+  }
+ },210);
+}
+function removeBarDropHint(hint){
+ if(!hint)return;
+ hint.classList.remove('on','show');
+ setTimeout(()=>{if(hint.parentNode)hint.remove()},220);
+}
+function activateBarDrag(){
+ const d=BAR_DRAG;
+ if(!d||d.dead||d.active)return;
+ d.active=true;
+ document.body.classList.add('is-reordering');
+ navigator.vibrate?.(12);
+ d.el.classList.add('home-bar-dragging');
+ d.el.style.transition='none';
+ const hint=document.createElement('div');
+ hint.className=`home-drop-hint ${d.fromPos==='top'?'at-bottom':'at-top'}`;
+ hint.innerHTML=`<span>${d.fromPos==='top'?'Déposer en bas':'Déposer en haut'}</span>`;
+ document.body.appendChild(hint);
+ d.hint=hint;
+ requestAnimationFrame(()=>hint.classList.add('show'));
+ updateBarDrag();
+}
+function updateBarDrag(){
+ const d=BAR_DRAG;
+ if(!d||!d.active)return;
+ const dy=d.curY-d.y0;
+ d.dy=dy;
+ d.el.style.transform=`translate3d(0,${dy.toFixed(1)}px,0) scale(1.018)`;
+ const near=d.fromPos==='top'?(dy>d.threshold):(dy<-d.threshold);
+ if(near!==d.nearTarget){
+  d.nearTarget=near;
+  d.hint?.classList.toggle('on',near);
+  if(near)navigator.vibrate?.(6);
+ }
+}
+function endBarDrag(cancel=false){
+ const d=BAR_DRAG;
+ if(!d)return;
+ clearTimeout(d.holdTimer);
+ if(!d.active){BAR_DRAG=null;return}
+ BAR_DRAG=null;
+ SWIPE_SUPPRESS=Date.now();
+ document.body.classList.remove('is-reordering');
+ const shouldSwap=!cancel&&(d.fromPos==='top'
+  ?(d.dy>d.threshold||(d.dy>42&&d.vy>0.38))
+  :(d.dy<-d.threshold||(d.dy<-42&&d.vy<-0.38)));
+ removeBarDropHint(d.hint);
+ if(shouldSwap){
+  const nextPos=d.fromPos==='top'?'bottom':'top';
+  d.el.style.transition='transform .18s var(--ease-out),opacity .16s var(--ease-out)';
+  d.el.style.opacity='0';
+  d.el.style.transform=`translate3d(0,${(d.dy+(d.fromPos==='top'?28:-28)).toFixed(1)}px,0) scale(.97)`;
+  setTimeout(()=>{
+   d.el.classList.remove('home-bar-dragging');
+   d.el.style.transition='';
+   d.el.style.transform='';
+   d.el.style.opacity='';
+   setHomeBarPos(nextPos);
+   navigator.vibrate?.(10);
+   DRAG_RENDER_DEFERRED=false;
+   render();
+  },170);
+ }else{
+  d.el.style.transition='transform .24s var(--ease-out)';
+  d.el.style.transform='';
+  setTimeout(()=>{
+   d.el.classList.remove('home-bar-dragging');
+   d.el.style.transition='';
+   flushDeferredDragRender();
+  },250);
+ }
+}
+document.addEventListener('pointerdown',e=>{
+ if(room||!name||ACCT||CREATE_OPEN||PROF_OPEN||IOS_GUIDE||(e.button&&e.button!==0))return;
+ const row=e.target.closest('.glist.home-rooms .row-wrap[data-room]');
+ if(row&&!e.target.closest('.ibtn, .confbar, input, textarea')){
+  const list=row.closest('.glist.home-rooms');
+  const rows=[...(list?.querySelectorAll('.row-wrap[data-room]')||[])];
+  if(rows.length>1){
+   const fromIdx=rows.indexOf(row);
+   if(fromIdx>=0){
+    const d={
+     pid:e.pointerId,
+     isTouch:e.pointerType!=='mouse',
+     el:row,
+     x0:e.clientX,
+     y0:e.clientY,
+     curY:e.clientY,
+     scrollOffset:0,
+     fromIdx,
+     toIdx:fromIdx,
+     items:rows.map(el=>({el,code:el.dataset.room,top:0,height:0,mid:0})),
+     active:false,
+     dead:false,
+     raf:0,
+     holdTimer:setTimeout(()=>activateRoomDrag(),220)
+    };
+    ROOM_DRAG=d;
+    return;
+   }
+  }
+ }
+ const topHero=HOME_BAR_POS==='top'&&!HOME_JOIN_OPEN?e.target.closest('.home-hero.has-rooms:not(.is-bar-bottom)'):null;
+ const botBar=HOME_BAR_POS==='bottom'&&document.activeElement?.id!=='code'?e.target.closest('.home-acts.is-movable'):null;
+ const barEl=topHero||botBar;
+ if(barEl&&!e.target.closest('input, textarea')){
+  const fromPos=topHero?'top':'bottom';
+  const threshold=Math.max(96,Math.min(220,Math.round(window.innerHeight*0.26)));
+  BAR_DRAG={
+   pid:e.pointerId,
+   isTouch:e.pointerType!=='mouse',
+   el:barEl,
+   fromPos,
+   x0:e.clientX,
+   y0:e.clientY,
+   curY:e.clientY,
+   lastY:e.clientY,
+   lastT:performance.now(),
+   vy:0,
+   dy:0,
+   threshold,
+   nearTarget:false,
+   hint:null,
+   active:false,
+   dead:false,
+   holdTimer:setTimeout(()=>activateBarDrag(),260)
+  };
+ }
+},{passive:true});
+document.addEventListener('pointermove',e=>{
+ if(ROOM_DRAG&&e.pointerId===ROOM_DRAG.pid&&!ROOM_DRAG.dead){
+  const dx=e.clientX-ROOM_DRAG.x0,dy=e.clientY-ROOM_DRAG.y0;
+  ROOM_DRAG.curY=e.clientY;
+  if(!ROOM_DRAG.active){
+   if(ROOM_DRAG.isTouch){
+    if(Math.hypot(dx,dy)>9){
+     clearTimeout(ROOM_DRAG.holdTimer);
+     ROOM_DRAG.dead=true;
+    }
+   }else{
+    if(Math.abs(dy)>7&&Math.abs(dy)>=Math.abs(dx)){
+     clearTimeout(ROOM_DRAG.holdTimer);
+     activateRoomDrag();
+    }else if(Math.abs(dx)>12){
+     clearTimeout(ROOM_DRAG.holdTimer);
+     ROOM_DRAG.dead=true;
+    }
+   }
+   return;
+  }
+  updateRoomDragPositions();
+  return;
+ }
+ if(BAR_DRAG&&e.pointerId===BAR_DRAG.pid&&!BAR_DRAG.dead){
+  const dx=e.clientX-BAR_DRAG.x0,dy=e.clientY-BAR_DRAG.y0;
+  const now=performance.now(),dt=Math.max(1,now-BAR_DRAG.lastT);
+  const instV=(e.clientY-BAR_DRAG.lastY)/dt;
+  BAR_DRAG.vy=BAR_DRAG.vy*0.45+instV*0.55;
+  BAR_DRAG.lastY=e.clientY;BAR_DRAG.lastT=now;
+  BAR_DRAG.curY=e.clientY;
+  if(!BAR_DRAG.active){
+   if(BAR_DRAG.isTouch){
+    if(Math.hypot(dx,dy)>10){
+     clearTimeout(BAR_DRAG.holdTimer);
+     BAR_DRAG.dead=true;
+    }
+   }else{
+    if(Math.abs(dy)>12&&Math.abs(dy)>=Math.abs(dx)){
+     clearTimeout(BAR_DRAG.holdTimer);
+     activateBarDrag();
+    }else if(Math.abs(dx)>14){
+     clearTimeout(BAR_DRAG.holdTimer);
+     BAR_DRAG.dead=true;
+    }
+   }
+   return;
+  }
+  updateBarDrag();
+ }
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+ if((ROOM_DRAG?.active||BAR_DRAG?.active)&&e.touches.length===1)e.preventDefault();
+},{passive:false});
+document.addEventListener('pointerup',e=>{
+ if(ROOM_DRAG&&e.pointerId===ROOM_DRAG.pid)endRoomDrag(false);
+ if(BAR_DRAG&&e.pointerId===BAR_DRAG.pid)endBarDrag(false);
+},{passive:true});
+document.addEventListener('pointercancel',e=>{
+ if(ROOM_DRAG&&e.pointerId===ROOM_DRAG.pid)endRoomDrag(true);
+ if(BAR_DRAG&&e.pointerId===BAR_DRAG.pid)endBarDrag(true);
+},{passive:true});
 const clearCardTilt=c=>{
  if(!c)return;
  c.classList.remove('tilting');
@@ -4788,6 +5118,7 @@ function inviteAcceptView(){
 }
 
 function render(){
+ if(ROOM_DRAG?.active||BAR_DRAG?.active){DRAG_RENDER_DEFERRED=true;return}
  if(!ready||LOCKED)return;
  if(ACCESS_DENIED){
   resetChatViewport();
@@ -5296,25 +5627,43 @@ function poolView(){
 
 function home(){
  resetRelAccent();
- const entries=HOME===null?null:Object.entries(HOME).sort(([,a],[,b])=>(roomLastActivityTs(b)-roomLastActivityTs(a))||((b?.rev||0)-(a?.rev||0)));
+ const byRecent=(a,b)=>(roomLastActivityTs(b[1])-roomLastActivityTs(a[1]))||((b[1]?.rev||0)-(a[1]?.rev||0));
+ let entries=null;
+ if(HOME!==null){
+  const raw=Object.entries(HOME);
+  if(HOME_ORDER.length){
+   const rank=new Map(HOME_ORDER.map((c,i)=>[c,i]));
+   const ranked=[],unranked=[];
+   for(const e of raw)(rank.has(e[0])?ranked:unranked).push(e);
+   unranked.sort(byRecent);
+   ranked.sort((a,b)=>rank.get(a[0])-rank.get(b[0]));
+   entries=[...unranked,...ranked];
+  }else{
+   entries=raw.sort(byRecent);
+  }
+ }
  const hasRooms=Boolean(entries&&entries.length);
- app.className=hasRooms?'home-page has-rooms':'home-page';
+ const barAtBottom=hasRooms&&HOME_BAR_POS==='bottom';
+ app.className=hasRooms?(barAtBottom?'home-page has-rooms bar-bottom':'home-page has-rooms'):'home-page';
  let listHtml='';
  if(entries===null){
   listHtml='<div class="duo-empty home-empty"><p class="home-empty-sub">Chargement…</p></div>';
  }else if(!entries.length){
   listHtml=`<div class="duo-empty home-empty"><div class="home-empty-ico" aria-hidden="true">${ICO.bubble}</div><p class="home-empty-title">Aucun salon pour l’instant</p><p class="home-empty-sub">Crée un duo ou un groupe (jusqu’à 10), ou colle un lien secret en bas.</p></div>`;
  }else{
-  listHtml=`<section class="glist">${entries.map(([c,g])=>{
+  listHtml=`<section class="glist home-rooms">${entries.map(([c,g])=>{
    const grp=isGroupRoom(g),maxP=roomMaxPlayers(g),others=g.players.filter(p=>p.id!==me),o=others[0],s=sk(g),m=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','pool','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
    const rel=relCfg(g);
+   const lastTs=roomLastActivityTs(g),timeTxt=fmtRoomTime(lastTs);
    const expInfo=ROOM_EXP[c];
    const expSoon=expInfo?.ttlDays>0&&expInfo?.expiresAt&&(expInfo.expiresAt-Date.now()<=3*86400000);
    const expNote=DEL_ASK===c&&expInfo?`<p class="mut" style="padding:0 14px 8px;font-size:12px">${esc(fmtExpShort(expInfo))}</p>`:'';
    const ask=DEL_ASK===c?`<div class="confbar"><button class="btn line sm" style="flex:1" data-a="copy:${c}">Copier lien</button><button class="btn line sm" style="flex:1" data-a="leaveroom:${c}">Retirer</button><button class="btn sm" style="flex:1;background:var(--ko);color:#fff" data-a="delroom:${c}">Supprimer</button></div>${expNote}`:'';
-   const flHtml=grp
-    ?`<div class="home-badges">${s.n?`<span class="fl ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}">${FLAME}${s.n}</span>`:''}<span class="rel-pill">${g.players.length}/${maxP}</span></div>`
-    :(s.n?`<span class="fl ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}">${FLAME}${s.n}${s.urgent?' '+ICO.clock:''}</span>`:`<span class="rel-pill">${esc(rel.label)}</span>`);
+   const flameHtml=s.n?`<span class="fl ${s.tier.cls}${s.ok?' ok':''}${s.urgent?' urg':''}">${FLAME}${s.n}${s.urgent?' '+ICO.clock:''}</span>`:'';
+   const subMetaHtml=grp
+    ?`<span class="home-row-submeta">${flameHtml}<span class="home-meta-txt">${g.players.length}/${maxP}</span></span>`
+    :(flameHtml||`<span class="home-meta-txt">${esc(rel.label)}</span>`);
+   const metaHtml=`<div class="home-row-meta">${timeTxt?`<span class="home-row-time">${esc(timeTxt)}</span>`:''}${subMetaHtml}</div>`;
    const titleTxt=grp
     ?(g.duoName||(others.length?others.slice(0,3).map(x=>x.name).join(', ')+(others.length>3?` +${others.length-3}`:''):'Nouveau groupe'))
     :(g.duoName?(o?`${g.duoName} · ${o.name}`:g.duoName):(o?o.name:'En attente'));
@@ -5323,18 +5672,20 @@ function home(){
    const avHtml=grp
     ?`<span class="gstack-home">${(others.length?others:g.players).slice(0,2).map(pl=>renderAvatar(playerProfile(g,pl.id),pl.name,{size:'xs'})).join('')}</span>`
     :renderAvatar(o?playerProfile(g,o.id):null,g.duoName||o?.name,{size:'md'});
-   return `<div class="row-wrap"><div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${flHtml}</button><button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du salon">${ICO.more}</button></div>${ask}</div>`;
-  }).join('')}</section>`;
+   return `<div class="row-wrap" data-room="${c}"><div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${metaHtml}</button><button class="ibtn" data-a="askdelroom:${c}" aria-label="Options du salon">${ICO.more}</button></div>${ask}</div>`;
+  }).join('')}</section>${HOME_ORDER.length&&entries.length>1?'<div class="home-list-foot"><button type="button" class="home-reset-order" data-a="resetroomorder">Réorganiser par récent</button></div>':''}`;
  }
  const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;
  const hasCode=Boolean(String(PENDING_JOIN||'').trim());
- const showTopJoin=hasRooms&&(HOME_JOIN_OPEN||hasCode);
+ const showTopJoin=hasRooms&&!barAtBottom&&(HOME_JOIN_OPEN||hasCode);
  const inlinePillHtml=`<div class="home-pill is-inline${showTopJoin?' is-open is-editing':''}${hasCode?' has-code':''}" id="home-pill"><button type="button" class="home-pill-trigger" data-a="togglehomejoin" aria-label="Rejoindre avec un code ou un lien" aria-expanded="${showTopJoin?'true':'false'}" title="Rejoindre">${ICO.link}</button><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"${showTopJoin?'':' tabindex="-1"'}><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div>`;
- const bottomJoinHtml=`<div class="home-acts"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div>`;
+ const bottomJoinHtml=`<div class="home-acts${barAtBottom?' is-movable':''}"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div>`;
  const heroHtml=hasRooms
-  ?`<section class="hero home-hero has-rooms${showTopJoin?' is-open':''}"><div class="home-hero-txt"><h1>Tes salons</h1></div><div class="home-hero-acts">${inlinePillHtml}<span class="home-hero-create-slot"><button type="button" class="home-pill-cta is-create home-hero-create" data-a="create">${ICO.plus}<span>Nouveau</span></button></span></div></section>`
+  ?(barAtBottom
+   ?`<section class="hero home-hero has-rooms is-bar-bottom"><div class="home-hero-txt"><h1>Tes salons</h1></div></section>`
+   :`<section class="hero home-hero has-rooms${showTopJoin?' is-open':''}"><div class="home-hero-txt"><h1>Tes salons</h1></div><div class="home-hero-acts">${inlinePillHtml}<span class="home-hero-create-slot"><button type="button" class="home-pill-cta is-create home-hero-create" data-a="create">${ICO.plus}<span>Nouveau</span></button></span></div></section>`)
   :`<section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section>`;
- const bottomActsHtml=hasRooms?'':bottomJoinHtml;
+ const bottomActsHtml=(!hasRooms||barAtBottom)?bottomJoinHtml:'';
  set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell${hasRooms?' has-rooms':''}">${heroHtml}<div class="home-main">${listHtml}</div>${bottomActsHtml}</div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
  const ce=$('code');if(ce&&ce.value.trim())ce.closest('.home-pill')?.classList.add('has-code');
  syncChatViewport();

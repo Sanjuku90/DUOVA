@@ -772,12 +772,17 @@ main.home-page.kb .home-acts{
   min-width:0;
   padding-right:162px;
   z-index:1;
-  transition:opacity .18s var(--ease-out),transform .24s var(--ease-out);
+  transition:opacity .18s var(--ease-out),transform .24s var(--ease-out),filter .2s var(--ease-out);
+}
+
+.home-hero.has-rooms.is-bar-bottom>.home-hero-txt{
+  padding-right:0;
 }
 
 .home-hero.has-rooms.is-open>.home-hero-txt{
   opacity:0;
   transform:translateX(-10px);
+  filter:blur(2px);
   pointer-events:none;
 }
 
@@ -914,7 +919,8 @@ main.home-page.kb .home-acts{
   transform-origin:right center;
   transition:
     opacity .2s .05s var(--ease-out),
-    transform .22s .05s var(--ease-out);
+    transform .22s .05s var(--ease-out),
+    filter .18s .05s var(--ease-out);
 }
 
 .home-hero.has-rooms.is-open .home-hero-create-slot{
@@ -930,10 +936,12 @@ main.home-page.kb .home-acts{
 .home-hero.has-rooms.is-open .home-hero-create{
   opacity:0;
   transform:scale(.88);
+  filter:blur(2px);
   pointer-events:none;
   transition:
     opacity .14s var(--ease-out),
-    transform .16s var(--ease-out);
+    transform .16s var(--ease-out),
+    filter .14s var(--ease-out);
 }
 
 @media (min-width:860px){
@@ -1014,6 +1022,204 @@ main.home-page.kb .home-acts{
 
 @media (hover:hover) and (pointer:fine){
   .row-line:hover{background:color-mix(in srgb,var(--text) 3.5%,transparent)}
+}
+
+.glist.home-rooms{
+  overflow:visible;
+}
+
+.glist.home-rooms>.row-wrap{
+  position:relative;
+  border-top:0;
+}
+
+.glist.home-rooms>.row-wrap:first-child>.row-line{
+  border-top-left-radius:21px;
+  border-top-right-radius:21px;
+}
+
+.glist.home-rooms>.row-wrap:last-child>.row-line{
+  border-bottom-left-radius:21px;
+  border-bottom-right-radius:21px;
+}
+
+.glist.home-rooms>.row-wrap+.row-wrap::before{
+  content:'';
+  position:absolute;
+  top:0;
+  left:68px;
+  right:16px;
+  height:1px;
+  background:var(--line);
+  pointer-events:none;
+  transition:opacity .16s ease;
+}
+
+.glist.home-rooms .row{
+  min-height:64px;
+  padding:13px 6px 13px 15px;
+}
+
+.glist.home-rooms .nm{
+  font-weight:600;
+  font-size:15.5px;
+  letter-spacing:-.012em;
+}
+
+.glist.home-rooms .pv{
+  font-size:13.5px;
+  line-height:1.35;
+  margin-top:2px;
+}
+
+.home-row-meta{
+  display:grid;
+  justify-items:end;
+  align-content:center;
+  gap:3px;
+  flex:none;
+  margin-left:6px;
+  text-align:right;
+}
+
+.home-row-time{
+  font-size:11.5px;
+  font-weight:500;
+  line-height:1.1;
+  color:var(--muted);
+  font-variant-numeric:tabular-nums;
+  letter-spacing:-.005em;
+}
+
+.home-row-submeta{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+
+.home-meta-txt{
+  font-size:12px;
+  font-weight:500;
+  line-height:1.1;
+  color:var(--muted);
+  font-variant-numeric:tabular-nums;
+}
+
+.home-list-foot{
+  display:flex;
+  justify-content:center;
+  padding:2px 0 4px;
+}
+
+.home-reset-order{
+  border:0;
+  background:none;
+  color:var(--muted);
+  font:500 12.5px/1.2 -apple-system,"SF Pro Text","Plus Jakarta Sans",sans-serif;
+  padding:7px 14px;
+  border-radius:999px;
+  cursor:pointer;
+  transition:color .16s ease,background-color .16s ease,transform .14s var(--ease-out);
+}
+
+@media (hover:hover) and (pointer:fine){
+  .home-reset-order:hover{
+    color:var(--text);
+    background:var(--surface-2);
+  }
+}
+
+.home-reset-order:active{transform:scale(.96)}
+
+body.is-reordering{
+  user-select:none;
+  -webkit-user-select:none;
+  cursor:grabbing;
+}
+
+body.is-reordering .glist.home-rooms>.row-wrap::before{
+  opacity:0;
+}
+
+body.is-reordering .row:active{
+  transform:none;
+}
+
+.glist.home-rooms .row-wrap.is-dragging{
+  position:relative;
+  z-index:24;
+  border-radius:18px;
+  background:var(--glass-pop);
+  backdrop-filter:var(--blur);
+  -webkit-backdrop-filter:var(--blur);
+  box-shadow:0 18px 42px -10px rgba(0,0,0,.28),0 0 0 1px var(--border);
+  transition:none !important;
+  will-change:transform;
+  pointer-events:none;
+}
+
+.glist.home-rooms .row-wrap.is-dragging>.row-line{
+  border-radius:18px;
+  background:transparent;
+}
+
+.glist.home-rooms .row-wrap.is-drag-sibling{
+  transition:transform .22s var(--ease-out);
+  will-change:transform;
+}
+
+.home-bar-dragging{
+  position:relative;
+  z-index:48 !important;
+  pointer-events:none !important;
+  will-change:transform;
+  filter:drop-shadow(0 16px 32px rgba(0,0,0,.24));
+}
+
+.home-drop-hint{
+  position:fixed;
+  left:50%;
+  z-index:44;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  height:40px;
+  padding:0 18px;
+  border-radius:999px;
+  background:var(--glass-pop);
+  backdrop-filter:var(--blur);
+  -webkit-backdrop-filter:var(--blur);
+  border:1px dashed var(--border);
+  color:var(--muted);
+  font:600 13px/1 -apple-system,"SF Pro Text","Plus Jakarta Sans",sans-serif;
+  box-shadow:var(--lift-sm);
+  pointer-events:none;
+  opacity:0;
+  transform:translate(-50%,8px) scale(.96);
+  transition:opacity .2s var(--ease-out),transform .22s var(--ease-out),border-color .16s ease,color .16s ease,background-color .16s ease,box-shadow .16s ease;
+}
+
+.home-drop-hint.at-bottom{
+  bottom:calc(18px + env(safe-area-inset-bottom,0px));
+}
+
+.home-drop-hint.at-top{
+  top:calc(68px + env(safe-area-inset-top,0px));
+  transform:translate(-50%,-8px) scale(.96);
+}
+
+.home-drop-hint.show{
+  opacity:1;
+  transform:translate(-50%,0) scale(1);
+}
+
+.home-drop-hint.on{
+  border-style:solid;
+  border-color:var(--gold);
+  color:var(--text);
+  background:color-mix(in srgb,var(--gold) 14%,var(--glass-pop));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--gold) 35%,transparent),var(--lift);
+  transform:translate(-50%,0) scale(1.03);
 }
 
 .row{
@@ -6044,6 +6250,8 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root[data-design="classic"] .rpick,
 :root[data-design="classic"] .scroll-down,
 :root[data-design="classic"] .swipe-badge,
+:root[data-design="classic"] .glist.home-rooms .row-wrap.is-dragging,
+:root[data-design="classic"] .home-drop-hint,
 :root[data-design="classic"] #toast{
   background:var(--bg-elev);
   backdrop-filter:none;
@@ -6230,7 +6438,7 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   #toast.on{
     transition:opacity .18s ease,visibility 0s !important;
   }
-  .sheet-card,.modal-card,.menu,.plus-pop,.rpick,.repbar,.panel,.home-hero-txt,.home-pill.is-inline,.home-hero-create-slot,.home-hero-create,.home-pill.is-inline.is-open *{
+  .sheet-card,.modal-card,.menu,.plus-pop,.rpick,.repbar,.panel,.home-hero-txt,.home-pill.is-inline,.home-hero-create-slot,.home-hero-create,.home-pill.is-inline.is-open *,.glist.home-rooms .row-wrap.is-drag-sibling,.home-drop-hint{
     animation:none !important;
     transition:opacity .18s ease !important;
   }
