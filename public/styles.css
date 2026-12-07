@@ -120,7 +120,7 @@ html{
   -webkit-tap-highlight-color:transparent;
 }
 
-button,[role="button"],.nav-tab,.rchip,.tchip,.rel-chip,.goal-chip,.exp-row,.pin-strip,.ritual-strip,.ludo-chat-card,.kbtn,.ios-sw{
+button,[role="button"],.nav-tab,.rchip,.tchip,.rel-chip,.rel-pill-btn,.goal-chip,.exp-row,.pin-strip,.ritual-strip,.ludo-chat-card,.kbtn,.ios-sw{
   user-select:none;
   -webkit-user-select:none;
   -webkit-touch-callout:none;
@@ -545,24 +545,48 @@ main.home-page{
 
 .home-pill input::placeholder{color:var(--muted)}
 
+.home-pill-paste{
+  display:none;
+  align-items:center;
+  justify-content:center;
+  height:36px;
+  padding:0 13px;
+  border-radius:999px;
+  border:1px solid var(--border);
+  background:var(--surface-2);
+  color:var(--text);
+  font:600 13px/1 -apple-system,"SF Pro Text","Plus Jakarta Sans",sans-serif;
+  white-space:nowrap;
+  flex:none;
+  cursor:pointer;
+  transition:transform .15s var(--ease),background-color .15s ease;
+}
+
+.home-pill-paste:active{transform:scale(.95)}
+
 .home-pill-clr{
   display:none;
   place-items:center;
-  width:24px;
-  height:24px;
+  width:28px;
+  height:28px;
   border-radius:50%;
   border:0;
   padding:0;
   background:var(--surface-2);
   color:var(--muted);
-  font-size:11px;
+  font-size:12px;
   line-height:1;
   cursor:pointer;
   flex:none;
-  transition:background-color .15s ease,color .15s ease;
+  transition:background-color .15s ease,color .15s ease,transform .15s var(--ease);
 }
 
+.home-pill-clr:active{transform:scale(.92)}
+
+.home-pill.is-editing .home-pill-clr,
 .home-pill.has-code .home-pill-clr{display:grid}
+
+.home-pill.is-editing:not(.has-code) .home-pill-paste{display:inline-flex}
 
 .home-pill-sep{
   width:1px;
@@ -571,6 +595,9 @@ main.home-page{
   flex:none;
   margin:0 1px;
 }
+
+.home-pill.is-editing .home-pill-sep,
+.home-pill.has-code .home-pill-sep{display:none}
 
 .home-pill-cta{
   display:inline-flex;
@@ -594,6 +621,7 @@ main.home-page{
 
 .home-pill-cta:active{transform:scale(.95)}
 .home-pill-cta.is-join{display:none;padding:0 18px}
+.home-pill.is-editing .home-pill-cta.is-create,
 .home-pill.has-code .home-pill-cta.is-create{display:none}
 .home-pill.has-code .home-pill-cta.is-join{display:inline-flex}
 
@@ -3860,8 +3888,55 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 .rel-chip small{font-size:11.5px;color:var(--muted);line-height:1.25}
 .rel-chip.on{border-color:var(--gold);background:color-mix(in srgb,var(--gold) 14%,var(--surface-2))}
 
-.create-sheet{gap:12px;max-height:90dvh}
+.create-sheet{gap:14px;max-height:90dvh}
 .create-sheet .inp{min-height:44px}
+.rel-pills{display:flex;flex-wrap:wrap;gap:7px}
+.rel-pill-btn{
+  border:1px solid var(--border);
+  background:var(--surface);
+  color:var(--text);
+  border-radius:999px;
+  padding:8px 12px;
+  font:500 13px -apple-system,"SF Pro Text","Plus Jakarta Sans",sans-serif;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  cursor:pointer;
+  white-space:nowrap;
+  transition:border-color .16s,background-color .16s,color .16s,transform .14s var(--ease-out);
+}
+.rel-pill-btn:active{transform:scale(.96)}
+.rel-pill-btn svg{flex:none;color:var(--muted);transition:color .16s}
+.rel-pill-btn.on{
+  border-color:var(--gold);
+  background:color-mix(in srgb,var(--gold) 15%,var(--surface-2));
+  font-weight:600;
+}
+.rel-pill-btn.on svg{color:var(--gold)}
+.create-opts-btn{
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:4px 2px;
+  border:0;
+  background:none;
+  color:var(--muted);
+  font:500 12.5px -apple-system,"SF Pro Text","Plus Jakarta Sans",sans-serif;
+  cursor:pointer;
+  text-align:left;
+  transition:color .16s;
+}
+.create-opts-btn:active{opacity:.75}
+.create-opts-btn .chev{
+  font-size:16px;
+  line-height:1;
+  transition:transform .18s var(--ease-out);
+}
+.create-opts-btn.open{color:var(--text)}
+.create-opts-btn.open .chev{transform:rotate(90deg)}
+.create-opts-box{display:grid;gap:10px;padding-top:2px}
 .seg button.seg-ico{display:inline-flex;align-items:center;justify-content:center;gap:5px}
 .seg button.seg-ico svg{flex:none}
 .rel-pill{display:inline-flex;align-items:center;gap:4px;color:var(--gold);font-size:12px;font-weight:600;white-space:nowrap}
@@ -5395,13 +5470,19 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   font-weight:600;
 }
 
-:root[data-design="classic"] .rel-chip{
+:root[data-design="classic"] .rel-chip,
+:root[data-design="classic"] .rel-pill-btn{
   border-radius:var(--r-ctrl);
   border:1px solid var(--border);
   background:var(--card-bg);
 }
 
-:root[data-design="classic"] .rel-chip.on{
+:root[data-design="classic"] .rel-pill-btn{
+  border-radius:999px;
+}
+
+:root[data-design="classic"] .rel-chip.on,
+:root[data-design="classic"] .rel-pill-btn.on{
   border-color:var(--gold);
   background:var(--gold-soft);
   box-shadow:inset 0 0 0 1px var(--gold);

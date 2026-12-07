@@ -106,7 +106,7 @@ let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'',ACC
 let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
 let SETUP=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2};
 let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
-let CREATE_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
+let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
 let LIMITS_OPEN=false,RITUAL_OPEN=false,RITUAL_DRAFT={enabled:false,hour:20,minute:0};
 let KNOWME_ID=null,KNOWME_DRAFT={step:0,self:[],guess:[]};
 let MIRROR_ID=null,MIRROR_DRAFT={self:{},other:{}};
@@ -1809,14 +1809,15 @@ const ACT={
  },
  onbtab(t){ONB_TAB=t==='import'?'import':'new';render()},
  cycletheme(){const isDark=THEME_MODE==='dark'||(!THEME_MODE&&window.matchMedia('(prefers-color-scheme: dark)').matches);applyTheme(isDark?'light':'dark');render()},
- create(){CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};CREATE_OPEN=true;render()},
- cancelcreate(){CREATE_OPEN=false;render()},
+ create(){CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};CREATE_OPEN=true;CREATE_OPTS_OPEN=false;render()},
+ cancelcreate(){CREATE_OPEN=false;CREATE_OPTS_OPEN=false;render()},
+ togglecreateopts(){const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);CREATE_OPTS_OPEN=!CREATE_OPTS_OPEN;render()},
  setcreatekind(k){
   const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);
   CREATE_CFG.kind=k==='group'?'group':'duo';
   if(CREATE_CFG.kind==='group'){
    CREATE_CFG.maxPlayers=Math.max(3,Math.min(MAX_GROUP_PLAYERS,Number(CREATE_CFG.maxPlayers)||10));
-   if(CREATE_CFG.relation==='couple')CREATE_CFG.relation='amis';
+   if(CREATE_CFG.relation==='couple')CREATE_CFG.relation='potes';
   }
   render();
  },
@@ -1844,7 +1845,42 @@ const ACT={
   enter(c,g);
  },
  join(){return joinByCode(val('code'))},
- clearcode(){const el=$('code');if(el){el.value='';el.closest('.home-pill')?.classList.remove('has-code');el.focus()}},
+ clearcode(){
+  const el=$('code'),pill=el?.closest('.home-pill');
+  if(!el)return;
+  if(el.value.trim()){
+   el.value='';
+   pill?.classList.remove('has-code');
+   el.focus();
+  }else{
+   pill?.classList.remove('is-editing','has-code');
+   el.blur();
+  }
+ },
+ async pastecode(){
+  const el=$('code'),pill=el?.closest('.home-pill');
+  if(!navigator.clipboard?.readText){
+   el?.focus();
+   return toast('Appuie dans le champ puis Coller.');
+  }
+  try{
+   const txt=String(await navigator.clipboard.readText()||'').trim();
+   if(!txt){el?.focus();return toast('Presse-papiers vide.')}
+   if(el){
+    el.value=txt;
+    pill?.classList.add('has-code','is-editing');
+   }
+   const parsed=parseInviteInput(txt);
+   if(/^[A-Z0-9]{5}$/.test(parsed.code)){
+    await joinByCode(txt);
+   }else{
+    el?.focus();
+   }
+  }catch{
+   el?.focus();
+   toast('Appuie dans le champ puis Coller.');
+  }
+ },
  async open(c){
   if(DEL_ASK===c)return;
   const syncCached=HOME?.[c]||readLocalCacheSync(c);
@@ -3681,7 +3717,7 @@ document.addEventListener('touchstart',e=>{
  const bg=card?.closest('.sheet-bg');
  if(card&&bg&&!bg.classList.contains('closing')&&window.innerWidth<560){
   const isHandle=Boolean(e.target.closest('.sheet-handle, .sheet-head'));
-  if(isHandle||(!e.target.closest('button, a, input, textarea, select, label, [role="switch"], .seg, .theme-grid, .rel-grid')&&card.scrollTop<=2)){
+  if(isHandle||(!e.target.closest('button, a, input, textarea, select, label, [role="switch"], .seg, .theme-grid, .rel-grid, .rel-pills')&&card.scrollTop<=2)){
    const t0=e.touches[0];
    SHEET_DRAG={bg,card,x0:t0.clientX,y0:t0.clientY,lastY:t0.clientY,lastT:performance.now(),vy:0,dy:0,active:false,dead:false,isHandle};
    return;
@@ -3860,9 +3896,19 @@ document.addEventListener('click',e=>{
  if(stopEl&&b&&!stopEl.contains(b))return;
  if(MENU&&!e.target.closest('#cmenu')&&(!b||b.dataset.a!=='togglemenu')){MENU=false;if(!b)render()}
  if(PLUS_MENU&&!e.target.closest('#plus-pop')&&(!b||b.dataset.a!=='toggleplus')){PLUS_MENU=false;if(!b)render()}
+ if(!b&&e.target.closest('.home-pill')&&!e.target.closest('button, input')){$('code')?.focus();return}
  if(!b||b.disabled)return;
  const idx=b.dataset.a.indexOf(':');const a=idx<0?b.dataset.a:b.dataset.a.slice(0,idx);const arg=idx<0?'':b.dataset.a.slice(idx+1);
  if(ACT[a])ACT[a](arg)
+});
+document.addEventListener('focusin',e=>{
+ if(e.target.id==='code')e.target.closest('.home-pill')?.classList.add('is-editing');
+});
+document.addEventListener('focusout',e=>{
+ if(e.target.id==='code'){
+  const el=e.target,pill=el.closest('.home-pill');
+  setTimeout(()=>{if(pill&&document.activeElement!==el&&!el.value.trim())pill.classList.remove('is-editing')},120);
+ }
 });
 document.addEventListener('input',e=>{
  if(e.target.id==='nm'&&!name){
@@ -3923,6 +3969,7 @@ document.addEventListener('input',e=>{
  }
 });
 document.addEventListener('pointerdown',e=>{
+ if(e.target.closest('.home-pill-paste, .home-pill-clr, .home-pill-cta.is-join')){e.preventDefault();return}
  if(!PROF_OPEN||!(PROF_RAW||PROF_DRAFT?.img))return;
  const stage=e.target.closest('#pstudio-hero');
  if(!stage)return;
@@ -4098,6 +4145,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&MENU){MENU=false;render();return}
  if(e.key==='Escape'&&EPHEMERAL){EPHEMERAL=null;render();return}
  if(e.key==='Escape'&&LIGHTBOX){LIGHTBOX=null;render();return}
+ if(e.key==='Escape'&&e.target.id==='code'){e.preventDefault();e.target.value='';e.target.closest('.home-pill')?.classList.remove('has-code','is-editing');e.target.blur();return}
  if(e.key==='Enter'&&e.target.id==='nm'&&!e.isComposing){e.preventDefault();ACT.setname()}
  if(e.key==='Enter'&&(e.target.id==='nm-edit'||e.target.id==='bio-edit')&&!e.isComposing){e.preventDefault();ACT.saveprofinfo()}
  if(e.key==='Enter'&&e.target.id==='cduoname'&&!e.isComposing){e.preventDefault();ACT.confirmcreate()}
@@ -5183,7 +5231,7 @@ function home(){
  }
  const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;
  const hasCode=Boolean(String(PENDING_JOIN||'').trim());
- set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div></div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
+ set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div></div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
 }
 
 function cardsView(){
@@ -5554,20 +5602,24 @@ function syncSimulAndTimers(){
 function createSheetHtml(){
  if(!CREATE_OPEN)return '';
  const isGrp=CREATE_CFG.kind==='group';
- const kindSeg=`<div class="seg"><button class="${!isGrp?'on':''}" data-a="setcreatekind:duo">En duo (2)</button><button class="${isGrp?'on':''}" data-a="setcreatekind:group">En groupe (max 10)</button></div>`;
- const capRow=isGrp?`<div class="sheet-row"><span class="sheet-lbl">Taille max du groupe</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${[4,6,8,10].map(n=>`<button class="${CREATE_CFG.maxPlayers===n?'on':''}" data-a="setcreatemax:${n}">${n} pers.</button>`).join('')}</div></div>`:'';
+ const relShort={couple:'Couple',potes:'Potes',famille:'Famille',colocs:'Colocs',distance:'À distance',decouverte:'Découverte'};
+ const kindSeg=`<div class="seg"><button class="${!isGrp?'on':''}" data-a="setcreatekind:duo">En duo</button><button class="${isGrp?'on':''}" data-a="setcreatekind:group">En groupe</button></div>`;
  const relEntries=isGrp?Object.entries(RELATIONS).filter(([k])=>k!=='couple'):Object.entries(RELATIONS);
- const relChips=relEntries.map(([k,v])=>`<button class="rel-chip compact${CREATE_CFG.relation===k?' on':''}" data-a="setcreaterel:${k}"><b>${relIcon(k)}<span>${esc(v.label)}</span></b></button>`).join('');
+ const relPills=relEntries.map(([k,v])=>`<button type="button" class="rel-pill-btn${CREATE_CFG.relation===k?' on':''}" data-a="setcreaterel:${k}">${relIcon(k)}<span>${esc(relShort[k]||v.label)}</span></button>`).join('');
+ const ambLbl=(AMBIANCES[CREATE_CFG.ambiance]?.label||'Léger').toLowerCase();
+ const optsSummary=isGrp?`${CREATE_CFG.maxPlayers} pers. · ${ambLbl}`:`Ambiance ${ambLbl}`;
+ const capRow=isGrp?`<div class="sheet-row"><span class="sheet-lbl">Taille du groupe</span><div class="seg seg4">${[4,6,8,10].map(n=>`<button class="${CREATE_CFG.maxPlayers===n?'on':''}" data-a="setcreatemax:${n}">${n} pers.</button>`).join('')}</div></div>`:'';
  const ambChips=['leger','profond','fou'].map(k=>`<button class="${CREATE_CFG.ambiance===k?'on':''}" data-a="setcreateamb:${k}">${esc(AMBIANCES[k].label)}</button>`).join('');
+ const optsBody=CREATE_OPTS_OPEN?`<div class="create-opts-box">${capRow}<div class="sheet-row"><span class="sheet-lbl">Ambiance de jeu</span><div class="seg seg3">${ambChips}</div></div></div>`:'';
  return `<div class="sheet-bg" data-sheet="create" data-a="cancelcreate"><div class="sheet-card sheet-scroll create-sheet" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>${isGrp?'Nouveau groupe':'Nouveau duo'}</h2><button class="ibtn" data-a="cancelcreate" aria-label="Fermer">✕</button></div>
   ${kindSeg}
-  <input id="cduoname" class="inp" maxlength="40" placeholder="${isGrp?'Nom du groupe (ex : Les Colocs, Soirée…)':'Nom du duo (optionnel)'}" value="${esc(CREATE_CFG.duoName)}">
-  ${capRow}
-  <div class="sheet-row"><span class="sheet-lbl">Ambiance de relation</span><div class="rel-grid">${relChips}</div></div>
-  <div class="sheet-row"><span class="sheet-lbl">Ambiance de jeu</span><div class="seg seg3">${ambChips}</div></div>
-  <button class="btn" data-a="confirmcreate">${isGrp?`Créer le groupe (${CREATE_CFG.maxPlayers} max)`:'Créer le duo'}</button>
+  <input id="cduoname" class="inp" maxlength="40" placeholder="${isGrp?'Nom du groupe (optionnel)':'Nom du duo (optionnel)'}" value="${esc(CREATE_CFG.duoName)}">
+  <div class="sheet-row"><span class="sheet-lbl">Relation</span><div class="rel-pills">${relPills}</div></div>
+  <button type="button" class="create-opts-btn${CREATE_OPTS_OPEN?' open':''}" data-a="togglecreateopts" aria-expanded="${CREATE_OPTS_OPEN?'true':'false'}"><span>Options · ${esc(optsSummary)}</span><span class="chev" aria-hidden="true">›</span></button>
+  ${optsBody}
+  <button class="btn" data-a="confirmcreate">${isGrp?'Créer le groupe':'Créer le duo'}</button>
  </div></div>`;
 }
 
