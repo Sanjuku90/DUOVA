@@ -140,6 +140,13 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "unslop": {
+      "commit": "a19705b938adff9da71d626b13e8c7901370f8ef",
+      "computedHash": "4bbcb6719a8f0f6f7fb46752e1c360791d7758a837708e300a06fc7d6907938c",
+      "skillPath": "harness/pstack/claude-code/skills/unslop/SKILL.md",
+      "source": "cursor/plugins",
+      "sourceType": "github"
+    },
     "write-swift": {
       "commit": "f2a50de0df80919bea4a498af1c7d2b38bce5ebf",
       "computedHash": "8e4baab8638930f60e44545f9cc2ec61b0ee18b1b9b18aafe29ebc0bdd6972b8",
