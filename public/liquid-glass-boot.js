@@ -20,7 +20,7 @@ initLiquidGlass({
       profile: 'pill',
     },
     {
-      selector: '.top > .top-acts, .capsule, .repbar, .panel, .recbar, .ludo-dock, .ludo-pcard:not(.on), .seg, .home-acts',
+      selector: '.top > .top-acts, .capsule, .repbar, .panel, .recbar, .ludo-dock, .ludo-pcard:not(.on), .seg, .home-pill',
       profile: 'bar',
     },
   ],

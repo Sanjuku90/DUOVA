@@ -1844,6 +1844,7 @@ const ACT={
   enter(c,g);
  },
  join(){return joinByCode(val('code'))},
+ clearcode(){const el=$('code');if(el){el.value='';el.closest('.home-pill')?.classList.remove('has-code');el.focus()}},
  async open(c){
   if(DEL_ASK===c)return;
   const syncCached=HOME?.[c]||readLocalCacheSync(c);
@@ -3879,6 +3880,10 @@ document.addEventListener('input',e=>{
   if(btn)btn.disabled=trimmed.length<2;
   return;
  }
+ if(e.target.id==='code'){
+  e.target.closest('.home-pill')?.classList.toggle('has-code',Boolean(e.target.value.trim()));
+  return;
+ }
  if(e.target.id==='msg'){
   syncActionBtn();
   if(room){
@@ -4299,7 +4304,8 @@ const ICO={
  mail:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 7l9 6 9-6"/></svg>',
  check:'<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
  blackcard:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M12 9l2.5 3-2.5 3-2.5-3z" fill="currentColor"/></svg>',
- ping:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.1 5.6L20 11l-5.9 2.4L12 19l-2.1-5.6L4 11l5.9-2.4z"/></svg>'
+ ping:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.1 5.6L20 11l-5.9 2.4L12 19l-2.1-5.6L4 11l5.9-2.4z"/></svg>',
+ plus:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'
 };
 function relIcon(k){
  if(k==='potes')return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2"/></svg>';
@@ -5150,9 +5156,9 @@ function home(){
  const entries=HOME===null?null:Object.entries(HOME);
  let listHtml='';
  if(entries===null){
-  listHtml='<div class="duo-empty">Chargement…</div>';
+  listHtml='<div class="duo-empty home-empty"><p class="home-empty-sub">Chargement…</p></div>';
  }else if(!entries.length){
-  listHtml='<div class="duo-empty">Aucun salon pour l’instant.<br>Crée un duo ou un groupe (jusqu’à 10 personnes), ou colle un lien secret.</div>';
+  listHtml=`<div class="duo-empty home-empty"><div class="home-empty-ico" aria-hidden="true">${ICO.bubble}</div><p class="home-empty-title">Aucun salon pour l’instant</p><p class="home-empty-sub">Crée un duo ou un groupe (jusqu’à 10), ou colle un lien secret en bas.</p></div>`;
  }else{
   listHtml=`<section class="glist">${entries.map(([c,g])=>{
    const grp=isGroupRoom(g),maxP=roomMaxPlayers(g),others=g.players.filter(p=>p.id!==me),o=others[0],s=sk(g),m=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','pool','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
@@ -5176,8 +5182,8 @@ function home(){
   }).join('')}</section>`;
  }
  const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;
- const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="link ctr" data-a="installapp" style="color:var(--gold);justify-self:center">Installer l’application</button>`:'';
- set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><button class="btn" data-a="create">Nouveau salon</button><div class="join-bar"><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}"><button class="jbtn" data-a="join">Rejoindre</button></div>${installCta}</div></div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
+ const hasCode=Boolean(String(PENDING_JOIN||'').trim());
+ set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div></div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
 }
 
 function cardsView(){
