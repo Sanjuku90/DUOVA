@@ -222,6 +222,8 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
   container.appendChild(canvas);
 
   const ctx = canvas.getContext('2d');
+  const boardCache = document.createElement('canvas');
+  const boardCtx = boardCache.getContext('2d');
   const reducedMotion = Boolean(
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   );
@@ -237,12 +239,14 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
   let height = 360;
   let dpr = 1;
   let metrics = { ox: 0, oy: 0, boardSize: 360, gridOriginX: 0, gridOriginY: 0, cell: 24 };
+  let boardCacheKey = '';
 
   let activeAnim = null;
   let ripples = [];
   let sparks = [];
   let hitTargets = [];
   let rafId = 0;
+  let idleTimerId = 0;
   let disposed = false;
 
   function computeMetrics() {
@@ -269,9 +273,10 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
     const rect = container.getBoundingClientRect();
     width = Math.max(180, rect.width || container.clientWidth || 360);
     height = Math.max(180, rect.height || container.clientHeight || 360);
-    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
+    boardCacheKey = '';
     computeMetrics();
     draw();
   }
@@ -341,31 +346,43 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
   }
 
   function ensureLoop() {
-    if (disposed || rafId) return;
-    const rollPulse = !reducedMotion && canInteract && state?.phase === 'roll';
-    const needsLoop =
-      Boolean(activeAnim) ||
-      ripples.length > 0 ||
-      sparks.length > 0 ||
-      rollPulse ||
-      (!reducedMotion && canInteract && legalMoves.length > 0);
-    if (!needsLoop) return;
+    if (disposed) return;
+    const hasActiveAnim = Boolean(activeAnim) || ripples.length > 0 || sparks.length > 0;
+    const hasIdlePulse =
+      !reducedMotion && canInteract && (state?.phase === 'roll' || legalMoves.length > 0);
+    if (!hasActiveAnim && !hasIdlePulse) return;
+
+    if (hasActiveAnim && idleTimerId) {
+      clearTimeout(idleTimerId);
+      idleTimerId = 0;
+    }
+    if (rafId || (!hasActiveAnim && idleTimerId)) return;
+
     const tick = () => {
       if (disposed) return;
       rafId = 0;
       draw();
-      const keepRollPulse = !reducedMotion && canInteract && state?.phase === 'roll';
-      const keepGoing =
-        Boolean(activeAnim) ||
-        ripples.length > 0 ||
-        sparks.length > 0 ||
-        keepRollPulse ||
-        (!reducedMotion && canInteract && legalMoves.length > 0);
-      if (keepGoing) {
+      const keepActive = Boolean(activeAnim) || ripples.length > 0 || sparks.length > 0;
+      const keepIdle =
+        !reducedMotion && canInteract && (state?.phase === 'roll' || legalMoves.length > 0);
+      if (keepActive) {
         rafId = requestAnimationFrame(tick);
+      } else if (keepIdle && !idleTimerId) {
+        idleTimerId = setTimeout(() => {
+          idleTimerId = 0;
+          if (!disposed && !rafId) rafId = requestAnimationFrame(tick);
+        }, 48);
       }
     };
-    rafId = requestAnimationFrame(tick);
+
+    if (hasActiveAnim) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      idleTimerId = setTimeout(() => {
+        idleTimerId = 0;
+        if (!disposed && !rafId) rafId = requestAnimationFrame(tick);
+      }, 48);
+    }
   }
 
   function hasCaptureAt(colorIdx, toStep) {
@@ -381,50 +398,51 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
     return false;
   }
 
-  function draw() {
-    if (disposed || !ctx) return;
-    const t = THEMES[themeName] || THEMES.obsidian;
+  function renderBoardCache(t, activeColorSet, turnColorIdx) {
+    if (boardCache.width !== canvas.width || boardCache.height !== canvas.height) {
+      boardCache.width = canvas.width;
+      boardCache.height = canvas.height;
+    }
+    const bctx = boardCtx;
     const { ox, oy, boardSize, gridOriginX, gridOriginY, gridSize, cell } = metrics;
-    const now = performance.now();
 
-    ctx.save();
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, width, height);
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    bctx.clearRect(0, 0, width, height);
 
     // 0. Architectural Tabletop Slab + Mitered Brass Inlay
     const outerR = cell * 0.92;
-    const slabGrad = ctx.createLinearGradient(ox, oy, ox + boardSize, oy + boardSize);
+    const slabGrad = bctx.createLinearGradient(ox, oy, ox + boardSize, oy + boardSize);
     slabGrad.addColorStop(0, t.frameOuter);
     slabGrad.addColorStop(1, t.frameInner);
-    drawRoundedRect(ctx, ox + 0.5, oy + 0.5, boardSize - 1, boardSize - 1, outerR);
-    ctx.fillStyle = slabGrad;
-    ctx.fill();
-    ctx.lineWidth = 1.25;
-    ctx.strokeStyle = t.frameBevelHi;
-    ctx.stroke();
+    drawRoundedRect(bctx, ox + 0.5, oy + 0.5, boardSize - 1, boardSize - 1, outerR);
+    bctx.fillStyle = slabGrad;
+    bctx.fill();
+    bctx.lineWidth = 1.25;
+    bctx.strokeStyle = t.frameBevelHi;
+    bctx.stroke();
 
     // Fine inlaid brass perimeter rule + subtle corner accents
     const inset = Math.max(4, cell * 0.24);
-    drawRoundedRect(ctx, ox + inset, oy + inset, boardSize - inset * 2, boardSize - inset * 2, outerR * 0.72);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = t.brassLine;
-    ctx.stroke();
+    drawRoundedRect(bctx, ox + inset, oy + inset, boardSize - inset * 2, boardSize - inset * 2, outerR * 0.72);
+    bctx.lineWidth = 1;
+    bctx.strokeStyle = t.brassLine;
+    bctx.stroke();
 
     // Recessed grid tray
     const wellPad = Math.max(2, cell * 0.12);
     drawRoundedRect(
-      ctx,
+      bctx,
       gridOriginX - wellPad,
       gridOriginY - wellPad,
       gridSize + wellPad * 2,
       gridSize + wellPad * 2,
       cell * 0.48
     );
-    ctx.fillStyle = t.well;
-    ctx.fill();
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = t.frameBevelLo;
-    ctx.stroke();
+    bctx.fillStyle = t.well;
+    bctx.fill();
+    bctx.lineWidth = 1;
+    bctx.strokeStyle = t.frameBevelLo;
+    bctx.stroke();
 
     // 1. 52-Square Outer Circuit
     const gap = Math.max(1.3, cell * 0.072);
@@ -440,26 +458,26 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
       const isStar = STAR_TRACK_INDICES.has(i);
       const startColorIdx = isStart ? Math.floor(i / 13) : -1;
 
-      drawRoundedRect(ctx, tx, ty, ts, ts, tileR);
+      drawRoundedRect(bctx, tx, ty, ts, ts, tileR);
       if (startColorIdx >= 0) {
         const sc = COLORS[startColorIdx];
-        const gStart = ctx.createLinearGradient(tx, ty, tx, ty + ts);
+        const gStart = bctx.createLinearGradient(tx, ty, tx, ty + ts);
         gStart.addColorStop(0, hexToRgba(sc.css, themeName === 'obsidian' ? 0.38 : 0.28));
         gStart.addColorStop(1, hexToRgba(sc.css, themeName === 'obsidian' ? 0.20 : 0.14));
-        ctx.fillStyle = gStart;
-        ctx.fill();
-        ctx.lineWidth = 1.25;
-        ctx.strokeStyle = hexToRgba(sc.css, 0.82);
-        ctx.stroke();
+        bctx.fillStyle = gStart;
+        bctx.fill();
+        bctx.lineWidth = 1.25;
+        bctx.strokeStyle = hexToRgba(sc.css, 0.82);
+        bctx.stroke();
 
         // Subtle inner start ring + directional chevron
-        ctx.strokeStyle = themeName === 'obsidian' ? sc.hi : sc.rim;
-        ctx.lineWidth = Math.max(1.7, cell * 0.082);
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        drawChevron(ctx, tx + ts / 2, ty + ts / 2, cell * 0.36, START_DIRECTIONS[i] || 0);
+        bctx.strokeStyle = themeName === 'obsidian' ? sc.hi : sc.rim;
+        bctx.lineWidth = Math.max(1.7, cell * 0.082);
+        bctx.lineCap = 'round';
+        bctx.lineJoin = 'round';
+        drawChevron(bctx, tx + ts / 2, ty + ts / 2, cell * 0.36, START_DIRECTIONS[i] || 0);
       } else {
-        const tg = ctx.createLinearGradient(tx, ty, tx, ty + ts);
+        const tg = bctx.createLinearGradient(tx, ty, tx, ty + ts);
         if (isStar) {
           tg.addColorStop(0, t.safeTileTop);
           tg.addColorStop(1, t.safeTileBot);
@@ -468,32 +486,31 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
           tg.addColorStop(0, alt ? t.tileAltTop : t.tileTop);
           tg.addColorStop(1, alt ? t.tileAltBot : t.tileBot);
         }
-        ctx.fillStyle = tg;
-        ctx.fill();
+        bctx.fillStyle = tg;
+        bctx.fill();
 
-        ctx.lineWidth = 0.9;
-        ctx.strokeStyle = isStar ? t.safeTileBorder : t.tileLine;
-        ctx.stroke();
+        bctx.lineWidth = 0.9;
+        bctx.strokeStyle = isStar ? t.safeTileBorder : t.tileLine;
+        bctx.stroke();
 
-        ctx.beginPath();
-        ctx.moveTo(tx + tileR, ty + 0.75);
-        ctx.lineTo(tx + ts - tileR, ty + 0.75);
-        ctx.strokeStyle = t.tileEdgeHi;
-        ctx.stroke();
+        bctx.beginPath();
+        bctx.moveTo(tx + tileR, ty + 0.75);
+        bctx.lineTo(tx + ts - tileR, ty + 0.75);
+        bctx.strokeStyle = t.tileEdgeHi;
+        bctx.stroke();
 
         if (isStar) {
-          ctx.fillStyle = t.starFill;
-          ctx.strokeStyle = t.starStroke;
-          ctx.lineWidth = 1.05;
-          drawCompassStar(ctx, tx + ts / 2, ty + ts / 2, cell * 0.29, cell * 0.11, 4);
-          ctx.fill();
-          ctx.stroke();
+          bctx.fillStyle = t.starFill;
+          bctx.strokeStyle = t.starStroke;
+          bctx.lineWidth = 1.05;
+          drawCompassStar(bctx, tx + ts / 2, ty + ts / 2, cell * 0.29, cell * 0.11, 4);
+          bctx.fill();
+          bctx.stroke();
         }
       }
     }
 
     // 2. Home Corridors (steps 51..55 per color)
-    const activeColorSet = new Set((state?.players || []).map((p) => p.colorIdx));
     for (let c = 0; c < 4; c++) {
       const colObj = COLORS[c];
       const activeSeat = activeColorSet.size === 0 || activeColorSet.has(c);
@@ -506,24 +523,24 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
         const depthBoost = 0.036 * s;
         const fillAlpha = activeSeat ? (themeName === 'obsidian' ? 0.24 + depthBoost : 0.17 + depthBoost) : 0.055;
 
-        drawRoundedRect(ctx, tx, ty, ts, ts, tileR);
-        ctx.fillStyle = hexToRgba(colObj.css, fillAlpha);
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = hexToRgba(colObj.css, activeSeat ? 0.56 : 0.14);
-        ctx.stroke();
+        drawRoundedRect(bctx, tx, ty, ts, ts, tileR);
+        bctx.fillStyle = hexToRgba(colObj.css, fillAlpha);
+        bctx.fill();
+        bctx.lineWidth = 1;
+        bctx.strokeStyle = hexToRgba(colObj.css, activeSeat ? 0.56 : 0.14);
+        bctx.stroke();
 
         if (activeSeat) {
-          ctx.strokeStyle = hexToRgba(themeName === 'obsidian' ? colObj.hi : colObj.rim, 0.62);
-          ctx.lineWidth = Math.max(1.25, cell * 0.058);
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
-          drawChevron(ctx, tx + ts / 2, ty + ts / 2, cell * 0.22, HOME_DIRECTIONS[c]);
+          bctx.strokeStyle = hexToRgba(themeName === 'obsidian' ? colObj.hi : colObj.rim, 0.62);
+          bctx.lineWidth = Math.max(1.25, cell * 0.058);
+          bctx.lineCap = 'round';
+          bctx.lineJoin = 'round';
+          drawChevron(bctx, tx + ts / 2, ty + ts / 2, cell * 0.22, HOME_DIRECTIONS[c]);
         }
       }
     }
 
-    // 3. Center Finish Shrine (3x3 jewel facets + finished-pawn pips + compass medallion)
+    // 3. Center Finish Shrine (3x3 jewel facets + finished-pawn pips + compass medallion base)
     const cx0 = gridOriginX + 6 * cell;
     const cy0 = gridOriginY + 6 * cell;
     const cs = cell * 3;
@@ -537,13 +554,13 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
       { c: 3, pts: [[cx0, cy0 + cs], [cx0 + cs, cy0 + cs], [midX, midY]], cx: midX, cy: cy0 + cs * 0.78 },
     ];
 
-    ctx.save();
-    drawRoundedRect(ctx, cx0 + 0.5, cy0 + 0.5, cs - 1, cs - 1, cell * 0.28);
-    ctx.clip();
+    bctx.save();
+    drawRoundedRect(bctx, cx0 + 0.5, cy0 + 0.5, cs - 1, cs - 1, cell * 0.28);
+    bctx.clip();
     for (const tri of tris) {
       const isPresent = activeColorSet.size === 0 || activeColorSet.has(tri.c);
       const baseC = COLORS[tri.c];
-      const triGrad = ctx.createLinearGradient(tri.pts[0][0], tri.pts[0][1], midX, midY);
+      const triGrad = bctx.createLinearGradient(tri.pts[0][0], tri.pts[0][1], midX, midY);
       triGrad.addColorStop(
         0,
         hexToRgba(baseC.css, isPresent ? (themeName === 'obsidian' ? 0.52 : 0.38) : 0.08)
@@ -552,16 +569,16 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
         1,
         hexToRgba(baseC.rim, isPresent ? (themeName === 'obsidian' ? 0.30 : 0.22) : 0.05)
       );
-      ctx.beginPath();
-      ctx.moveTo(tri.pts[0][0], tri.pts[0][1]);
-      ctx.lineTo(tri.pts[1][0], tri.pts[1][1]);
-      ctx.lineTo(tri.pts[2][0], tri.pts[2][1]);
-      ctx.closePath();
-      ctx.fillStyle = triGrad;
-      ctx.fill();
-      ctx.lineWidth = 1.3;
-      ctx.strokeStyle = t.well;
-      ctx.stroke();
+      bctx.beginPath();
+      bctx.moveTo(tri.pts[0][0], tri.pts[0][1]);
+      bctx.lineTo(tri.pts[1][0], tri.pts[1][1]);
+      bctx.lineTo(tri.pts[2][0], tri.pts[2][1]);
+      bctx.closePath();
+      bctx.fillStyle = triGrad;
+      bctx.fill();
+      bctx.lineWidth = 1.3;
+      bctx.strokeStyle = t.well;
+      bctx.stroke();
 
       // Goal completion pips on each triangle
       const pObj = state?.players?.find((p) => p.colorIdx === tri.c);
@@ -574,61 +591,50 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
             const offset = (d - (doneCount - 1) / 2) * span;
             const px = tri.cx + (isHoriz ? offset : 0);
             const py = tri.cy + (isHoriz ? 0 : offset);
-            ctx.beginPath();
-            ctx.arc(px, py, cell * 0.1, 0, Math.PI * 2);
-            ctx.fillStyle = t.medallion;
-            ctx.fill();
-            ctx.lineWidth = 0.8;
-            ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-            ctx.stroke();
+            bctx.beginPath();
+            bctx.arc(px, py, cell * 0.1, 0, Math.PI * 2);
+            bctx.fillStyle = t.medallion;
+            bctx.fill();
+            bctx.lineWidth = 0.8;
+            bctx.strokeStyle = 'rgba(255,255,255,0.65)';
+            bctx.stroke();
           }
         }
       }
     }
-    ctx.restore();
+    bctx.restore();
 
-    drawRoundedRect(ctx, cx0 + 0.5, cy0 + 0.5, cs - 1, cs - 1, cell * 0.28);
-    ctx.lineWidth = 1.25;
-    ctx.strokeStyle = t.brassLine;
-    ctx.stroke();
+    drawRoundedRect(bctx, cx0 + 0.5, cy0 + 0.5, cs - 1, cs - 1, cell * 0.28);
+    bctx.lineWidth = 1.25;
+    bctx.strokeStyle = t.brassLine;
+    bctx.stroke();
 
-    // Central compass medallion (clickable to roll when active)
+    // Central compass medallion body
     const medR = cell * 0.46;
-    if (canInteract && state?.phase === 'roll') {
-      const rp = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(now * 0.0055);
-      ctx.beginPath();
-      ctx.arc(midX, midY, medR + cell * (0.14 + rp * 0.18), 0, Math.PI * 2);
-      ctx.lineWidth = 1.8;
-      ctx.strokeStyle = hexToRgba(t.medallion, 0.28 + rp * 0.5);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.arc(midX, midY + 1.5, medR, 0, Math.PI * 2);
-    ctx.fillStyle = t.shadow;
-    ctx.fill();
+    bctx.beginPath();
+    bctx.arc(midX, midY + 1.5, medR, 0, Math.PI * 2);
+    bctx.fillStyle = t.shadow;
+    bctx.fill();
 
-    ctx.beginPath();
-    ctx.arc(midX, midY, medR, 0, Math.PI * 2);
-    ctx.fillStyle = t.centerBg;
-    ctx.fill();
-    ctx.lineWidth = 1.85;
-    ctx.strokeStyle = t.medallion;
-    ctx.stroke();
+    bctx.beginPath();
+    bctx.arc(midX, midY, medR, 0, Math.PI * 2);
+    bctx.fillStyle = t.centerBg;
+    bctx.fill();
+    bctx.lineWidth = 1.85;
+    bctx.strokeStyle = t.medallion;
+    bctx.stroke();
 
-    ctx.beginPath();
-    ctx.arc(midX, midY, medR * 0.78, 0, Math.PI * 2);
-    ctx.lineWidth = 0.8;
-    ctx.strokeStyle = hexToRgba(t.medallion, 0.48);
-    ctx.stroke();
+    bctx.beginPath();
+    bctx.arc(midX, midY, medR * 0.78, 0, Math.PI * 2);
+    bctx.lineWidth = 0.8;
+    bctx.strokeStyle = hexToRgba(t.medallion, 0.48);
+    bctx.stroke();
 
-    ctx.fillStyle = t.medallion;
-    drawCompassStar(ctx, midX, midY, medR * 0.58, medR * 0.16, 4);
-    ctx.fill();
+    bctx.fillStyle = t.medallion;
+    drawCompassStar(bctx, midX, midY, medR * 0.58, medR * 0.16, 4);
+    bctx.fill();
 
     // 4. Four Corner Sanctuaries
-    const turnColorIdx = state && state.phase !== 'over' ? state.players[state.turnSeat]?.colorIdx : -1;
-    const turnPulse = reducedMotion ? 0.7 : 0.55 + 0.45 * Math.sin(now * 0.0045);
-
     for (let c = 0; c < 4; c++) {
       const quad = YARD_QUADS[c];
       const qx = gridOriginX + quad.col * cell + gap * 0.5;
@@ -638,7 +644,7 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
       const isPresent = activeColorSet.size === 0 || activeColorSet.has(c);
       const isTurn = turnColorIdx === c;
 
-      const yg = ctx.createLinearGradient(qx, qy, qx + qs, qy + qs);
+      const yg = bctx.createLinearGradient(qx, qy, qx + qs, qy + qs);
       yg.addColorStop(
         0,
         hexToRgba(colObj.css, isPresent ? (themeName === 'obsidian' ? (isTurn ? 0.30 : 0.21) : isTurn ? 0.22 : 0.15) : 0.04)
@@ -648,69 +654,106 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
         hexToRgba(colObj.rim, isPresent ? (themeName === 'obsidian' ? (isTurn ? 0.18 : 0.11) : isTurn ? 0.13 : 0.08) : 0.02)
       );
 
-      drawRoundedRect(ctx, qx, qy, qs, qs, cell * 0.5);
-      ctx.fillStyle = yg;
-      ctx.fill();
+      drawRoundedRect(bctx, qx, qy, qs, qs, cell * 0.5);
+      bctx.fillStyle = yg;
+      bctx.fill();
 
       if (isTurn) {
-        ctx.save();
-        ctx.shadowColor = hexToRgba(colObj.css, 0.42 * turnPulse);
-        ctx.shadowBlur = cell * 0.55;
-        ctx.lineWidth = 2.1;
-        ctx.strokeStyle = colObj.css;
-        ctx.stroke();
-        ctx.restore();
+        bctx.save();
+        bctx.shadowColor = hexToRgba(colObj.css, 0.42);
+        bctx.shadowBlur = cell * 0.55;
+        bctx.lineWidth = 2.1;
+        bctx.strokeStyle = colObj.css;
+        bctx.stroke();
+        bctx.restore();
       } else {
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = hexToRgba(colObj.css, isPresent ? 0.36 : 0.12);
-        ctx.stroke();
+        bctx.lineWidth = 1;
+        bctx.strokeStyle = hexToRgba(colObj.css, isPresent ? 0.36 : 0.12);
+        bctx.stroke();
       }
 
       // Inner framed courtyard
       const padIn = cell * 0.66;
-      drawRoundedRect(ctx, qx + padIn, qy + padIn, qs - padIn * 2, qs - padIn * 2, cell * 0.38);
-      ctx.fillStyle = t.yardInner;
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = isTurn ? hexToRgba(colObj.css, 0.65) : t.tileLine;
-      ctx.stroke();
+      drawRoundedRect(bctx, qx + padIn, qy + padIn, qs - padIn * 2, qs - padIn * 2, cell * 0.38);
+      bctx.fillStyle = t.yardInner;
+      bctx.fill();
+      bctx.lineWidth = 1;
+      bctx.strokeStyle = isTurn ? hexToRgba(colObj.css, 0.65) : t.tileLine;
+      bctx.stroke();
 
       // Subtle corner pin accents inside courtyard
       const yMidX = qx + qs / 2;
       const yMidY = qy + qs / 2;
-      ctx.save();
-      ctx.fillStyle = hexToRgba(colObj.css, isPresent ? (isTurn ? 0.32 : 0.2) : 0.07);
-      drawCompassStar(ctx, yMidX, yMidY, cell * 0.34, cell * 0.14, 4);
-      ctx.fill();
-      ctx.restore();
+      bctx.save();
+      bctx.fillStyle = hexToRgba(colObj.css, isPresent ? (isTurn ? 0.32 : 0.2) : 0.07);
+      drawCompassStar(bctx, yMidX, yMidY, cell * 0.34, cell * 0.14, 4);
+      bctx.fill();
+      bctx.restore();
 
       // 4 machined recessed sockets
       for (let pi = 0; pi < 4; pi++) {
         const [dc, dr] = YARD_COORDS[c][pi];
         const pos = gridToPx(dc, dr);
         const dockR = cell * 0.43;
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, dockR, 0, Math.PI * 2);
-        ctx.fillStyle = t.dockTop;
-        ctx.fill();
+        bctx.beginPath();
+        bctx.arc(pos.x, pos.y, dockR, 0, Math.PI * 2);
+        bctx.fillStyle = t.dockTop;
+        bctx.fill();
 
-        ctx.save();
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, dockR, 0, Math.PI * 2);
-        ctx.clip();
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y + dockR * 0.18, dockR * 0.96, 0, Math.PI * 2);
-        ctx.lineWidth = 2.2;
-        ctx.strokeStyle = t.dockShadow;
-        ctx.stroke();
-        ctx.restore();
+        bctx.save();
+        bctx.beginPath();
+        bctx.arc(pos.x, pos.y, dockR, 0, Math.PI * 2);
+        bctx.clip();
+        bctx.beginPath();
+        bctx.arc(pos.x, pos.y + dockR * 0.18, dockR * 0.96, 0, Math.PI * 2);
+        bctx.lineWidth = 2.2;
+        bctx.strokeStyle = t.dockShadow;
+        bctx.stroke();
+        bctx.restore();
 
-        ctx.beginPath();
-        ctx.arc(pos.x, pos.y, dockR, 0, Math.PI * 2);
-        ctx.lineWidth = 1.1;
-        ctx.strokeStyle = isPresent ? hexToRgba(colObj.css, isTurn ? 0.64 : 0.36) : t.dockRim;
-        ctx.stroke();
+        bctx.beginPath();
+        bctx.arc(pos.x, pos.y, dockR, 0, Math.PI * 2);
+        bctx.lineWidth = 1.1;
+        bctx.strokeStyle = isPresent ? hexToRgba(colObj.css, isTurn ? 0.64 : 0.36) : t.dockRim;
+        bctx.stroke();
       }
+    }
+  }
+
+  function draw() {
+    if (disposed || !ctx) return;
+    const t = THEMES[themeName] || THEMES.obsidian;
+    const { gridOriginX, gridOriginY, cell } = metrics;
+    const now = performance.now();
+
+    const activeColorSet = new Set((state?.players || []).map((p) => p.colorIdx));
+    const turnColorIdx = state && state.phase !== 'over' ? (state.players[state.turnSeat]?.colorIdx ?? -1) : -1;
+    const activeColorsKey = (state?.players || []).map((p) => p.colorIdx).join(',');
+    const goalsKey = (state?.players || [])
+      .map((p) => p.pawns.filter((s) => s === GOAL_STEP).length)
+      .join(',');
+    const nextCacheKey = `${themeName}:${width}x${height}:${dpr}:${turnColorIdx}:${activeColorsKey}:${goalsKey}`;
+    if (nextCacheKey !== boardCacheKey) {
+      boardCacheKey = nextCacheKey;
+      renderBoardCache(t, activeColorSet, turnColorIdx);
+    }
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(boardCache, 0, 0, width, height);
+
+    // Dynamic roll-ready halo around center compass medallion
+    if (canInteract && state?.phase === 'roll') {
+      const midX = gridOriginX + 7.5 * cell;
+      const midY = gridOriginY + 7.5 * cell;
+      const medR = cell * 0.46;
+      const rp = reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(now * 0.0055);
+      ctx.beginPath();
+      ctx.arc(midX, midY, medR + cell * (0.14 + rp * 0.18), 0, Math.PI * 2);
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = hexToRgba(t.medallion, 0.28 + rp * 0.5);
+      ctx.stroke();
     }
 
     // 4b. Impact Ripples & Capture/Goal Sparks
@@ -1084,6 +1127,10 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
     dispose() {
       disposed = true;
       if (rafId) cancelAnimationFrame(rafId);
+      if (idleTimerId) {
+        clearTimeout(idleTimerId);
+        idleTimerId = 0;
+      }
       ro?.disconnect();
       window.removeEventListener('resize', resize);
       canvas.removeEventListener('pointermove', handlePointerMove);

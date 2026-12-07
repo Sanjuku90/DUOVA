@@ -6,15 +6,11 @@ const hasUAData =
   typeof navigator !== 'undefined' &&
   /** @type {{ userAgentData?: unknown }} */ (navigator).userAgentData != null;
 
-// Blink (Chrome / Edge / Android Chromium) supporte `backdrop-filter: url(#...)`.
-// WebKit (iOS / Safari) et Gecko (Firefox) suppriment tout `backdrop-filter` si `url()` y figure :
-// on les garde donc sur le rendu givré + spéculaire CSS haute fluidité.
-export const SUPPORTS_BACKDROP_URL =
-  typeof navigator !== 'undefined' &&
-  (hasUAData ||
-    (/\b(?:Chrome|Chromium|Edg)\//.test(ua) &&
-      !/\b(?:CriOS|EdgiOS|FxiOS|OPiOS)\b/.test(ua) &&
-      !/iPhone|iPad|iPod/.test(ua)));
+// On utilise partout le rendu givré + spéculaire CSS natif haute fluidité (GPU).
+// Les filtres SVG `backdrop-filter: url(#...)` (feDisplacementMap multi-passes + dispersion RGB)
+// forcent Chromium à ré-évaluer tout le DOM superposé à 60 Hz dès qu'un canvas (Ludo / Pool)
+// ou une animation s'actualise, provoquant une forte latence d'affichage et d'entrée.
+export const SUPPORTS_BACKDROP_URL = false;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const ERF_K = Math.sqrt(Math.PI);

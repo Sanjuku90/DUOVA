@@ -497,7 +497,7 @@ function isMemberAuthorized(code, current, creds) {
         if (current.players.length >= cap && current.players.every((p) => Boolean(auth.members[p.id]))) {
           auth.joinHash = null;
         }
-        persistAuth();
+        persistAuthAsync();
         return true;
       }
     }
@@ -514,7 +514,7 @@ function isMemberAuthorized(code, current, creds) {
       lastActiveAt: Number.isFinite(prevAuth?.lastActiveAt) ? prevAuth.lastActiveAt : Date.now(),
     };
     roomAuth.set(code, nextAuth);
-    persistAuth();
+    persistAuthAsync();
   }
   return true;
 }

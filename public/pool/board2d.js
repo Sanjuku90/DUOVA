@@ -188,6 +188,8 @@ export function createPoolBoard2D(container, callbacks = {}) {
   const ctx = canvas.getContext('2d');
   const tableCache = document.createElement('canvas');
   const tableCtx = tableCache.getContext('2d');
+  const ballsCache = document.createElement('canvas');
+  const ballsCtx = ballsCache.getContext('2d');
 
   let studioTheme = 'obsidian';
   let feltTheme = 'tournament';
@@ -199,6 +201,11 @@ export function createPoolBoard2D(container, callbacks = {}) {
   let originX = 0;
   let originY = 0;
   let tableDirty = true;
+  let metricsVer = 0;
+  let ballsEpoch = 0;
+  let ballsCacheKey = '';
+  let cachedAimKey = '';
+  let cachedAimPreview = null;
 
   let gameState = null;
   let canInteract = false;
@@ -210,8 +217,22 @@ export function createPoolBoard2D(container, callbacks = {}) {
   let activeSim = null;
   let animCallback = null;
   let lastAnimatedSeq = -1;
+  let lastSimTs = 0;
+  let simAccum = 0;
   let rafId = 0;
+  let idleTimerId = 0;
   let disposed = false;
+
+  function scheduleRender() {
+    if (disposed) return;
+    if (idleTimerId) {
+      clearTimeout(idleTimerId);
+      idleTimerId = 0;
+    }
+    if (!rafId) {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+  }
 
   // Visual 3D orientation state per ball id
   const orientations = new Map();
@@ -266,7 +287,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
     const rect = container.getBoundingClientRect();
     width = Math.max(120, Math.round(rect.width));
     height = Math.max(120, Math.round(rect.height));
-    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
 
@@ -280,6 +301,8 @@ export function createPoolBoard2D(container, callbacks = {}) {
     originX = (width - playW) * 0.5;
     originY = (height - playH) * 0.5;
     tableDirty = true;
+    metricsVer += 1;
+    scheduleRender();
   }
 
   function renderTableCache() {
@@ -640,7 +663,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
     tctx.restore();
   }
 
-  function fillSphericalCap(cx, cy, r, axis, radiusAngle, fillStyle) {
+  function fillSphericalCap(cx, cy, r, axis, radiusAngle, fillStyle, targetCtx = ctx) {
     const ax = axis[0], ay = axis[1], az = axis[2];
     const sinA = Math.sin(radiusAngle);
     const cosA = Math.cos(radiusAngle);
@@ -661,7 +684,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
       vx = 0; vy = 1; vz = 0;
     }
 
-    ctx.beginPath();
+    targetCtx.beginPath();
     if (az >= sinA - 1e-4) {
       // Cap lies entirely on the front hemisphere
       const STEPS = 32;
@@ -673,12 +696,12 @@ export function createPoolBoard2D(container, callbacks = {}) {
         const py = cosA * ay + sinA * (cp * uy + sp * vy);
         const sx = cx + px * r;
         const sy = cy + py * r;
-        if (i === 0) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
+        if (i === 0) targetCtx.moveTo(sx, sy);
+        else targetCtx.lineTo(sx, sy);
       }
-      ctx.closePath();
-      ctx.fillStyle = fillStyle;
-      ctx.fill();
+      targetCtx.closePath();
+      targetCtx.fillStyle = fillStyle;
+      targetCtx.fill();
       return;
     }
 
@@ -699,9 +722,9 @@ export function createPoolBoard2D(container, callbacks = {}) {
       if (i === 0) {
         firstX = sx;
         firstY = sy;
-        ctx.moveTo(sx, sy);
+        targetCtx.moveTo(sx, sy);
       } else {
-        ctx.lineTo(sx, sy);
+        targetCtx.lineTo(sx, sy);
       }
       if (i === STEPS) {
         lastX = sx;
@@ -710,17 +733,17 @@ export function createPoolBoard2D(container, callbacks = {}) {
     }
     const thetaStart = Math.atan2(firstY - cy, firstX - cx);
     const thetaEnd = Math.atan2(lastY - cy, lastX - cx);
-    ctx.arc(cx, cy, r, thetaEnd, thetaStart, false);
-    ctx.closePath();
-    ctx.fillStyle = fillStyle;
-    ctx.fill();
+    targetCtx.arc(cx, cy, r, thetaEnd, thetaStart, false);
+    targetCtx.closePath();
+    targetCtx.fillStyle = fillStyle;
+    targetCtx.fill();
   }
 
   function mapVecToView(v) {
     return portrait ? [v[1], -v[0], v[2]] : v;
   }
 
-  function drawBall(b, rScale = 1, alpha = 1) {
+  function drawBall(b, rScale = 1, alpha = 1, targetCtx = ctx) {
     const pt = worldToCanvas(b.x, b.y);
     const r = BALL_R * scale * rScale;
     const spec = BALL_COLORS[b.id] || BALL_COLORS[0];
@@ -730,36 +753,36 @@ export function createPoolBoard2D(container, callbacks = {}) {
     const B = mapVecToView(basisWorld.B);
     const N = mapVecToView(basisWorld.N);
 
-    ctx.save();
-    ctx.globalAlpha = alpha;
+    targetCtx.save();
+    targetCtx.globalAlpha = alpha;
 
     // Overhead light ground shadow (radiates away from center of table)
     const lx = (b.x - TABLE_W * 0.5) * 0.014;
     const ly = (b.y - TABLE_H * 0.5) * 0.014;
     const sh = worldToCanvas(b.x + lx + 3.5, b.y + ly + 4.5);
-    ctx.beginPath();
-    ctx.ellipse(sh.x, sh.y, r * 1.04, r * 0.96, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-    ctx.fill();
+    targetCtx.beginPath();
+    targetCtx.ellipse(sh.x, sh.y, r * 1.04, r * 0.96, 0, 0, Math.PI * 2);
+    targetCtx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    targetCtx.fill();
 
     // Clip sphere
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
-    ctx.clip();
+    targetCtx.beginPath();
+    targetCtx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+    targetCtx.clip();
 
-    const bGrad = ctx.createRadialGradient(pt.x - r * 0.28, pt.y - r * 0.3, r * 0.06, pt.x, pt.y, r * 1.12);
+    const bGrad = targetCtx.createRadialGradient(pt.x - r * 0.28, pt.y - r * 0.3, r * 0.06, pt.x, pt.y, r * 1.12);
     bGrad.addColorStop(0, spec.hi);
     bGrad.addColorStop(0.28, spec.base);
     bGrad.addColorStop(0.76, spec.base);
     bGrad.addColorStop(1, spec.shade);
-    ctx.fillStyle = bGrad;
-    ctx.fillRect(pt.x - r, pt.y - r, r * 2, r * 2);
+    targetCtx.fillStyle = bGrad;
+    targetCtx.fillRect(pt.x - r, pt.y - r, r * 2, r * 2);
 
     if (spec.stripe) {
       // Exact limb-clipped polar ivory caps (0.94 rad = bold 41% ivory caps + 59% vivid color band)
       const capAngle = 0.94;
-      fillSphericalCap(pt.x, pt.y, r, B, capAngle, '#faf6ec');
-      fillSphericalCap(pt.x, pt.y, r, [-B[0], -B[1], -B[2]], capAngle, '#faf6ec');
+      fillSphericalCap(pt.x, pt.y, r, B, capAngle, '#faf6ec', targetCtx);
+      fillSphericalCap(pt.x, pt.y, r, [-B[0], -B[1], -B[2]], capAngle, '#faf6ec', targetCtx);
     }
 
     if (b.id !== 0) {
@@ -771,19 +794,19 @@ export function createPoolBoard2D(container, callbacks = {}) {
       for (const face of faces) {
         const fz = face.F[2];
         if (fz <= -0.26) continue;
-        fillSphericalCap(pt.x, pt.y, r, face.F, 0.30, '#fcfaf4');
+        fillSphericalCap(pt.x, pt.y, r, face.F, 0.30, '#fcfaf4', targetCtx);
 
         if (fz > 0.2 && r > 6) {
-          ctx.save();
-          ctx.globalAlpha = alpha * Math.min(1, (fz - 0.2) / 0.22);
-          ctx.translate(pt.x + face.F[0] * r, pt.y + face.F[1] * r);
-          ctx.transform(face.R[0], face.R[1], face.D[0], face.D[1], 0, 0);
-          ctx.fillStyle = '#121318';
-          ctx.font = `700 ${Math.max(6, Math.round(r * 0.42))}px "Plus Jakarta Sans", system-ui, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(String(b.id), 0, 0.4);
-          ctx.restore();
+          targetCtx.save();
+          targetCtx.globalAlpha = alpha * Math.min(1, (fz - 0.2) / 0.22);
+          targetCtx.translate(pt.x + face.F[0] * r, pt.y + face.F[1] * r);
+          targetCtx.transform(face.R[0], face.R[1], face.D[0], face.D[1], 0, 0);
+          targetCtx.fillStyle = '#121318';
+          targetCtx.font = `700 ${Math.max(6, Math.round(r * 0.42))}px "Plus Jakarta Sans", system-ui, sans-serif`;
+          targetCtx.textAlign = 'center';
+          targetCtx.textBaseline = 'middle';
+          targetCtx.fillText(String(b.id), 0, 0.4);
+          targetCtx.restore();
         }
       }
     } else {
@@ -794,25 +817,25 @@ export function createPoolBoard2D(container, callbacks = {}) {
         B, [-B[0], -B[1], -B[2]],
       ];
       for (const sAxis of spots) {
-        fillSphericalCap(pt.x, pt.y, r, sAxis, 0.13, '#d1342c');
+        fillSphericalCap(pt.x, pt.y, r, sAxis, 0.13, '#d1342c', targetCtx);
       }
 
       // Live English / Draw / Follow chalk indicator while aiming idle
       if (!activeSim && Math.hypot(spinX, spinY) > 0.08) {
         const dotX = pt.x + (spinX * r * 0.44);
         const dotY = pt.y - (spinY * r * 0.44);
-        ctx.beginPath();
-        ctx.arc(dotX, dotY, Math.max(1.8, r * 0.15), 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(37, 99, 235, 0.88)';
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1;
-        ctx.fill();
-        ctx.stroke();
+        targetCtx.beginPath();
+        targetCtx.arc(dotX, dotY, Math.max(1.8, r * 0.15), 0, Math.PI * 2);
+        targetCtx.fillStyle = 'rgba(37, 99, 235, 0.88)';
+        targetCtx.strokeStyle = '#ffffff';
+        targetCtx.lineWidth = 1;
+        targetCtx.fill();
+        targetCtx.stroke();
       }
     }
 
     // Studio 3D spherical lighting & subtle cloth bounce shading over all faces/caps
-    const shadeGrad = ctx.createRadialGradient(
+    const shadeGrad = targetCtx.createRadialGradient(
       pt.x - r * 0.34,
       pt.y - r * 0.36,
       r * 0.12,
@@ -824,23 +847,36 @@ export function createPoolBoard2D(container, callbacks = {}) {
     shadeGrad.addColorStop(0.48, 'rgba(0, 0, 0, 0)');
     shadeGrad.addColorStop(0.82, 'rgba(0, 0, 0, 0.24)');
     shadeGrad.addColorStop(1, 'rgba(0, 0, 0, 0.5)');
-    ctx.fillStyle = shadeGrad;
-    ctx.fillRect(pt.x - r, pt.y - r, r * 2, r * 2);
+    targetCtx.fillStyle = shadeGrad;
+    targetCtx.fillRect(pt.x - r, pt.y - r, r * 2, r * 2);
 
     // Subtle glossy overhead light-box reflection (phenolic resin clearcoat)
-    ctx.beginPath();
-    ctx.ellipse(pt.x - r * 0.34, pt.y - r * 0.36, r * 0.22, r * 0.11, -Math.PI / 4, 0, Math.PI * 2);
-    ctx.fillStyle = r < 8.5 ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.48)';
-    ctx.fill();
+    targetCtx.beginPath();
+    targetCtx.ellipse(pt.x - r * 0.34, pt.y - r * 0.36, r * 0.22, r * 0.11, -Math.PI / 4, 0, Math.PI * 2);
+    targetCtx.fillStyle = r < 8.5 ? 'rgba(255, 255, 255, 0.36)' : 'rgba(255, 255, 255, 0.48)';
+    targetCtx.fill();
 
     // Subtle crisp rim sheen on lower-right curve
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, r - 0.5, 0.15 * Math.PI, 0.42 * Math.PI);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
+    targetCtx.beginPath();
+    targetCtx.arc(pt.x, pt.y, r - 0.5, 0.15 * Math.PI, 0.42 * Math.PI);
+    targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    targetCtx.lineWidth = 0.8;
+    targetCtx.stroke();
 
-    ctx.restore();
+    targetCtx.restore();
+  }
+
+  function renderBallsCache(balls) {
+    if (ballsCache.width !== canvas.width || ballsCache.height !== canvas.height) {
+      ballsCache.width = canvas.width;
+      ballsCache.height = canvas.height;
+    }
+    ballsCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ballsCtx.clearRect(0, 0, width, height);
+    for (const b of balls) {
+      if (b.potted || b.id === 0) continue;
+      drawBall(b, 1, 1, ballsCtx);
+    }
   }
 
   function drawAimAndCue(cue, balls) {
@@ -918,8 +954,16 @@ export function createPoolBoard2D(container, callbacks = {}) {
       });
     }
 
-    // Aim Raycast Preview (shown whenever not actively animating)
-    const preview = computeAimPreview(balls, aimAngle, spinY);
+    // Aim Raycast Preview (shown whenever not actively animating, memoized while aiming)
+    const aimKey = `${gameState?.seq ?? -1}:${cue.x}:${cue.y}:${aimAngle}:${spinY}`;
+    let preview;
+    if (!activeSim && draggingMode !== 'place' && aimKey === cachedAimKey) {
+      preview = cachedAimPreview;
+    } else {
+      preview = computeAimPreview(balls, aimAngle, spinY);
+      cachedAimKey = aimKey;
+      cachedAimPreview = preview;
+    }
     if (preview) {
       const cp = worldToCanvas(preview.cueX, preview.cueY);
       const gp = worldToCanvas(preview.ghostX, preview.ghostY);
@@ -1154,33 +1198,61 @@ export function createPoolBoard2D(container, callbacks = {}) {
     }
   }
 
-  function renderFrame() {
+  function renderFrame(ts) {
     if (disposed) return;
+    rafId = 0;
+    const now = typeof ts === 'number' ? ts : performance.now();
     if (tableDirty) renderTableCache();
 
-    // Advance active physics playback
+    let settledCb = null;
+    // Advance active physics playback at fixed 60 Hz real-time cadence
     if (activeSim) {
-      const prevPositions = new Map();
-      for (const b of activeSim.balls) prevPositions.set(b.id, { x: b.x, y: b.y });
-
-      const stillMoving = stepSimulationFrame(activeSim, {
-        onBallHit: (intensity) => callbacks.onSound?.('ball', intensity),
-        onRail: (intensity) => callbacks.onSound?.('rail', intensity),
-        onPocket: (ballId, pk) => {
-          callbacks.onSound?.('pocket', 1);
-          const sp = BALL_COLORS[ballId] || BALL_COLORS[0];
-          dropAnims.push({ id: ballId, x: pk.x, y: pk.y, t: 0 });
-          spawnPocketParticles(pk.x, pk.y, ballId === 0 ? '#f05a52' : sp.base);
-        },
-      });
-      updateBallOrientationsFromSim(prevPositions);
-
-      if (!stillMoving) {
-        activeSim = null;
-        const doneCb = animCallback;
-        animCallback = null;
-        if (doneCb) doneCb();
+      const STEP_MS = 1000 / 60;
+      if (!lastSimTs) {
+        lastSimTs = now;
+        simAccum = STEP_MS;
+      } else {
+        const dt = Math.min(50, Math.max(0, now - lastSimTs));
+        lastSimTs = now;
+        if (simAccum < STEP_MS && dt >= 14.5 && dt <= 19.5 && simAccum + dt >= STEP_MS - 2) {
+          simAccum = STEP_MS;
+        } else {
+          simAccum += dt;
+        }
       }
+
+      let steps = 0;
+      while (simAccum >= STEP_MS && steps < 3 && activeSim) {
+        simAccum -= STEP_MS;
+        steps += 1;
+        const prevPositions = new Map();
+        for (const b of activeSim.balls) prevPositions.set(b.id, { x: b.x, y: b.y });
+
+        const stillMoving = stepSimulationFrame(activeSim, {
+          onBallHit: (intensity) => callbacks.onSound?.('ball', intensity),
+          onRail: (intensity) => callbacks.onSound?.('rail', intensity),
+          onPocket: (ballId, pk) => {
+            callbacks.onSound?.('pocket', 1);
+            const sp = BALL_COLORS[ballId] || BALL_COLORS[0];
+            dropAnims.push({ id: ballId, x: pk.x, y: pk.y, t: 0 });
+            spawnPocketParticles(pk.x, pk.y, ballId === 0 ? '#f05a52' : sp.base);
+          },
+        });
+        updateBallOrientationsFromSim(prevPositions);
+
+        if (!stillMoving) {
+          activeSim = null;
+          lastSimTs = 0;
+          simAccum = 0;
+          ballsEpoch += 1;
+          settledCb = animCallback;
+          animCallback = null;
+          break;
+        }
+      }
+    } else {
+      lastSimTs = 0;
+      simAccum = 0;
     }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1201,10 +1273,19 @@ export function createPoolBoard2D(container, callbacks = {}) {
     const balls = activeSim ? activeSim.balls : (gameState?.balls || []);
     const cue = balls.find((b) => b.id === 0);
 
-    // Draw object balls first, cue ball on top
-    for (const b of balls) {
-      if (b.potted || b.id === 0) continue;
-      drawBall(b);
+    // Draw object balls (cached offscreen when stationary), cue ball on top
+    if (!activeSim && balls.length) {
+      const nextKey = `${metricsVer}:${ballsEpoch}:${gameState?.seq ?? -1}:${balls.length}`;
+      if (nextKey !== ballsCacheKey) {
+        ballsCacheKey = nextKey;
+        renderBallsCache(balls);
+      }
+      ctx.drawImage(ballsCache, 0, 0, width, height);
+    } else {
+      for (const b of balls) {
+        if (b.potted || b.id === 0) continue;
+        drawBall(b);
+      }
     }
     if (cue && !cue.potted) {
       drawBall(cue);
@@ -1263,7 +1344,33 @@ export function createPoolBoard2D(container, callbacks = {}) {
       strikeAnim = Math.max(0, strikeAnim - 0.14);
     }
 
-    rafId = requestAnimationFrame(renderFrame);
+    if (settledCb) settledCb();
+
+    const needsFastLoop =
+      Boolean(activeSim) ||
+      dropAnims.length > 0 ||
+      particles.length > 0 ||
+      bannerTimer > 0 ||
+      strikeAnim > 0 ||
+      draggingMode !== null;
+
+    if (needsFastLoop) {
+      scheduleRender();
+    } else if (
+      canInteract &&
+      gameState &&
+      gameState.phase !== 'over' &&
+      ((gameState.phase === 'place' && gameState.ballInHand) ||
+        !gameState.isBreak ||
+        needsPocketCall(gameState, gameState.turnSeat))
+    ) {
+      if (!idleTimerId) {
+        idleTimerId = setTimeout(() => {
+          idleTimerId = 0;
+          scheduleRender();
+        }, 64);
+      }
+    }
   }
 
   function pointerToCanvas(e) {
@@ -1308,6 +1415,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
       if (distCue <= BALL_R * 2.8) {
         draggingMode = 'place';
         placeValid = true;
+        scheduleRender();
         return;
       }
     }
@@ -1321,17 +1429,20 @@ export function createPoolBoard2D(container, callbacks = {}) {
     }
     dragStartAngle = aimAngle;
     dragLastPointerAngle = ptrAngle;
+    scheduleRender();
   });
 
   canvas.addEventListener('pointermove', (e) => {
     const { cx, cy } = pointerToCanvas(e);
     const { x: wx, y: wy } = canvasToWorld(cx, cy);
 
+    const prevHover = hoverPocketId;
     if (canInteract && !activeSim && gameState && needsPocketCall(gameState, gameState.turnSeat)) {
       hoverPocketId = hitTestPocket(wx, wy);
     } else {
       hoverPocketId = null;
     }
+    if (hoverPocketId !== prevHover) scheduleRender();
 
     if (e.pointerId !== activePointerId || !draggingMode || !gameState) return;
     const cue = gameState.balls.find((b) => b.id === 0);
@@ -1348,6 +1459,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
         cue.x = q4(nx);
         cue.y = q4(ny);
       }
+      scheduleRender();
       return;
     }
 
@@ -1361,6 +1473,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
       dragStartAngle = normalizeAngle(dragStartAngle + delta * damp);
       aimAngle = q4(dragStartAngle);
       callbacks.onAimChange?.(aimAngle);
+      scheduleRender();
     }
   });
 
@@ -1374,6 +1487,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
     draggingMode = null;
     activePointerId = null;
     try { canvas.releasePointerCapture(e.pointerId); } catch {}
+    scheduleRender();
   }
 
   canvas.addEventListener('pointerup', finishPointer);
@@ -1382,7 +1496,6 @@ export function createPoolBoard2D(container, callbacks = {}) {
   const ro = new ResizeObserver(() => rebuildMetrics());
   ro.observe(container);
   rebuildMetrics();
-  rafId = requestAnimationFrame(renderFrame);
 
   return {
     syncState(nextState, opts = {}) {
@@ -1417,19 +1530,26 @@ export function createPoolBoard2D(container, callbacks = {}) {
         spinX = shot.params.spinX || 0;
         spinY = shot.params.spinY || 0;
         strikeAnim = 1;
+        lastSimTs = 0;
+        simAccum = 0;
         activeSim = createSimulation(shot.beforeBalls);
         launchShotOnSim(activeSim, shot.params);
         callbacks.onSound?.('cue', shot.params.power);
         animCallback = typeof opts.onShotSettled === 'function' ? opts.onShotSettled : null;
+      } else if (!activeSim) {
+        ballsEpoch += 1;
       }
+      scheduleRender();
     },
 
     setAimAngle(a) {
       aimAngle = q4(normalizeAngle(a));
+      scheduleRender();
     },
 
     nudgeAim(deltaRad) {
       aimAngle = q4(normalizeAngle(aimAngle + deltaRad));
+      scheduleRender();
       return aimAngle;
     },
 
@@ -1440,26 +1560,31 @@ export function createPoolBoard2D(container, callbacks = {}) {
     setSpin(x, y) {
       spinX = x;
       spinY = y;
+      scheduleRender();
     },
 
     setPullPower(p) {
       pullPower = clamp(p, 0, 1);
+      scheduleRender();
     },
 
     showCallout(text) {
       bannerText = String(text || '').slice(0, 48);
       bannerTimer = 110;
+      scheduleRender();
     },
 
     setStudioTheme(t) {
       studioTheme = t === 'alabaster' ? 'alabaster' : 'obsidian';
       tableDirty = true;
+      scheduleRender();
     },
 
     setFeltTheme(f) {
       if (FELT_THEMES[f]) {
         feltTheme = f;
         tableDirty = true;
+        scheduleRender();
       }
     },
 
@@ -1470,6 +1595,10 @@ export function createPoolBoard2D(container, callbacks = {}) {
     dispose() {
       disposed = true;
       cancelAnimationFrame(rafId);
+      if (idleTimerId) {
+        clearTimeout(idleTimerId);
+        idleTimerId = 0;
+      }
       ro.disconnect();
     },
   };

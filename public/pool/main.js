@@ -181,10 +181,11 @@ function updatePowerUi(val) {
   boardApi.setPullPower(currentPower);
 }
 
+let lastPlayersHtml = '';
 function renderPlayers() {
   const list = game.mode === 'practice' ? [game.players[0]] : game.players;
   els.playersBar.style.gridTemplateColumns = list.length === 1 ? 'minmax(0,1fr)' : 'repeat(2, minmax(0,1fr))';
-  els.playersBar.innerHTML = list
+  const html = list
     .map((p) => {
       const active = game.phase !== 'over' && game.turnSeat === p.seatIdx;
       const rem = p.group ? getGroupRemainingCount(game.balls, p.group) : 7;
@@ -217,6 +218,11 @@ function renderPlayers() {
       </div>`;
     })
     .join('');
+
+  if (lastPlayersHtml !== html) {
+    lastPlayersHtml = html;
+    els.playersBar.innerHTML = html;
+  }
 }
 
 function renderHud(extraSync = {}) {

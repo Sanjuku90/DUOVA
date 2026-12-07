@@ -109,11 +109,12 @@ const boardApi = createLudoBoard2D(els.boardStage, {
   onPawnClick: (colorIdx, pawnIdx) => handlePawnPick(colorIdx, pawnIdx),
 });
 
+let lastPlayersHtml = '';
 function renderPlayers() {
   const isFour = game.players.length > 2;
   els.playersBar.classList.toggle('four-p', isFour);
 
-  els.playersBar.innerHTML = game.players
+  const html = game.players
     .map((p) => {
       const done = p.pawns.filter((s) => s === GOAL_STEP).length;
       const out = p.pawns.filter((s) => s >= 0 && s < GOAL_STEP).length;
@@ -149,6 +150,11 @@ function renderPlayers() {
       </div>`;
     })
     .join('');
+
+  if (lastPlayersHtml !== html) {
+    lastPlayersHtml = html;
+    els.playersBar.innerHTML = html;
+  }
 }
 
 function renderHud(syncOpts = {}) {

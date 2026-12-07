@@ -1,8 +1,9 @@
 import net from 'net';
 
 const GEO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const GEO_FAIL_TTL_MS = 5 * 60 * 1000;
 const GEO_CACHE_MAX = 4000;
-const GEO_TIMEOUT_MS = 850;
+const GEO_TIMEOUT_MS = 550;
 
 const geoCache = new Map();
 const geoInflight = new Map();
@@ -373,20 +374,35 @@ export async function resolveGeoContext(req, clientIp) {
 
   const now = Date.now();
   let cached = geoCache.get(effectiveIp);
-  if (cached && now - cached.ts < GEO_CACHE_TTL_MS) {
-    const countryCode = edge.countryCode || cached.data.countryCode || '';
+  const cachedTtl = cached?.fail ? GEO_FAIL_TTL_MS : GEO_CACHE_TTL_MS;
+  if (cached && now - cached.ts < cachedTtl) {
+    const cachedData = cached.data || {
+      ip: effectiveIp,
+      countryCode: '',
+      countryName: '',
+      region: '',
+      city: '',
+      timezone: '',
+      isp: '',
+      org: '',
+      as: '',
+      proxy: false,
+      hosting: false,
+      source: 'fallback-cache',
+    };
+    const countryCode = edge.countryCode || cachedData.countryCode || '';
     const classified = classifyNetworkMetadata({
-      ...cached.data,
+      ...cachedData,
       countryCode,
       isTor: edge.isTor || headerSignals.isTorHeader,
-      isProxy: cached.data.proxy || headerSignals.isProxyHeader,
+      isProxy: cachedData.proxy || headerSignals.isProxyHeader,
     });
     return {
-      ...cached.data,
+      ...cachedData,
       ip: effectiveIp,
       isPrivate: false,
       countryCode,
-      countryName: cached.data.countryName || getCountryName(countryCode),
+      countryName: cachedData.countryName || getCountryName(countryCode),
       ...classified,
       headerSignals,
     };
@@ -401,13 +417,11 @@ export async function resolveGeoContext(req, clientIp) {
   }
 
   const fetched = await promise;
-  if (fetched) {
-    if (geoCache.size >= GEO_CACHE_MAX) {
-      const oldestKey = geoCache.keys().next().value;
-      if (oldestKey) geoCache.delete(oldestKey);
-    }
-    geoCache.set(effectiveIp, { ts: now, data: fetched });
+  if (geoCache.size >= GEO_CACHE_MAX) {
+    const oldestKey = geoCache.keys().next().value;
+    if (oldestKey) geoCache.delete(oldestKey);
   }
+  geoCache.set(effectiveIp, fetched ? { ts: now, fail: false, data: fetched } : { ts: now, fail: true, data: null });
 
   const base = fetched || {
     ip: effectiveIp,
