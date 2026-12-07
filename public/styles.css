@@ -753,10 +753,16 @@ main.home-page.kb .home-acts{
 }
 
 .home-hero.has-rooms{
-  display:flex;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
   align-items:center;
-  justify-content:space-between;
-  gap:12px;
+  min-height:46px;
+}
+
+.home-hero.has-rooms>.home-hero-txt,
+.home-hero.has-rooms>.home-hero-acts{
+  grid-area:1/1;
+  min-width:0;
 }
 
 .home-hero-txt{
@@ -764,67 +770,170 @@ main.home-page.kb .home-acts{
   grid-template-columns:minmax(0,1fr);
   gap:4px;
   min-width:0;
-  flex:1;
+  padding-right:162px;
+  z-index:1;
+  transition:opacity .18s var(--ease-out),transform .24s var(--ease-out);
 }
 
-.home-hero-txt p{
-  max-width:100%;
-  min-width:0;
-}
-
-.home-hero-txt p svg{flex:none}
-
-.home-hero-txt p span{
-  min-width:0;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
+.home-hero.has-rooms.is-open>.home-hero-txt{
+  opacity:0;
+  transform:translateX(-10px);
+  pointer-events:none;
 }
 
 .home-hero-acts{
+  z-index:2;
   display:flex;
   align-items:center;
-  gap:8px;
-  flex:none;
+  justify-content:flex-end;
+  gap:0;
+  pointer-events:none;
 }
 
-.home-join-toggle{
-  width:40px;
+.home-hero-acts>*{
+  pointer-events:auto;
+}
+
+.home-pill.is-inline{
+  flex:0 0 40px;
+  min-width:40px;
+  min-height:40px;
   height:40px;
-  border-radius:50%;
+  padding:0;
+  gap:0;
+  overflow:hidden;
+  transition:
+    flex-grow .26s var(--ease-out),
+    height .22s var(--ease-out),
+    min-height .22s var(--ease-out),
+    padding .22s var(--ease-out),
+    gap .22s var(--ease-out),
+    border-color .18s ease,
+    box-shadow .18s ease,
+    background-color .18s ease;
 }
 
-.home-join-toggle svg{
+.home-pill-trigger{
+  width:38px;
+  height:38px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:var(--text);
+  display:grid;
+  place-items:center;
+  flex:none;
+  cursor:pointer;
+  transition:width .22s var(--ease-out),color .16s ease,transform .16s var(--ease-out),opacity .16s ease;
+}
+
+.home-pill-trigger svg{
   width:17px;
   height:17px;
 }
 
-.home-join-toggle.on{
-  border-color:color-mix(in srgb,var(--gold) 44%,var(--border));
+.home-pill-trigger:active{
+  transform:scale(.92);
+}
+
+.home-pill.is-inline:not(.is-open) input,
+.home-pill.is-inline:not(.is-open) .home-pill-paste,
+.home-pill.is-inline:not(.is-open) .home-pill-clr,
+.home-pill.is-inline:not(.is-open) .home-pill-cta{
+  display:none;
+}
+
+.home-pill.is-inline.is-open{
+  flex-grow:1;
+  min-height:44px;
+  height:44px;
+  padding:4px 5px 4px 12px;
+  gap:8px;
+}
+
+.home-pill.is-inline.is-open .home-pill-trigger{
+  width:24px;
+  height:34px;
   color:var(--gold);
+  opacity:.92;
+}
+
+.home-pill.is-inline.is-open input,
+.home-pill.is-inline.is-open .home-pill-paste,
+.home-pill.is-inline.is-open .home-pill-clr,
+.home-pill.is-inline.is-open .home-pill-cta{
+  animation:homeJoinFadeIn .18s .07s var(--ease-out) both;
+}
+
+.home-pill.is-inline.is-open input{
+  height:34px;
+  font-size:14.5px;
+}
+
+.home-pill.is-inline.is-open .home-pill-paste{
+  height:34px;
+  padding:0 13px;
+  font-size:13px;
+}
+
+.home-pill.is-inline.is-open .home-pill-clr{
+  width:28px;
+  height:28px;
+  font-size:12px;
+}
+
+.home-pill.is-inline.is-open .home-pill-cta.is-join{
+  height:36px;
+  padding:0 16px;
+  font-size:13.5px;
+}
+
+@keyframes homeJoinFadeIn{
+  from{opacity:0;transform:translateX(8px)}
+  to{opacity:1;transform:translateX(0)}
+}
+
+.home-hero-create-slot{
+  flex:none;
+  display:inline-flex;
+  align-items:center;
+  max-width:140px;
+  margin-left:8px;
+  overflow:visible;
+  transition:
+    max-width .24s var(--ease-out),
+    margin-left .24s var(--ease-out);
 }
 
 .home-hero-create{
   height:40px;
-  padding:0 15px;
-  font-size:14px;
+  padding:0 14px;
+  font-size:13.5px;
+  gap:5px;
+  transform-origin:right center;
+  transition:
+    opacity .2s .05s var(--ease-out),
+    transform .22s .05s var(--ease-out);
 }
 
-.home-acts.is-top{
-  position:static;
-  margin-top:0;
-  padding:0;
-  background:none;
-  z-index:2;
+.home-hero.has-rooms.is-open .home-hero-create-slot{
+  max-width:0;
+  margin-left:0;
+  overflow:hidden;
+  pointer-events:none;
+  transition:
+    max-width .22s .02s var(--ease-out),
+    margin-left .22s .02s var(--ease-out);
 }
 
-.home-pill.is-top{
-  min-height:48px;
-  padding:4px 5px 4px 14px;
-}
-
-.home-pill.is-top .home-pill-cta{
-  height:38px;
+.home-hero.has-rooms.is-open .home-hero-create{
+  opacity:0;
+  transform:scale(.88);
+  pointer-events:none;
+  transition:
+    opacity .14s var(--ease-out),
+    transform .16s var(--ease-out);
 }
 
 @media (min-width:860px){
@@ -4672,12 +4781,12 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 }
 
 :root:not([data-design="classic"]) .rchip.on,
-:root:not([data-design="classic"]) .home-join-toggle.on{
-  background-color:color-mix(in srgb,var(--gold) 16%,var(--glass-hi));
+:root:not([data-design="classic"]) .home-pill.is-inline.is-open{
+  background-color:color-mix(in srgb,var(--gold) 10%,var(--glass-hi));
 }
 :root:not([data-design="classic"]) .rchip.on::before,
-:root:not([data-design="classic"]) .home-join-toggle.on::before{
-  background:linear-gradient(145deg,color-mix(in srgb,var(--gold) 52%,#fff),rgba(255,255,255,.10) 54%,color-mix(in srgb,var(--gold) 36%,transparent));
+:root:not([data-design="classic"]) .home-pill.is-inline.is-open::before{
+  background:linear-gradient(145deg,color-mix(in srgb,var(--gold) 42%,#fff),rgba(255,255,255,.10) 54%,color-mix(in srgb,var(--gold) 28%,transparent));
 }
 
 :root:not([data-design="classic"]) .top>.nav-back,
@@ -5318,19 +5427,8 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   gap:8px;
 }
 
-:root[data-design="classic"] .home-acts.is-top{
-  background:none;
-  padding:0;
-}
-
-:root[data-design="classic"] .home-join-toggle{
-  border-radius:50%;
-}
-
-:root[data-design="classic"] .home-join-toggle.on{
-  background:var(--gold-soft);
+:root[data-design="classic"] .home-pill.is-inline.is-open{
   border-color:var(--gold-line);
-  color:var(--gold);
 }
 
 :root[data-design="classic"] .home-pill{
@@ -6132,7 +6230,7 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   #toast.on{
     transition:opacity .18s ease,visibility 0s !important;
   }
-  .sheet-card,.modal-card,.menu,.plus-pop,.rpick,.repbar,.panel{
+  .sheet-card,.modal-card,.menu,.plus-pop,.rpick,.repbar,.panel,.home-hero-txt,.home-pill.is-inline,.home-hero-create-slot,.home-hero-create,.home-pill.is-inline.is-open *{
     animation:none !important;
     transition:opacity .18s ease !important;
   }
