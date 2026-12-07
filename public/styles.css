@@ -4446,6 +4446,7 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   width:40px;
   height:40px;
 }
+:root:not([data-design="classic"]) .top>.top-acts .ico-btn,
 :root:not([data-design="classic"]) .top>.top-acts .ludo-icon-btn,
 :root:not([data-design="classic"]) .top>.top-acts .ludo-txt-btn{
   background:transparent;
@@ -4454,6 +4455,20 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   -webkit-backdrop-filter:none;
   border:0;
   box-shadow:none;
+}
+:root:not([data-design="classic"]) .top>.top-acts .ico-btn{
+  width:34px;
+  height:34px;
+}
+:root:not([data-design="classic"]) .top>.top-acts .ico-btn::before,
+:root:not([data-design="classic"]) .top>.top-acts .ico-btn::after{
+  display:none;
+  content:none;
+}
+:root:not([data-design="classic"]) .home-top-acts .pav-sm.pav-a-pulse .pav-fx{
+  inset:-1px;
+  filter:blur(2px);
+  opacity:.48;
 }
 :root:not([data-design="classic"]) .top>.top-title,
 :root:not([data-design="classic"]) .top>.who{
@@ -4590,6 +4605,7 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 
 :root:not([data-design="classic"]) .top>.nav-back,
 :root:not([data-design="classic"]) .top>.brand,
+:root:not([data-design="classic"]) .top>.top-acts,
 :root:not([data-design="classic"]) .onb-top>.brand,
 :root:not([data-design="classic"]) .pill,
 :root:not([data-design="classic"]) .btn,

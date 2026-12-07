@@ -1696,6 +1696,22 @@ async function loadHome(){
  if(!room)render();
 }
 
+function roomLastActivityTs(g){
+ let maxTs=0;
+ if(Array.isArray(g?.msgs)){
+  for(const m of g.msgs){
+   const t=Number(m?.ts);
+   if(Number.isFinite(t)&&t>maxTs)maxTs=t;
+  }
+ }
+ if(Number.isFinite(g?.ludo?.updatedAt)&&g.ludo.updatedAt>maxTs)maxTs=g.ludo.updatedAt;
+ if(Number.isFinite(g?.pool?.updatedAt)&&g.pool.updatedAt>maxTs)maxTs=g.pool.updatedAt;
+ if(maxTs>0)return maxTs;
+ if(Number.isFinite(g?.entity?.lastAt))return g.entity.lastAt;
+ if(Number.isFinite(g?.season?.startedAt))return g.season.startedAt;
+ return 0;
+}
+
 function msgPreview(m){
  if(!m)return '';
  if(m.k==='card')return (m.duel?'Duel chrono : ':m.type==='action'?'Défi : ':m.type==='prefer'?'Tu préfères : ':'Question : ')+(m.t||'');
@@ -5236,7 +5252,7 @@ function poolView(){
 function home(){
  resetRelAccent();
  app.className='home-page';
- const entries=HOME===null?null:Object.entries(HOME);
+ const entries=HOME===null?null:Object.entries(HOME).sort(([,a],[,b])=>(roomLastActivityTs(b)-roomLastActivityTs(a))||((b?.rev||0)-(a?.rev||0)));
  let listHtml='';
  if(entries===null){
   listHtml='<div class="duo-empty home-empty"><p class="home-empty-sub">Chargement…</p></div>';
