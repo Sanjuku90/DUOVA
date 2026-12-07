@@ -752,6 +752,81 @@ main.home-page.kb .home-acts{
   gap:6px;
 }
 
+.home-hero.has-rooms{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:12px;
+}
+
+.home-hero-txt{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:4px;
+  min-width:0;
+  flex:1;
+}
+
+.home-hero-txt p{
+  max-width:100%;
+  min-width:0;
+}
+
+.home-hero-txt p svg{flex:none}
+
+.home-hero-txt p span{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.home-hero-acts{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex:none;
+}
+
+.home-join-toggle{
+  width:40px;
+  height:40px;
+  border-radius:50%;
+}
+
+.home-join-toggle svg{
+  width:17px;
+  height:17px;
+}
+
+.home-join-toggle.on{
+  border-color:color-mix(in srgb,var(--gold) 44%,var(--border));
+  color:var(--gold);
+}
+
+.home-hero-create{
+  height:40px;
+  padding:0 15px;
+  font-size:14px;
+}
+
+.home-acts.is-top{
+  position:static;
+  margin-top:0;
+  padding:0;
+  background:none;
+  z-index:2;
+}
+
+.home-pill.is-top{
+  min-height:48px;
+  padding:4px 5px 4px 14px;
+}
+
+.home-pill.is-top .home-pill-cta{
+  height:38px;
+}
+
 @media (min-width:860px){
   main.home-page{
     max-width:960px;
@@ -4596,10 +4671,12 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   mask-composite:exclude;
 }
 
-:root:not([data-design="classic"]) .rchip.on{
+:root:not([data-design="classic"]) .rchip.on,
+:root:not([data-design="classic"]) .home-join-toggle.on{
   background-color:color-mix(in srgb,var(--gold) 16%,var(--glass-hi));
 }
-:root:not([data-design="classic"]) .rchip.on::before{
+:root:not([data-design="classic"]) .rchip.on::before,
+:root:not([data-design="classic"]) .home-join-toggle.on::before{
   background:linear-gradient(145deg,color-mix(in srgb,var(--gold) 52%,#fff),rgba(255,255,255,.10) 54%,color-mix(in srgb,var(--gold) 36%,transparent));
 }
 
@@ -5239,6 +5316,21 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   box-shadow:none;
   padding:10px 0 4px;
   gap:8px;
+}
+
+:root[data-design="classic"] .home-acts.is-top{
+  background:none;
+  padding:0;
+}
+
+:root[data-design="classic"] .home-join-toggle{
+  border-radius:50%;
+}
+
+:root[data-design="classic"] .home-join-toggle.on{
+  background:var(--gold-soft);
+  border-color:var(--gold-line);
+  color:var(--gold);
 }
 
 :root[data-design="classic"] .home-pill{

@@ -106,7 +106,7 @@ let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'',ACC
 let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
 let SETUP=false,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2};
 let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
-let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
+let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,HOME_JOIN_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
 let LIMITS_OPEN=false,RITUAL_OPEN=false,RITUAL_DRAFT={enabled:false,hour:20,minute:0};
 let KNOWME_ID=null,KNOWME_DRAFT={step:0,self:[],guess:[]};
 let MIRROR_ID=null,MIRROR_DRAFT={self:{},other:{}};
@@ -1276,10 +1276,10 @@ function detach(fromPop=false){
  disposePoolBoard();
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);clearInterval(SIMUL_INT);clearInterval(BC_INT);TIMER_INT=null;PRES_INT=null;SIMUL_INT=null;BC_INT=null};
  cancelRec();cancelVid();stopAudio();resetRelAccent();
- room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
- UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
- if(!fromPop&&history.state?.duovaRoom){try{history.replaceState(null,'','/')}catch{}}
- loadHome();
+ room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
+  UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
+  if(!fromPop&&history.state?.duovaRoom){try{history.replaceState(null,'','/')}catch{}}
+  loadHome();
 }
 function enter(c,g){
  disposeLudoBoard();
@@ -1287,7 +1287,7 @@ function enter(c,g){
  room=c;G=ensureShape(g);applyRelAccent(G);
  if(window.DuovaNative?.setActiveRoom)try{window.DuovaNative.setActiveRoom(c)}catch{}
  VIEW='chat';SETUP=false;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2};
- LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
+ LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
  const l=rooms();if(!l.includes(c))LS.setItem('aov_rooms',JSON.stringify([...l,c]));
  if(!G._compact)cacheSaveRoom(c,G).catch(()=>{});
@@ -1862,6 +1862,11 @@ const ACT={
   enter(c,g);
  },
  join(){return joinByCode(val('code'))},
+ togglehomejoin(){
+  HOME_JOIN_OPEN=!HOME_JOIN_OPEN;
+  render();
+  if(HOME_JOIN_OPEN)requestAnimationFrame(()=>$('code')?.focus());
+ },
  clearcode(){
   const el=$('code'),pill=el?.closest('.home-pill');
   if(!el)return;
@@ -1869,6 +1874,10 @@ const ACT={
    el.value='';
    pill?.classList.remove('has-code');
    el.focus();
+  }else if(pill?.classList.contains('is-top')){
+   HOME_JOIN_OPEN=false;
+   el.blur();
+   render();
   }else{
    pill?.classList.remove('is-editing','has-code');
    el.blur();
@@ -3925,7 +3934,7 @@ document.addEventListener('focusin',e=>{
 document.addEventListener('focusout',e=>{
  if(e.target.id==='code'){
   const el=e.target,pill=el.closest('.home-pill');
-  setTimeout(()=>{if(pill&&document.activeElement!==el&&!el.value.trim())pill.classList.remove('is-editing')},120);
+  setTimeout(()=>{if(pill&&!pill.classList.contains('is-top')&&document.activeElement!==el&&!el.value.trim())pill.classList.remove('is-editing')},120);
  }
 });
 document.addEventListener('input',e=>{
@@ -5251,8 +5260,9 @@ function poolView(){
 
 function home(){
  resetRelAccent();
- app.className='home-page';
  const entries=HOME===null?null:Object.entries(HOME).sort(([,a],[,b])=>(roomLastActivityTs(b)-roomLastActivityTs(a))||((b?.rev||0)-(a?.rev||0)));
+ const hasRooms=Boolean(entries&&entries.length);
+ app.className=hasRooms?'home-page has-rooms':'home-page';
  let listHtml='';
  if(entries===null){
   listHtml='<div class="duo-empty home-empty"><p class="home-empty-sub">Chargement…</p></div>';
@@ -5282,7 +5292,15 @@ function home(){
  }
  const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;
  const hasCode=Boolean(String(PENDING_JOIN||'').trim());
- set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell"><section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section><div class="home-main">${listHtml}</div><div class="home-acts"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div></div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
+ const showTopJoin=hasRooms&&(HOME_JOIN_OPEN||hasCode);
+ const joinPillHtml=isTop=>`<div class="home-acts${isTop?' is-top':''}"><div class="home-pill${isTop?' is-top is-editing':''}${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button>${isTop?'':`<span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button>`}<button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div>`;
+ const heroHtml=hasRooms
+  ?`<section class="hero home-hero has-rooms"><div class="home-hero-txt"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · ${entries.length}</span></p></div><div class="home-hero-acts"><button type="button" class="ico-btn home-join-toggle${showTopJoin?' on':''}" data-a="togglehomejoin" aria-label="Rejoindre avec un code ou un lien" aria-expanded="${showTopJoin?'true':'false'}" title="Rejoindre">${ICO.link}</button><button type="button" class="home-pill-cta is-create home-hero-create" data-a="create">${ICO.plus}<span>Nouveau</span></button></div></section>`
+  :`<section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section>`;
+ const topActsHtml=showTopJoin?joinPillHtml(true):'';
+ const bottomActsHtml=hasRooms?'':joinPillHtml(false);
+ set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell${hasRooms?' has-rooms':''}">${heroHtml}${topActsHtml}<div class="home-main">${listHtml}</div>${bottomActsHtml}</div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
+ const ce=$('code');if(ce&&ce.value.trim())ce.closest('.home-pill')?.classList.add('has-code');
  syncChatViewport();
 }
 
