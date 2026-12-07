@@ -104,7 +104,7 @@ const authHeaders=(joinTok='')=>({'X-Duova-Pid':me,'X-Duova-Secret':PSEC,...(IS_
 const MAX_GROUP_PLAYERS=10;
 let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'',ACCESS_DENIED='';
 let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
-let SETUP=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2};
+let SETUP=false,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2};
 let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
 let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
 let LIMITS_OPEN=false,RITUAL_OPEN=false,RITUAL_DRAFT={enabled:false,hour:20,minute:0};
@@ -3027,8 +3027,9 @@ const ACT={
   const [cat,idxStr]=arg.split('|');const idx=Number(idxStr);
   return mut(g=>{if(!g.custom[cat]||idx<0||idx>=g.custom[cat].length)return false;g.custom[cat].splice(idx,1)})
  },
- opensetup(){if(!G)return;SETUP_CFG.ambiance=(AMBIANCES[G.defaultAmbiance]?G.defaultAmbiance:'leger');SETUP_TAB='aov';ROOM_SET_OPEN=false;MENU=false;SETUP=true;render()},
- cancelsetup(){SETUP=false;render()},
+ opensetup(){if(!G)return;SETUP_CFG.ambiance=(AMBIANCES[G.defaultAmbiance]?G.defaultAmbiance:'leger');SETUP_TAB='aov';SETUP_OPTS_OPEN=false;ROOM_SET_OPEN=false;MENU=false;SETUP=true;render()},
+ cancelsetup(){SETUP=false;SETUP_OPTS_OPEN=false;render()},
+ togglesetupopts(){SETUP_OPTS_OPEN=!SETUP_OPTS_OPEN;render()},
  setuptab(t){SETUP_TAB=(t==='exp'?'exp':'aov');render()},
  setambiance(t){
   if(t==='piquant'&&!isPiquantUnlocked(G))return toast('Piquant nécessite le mode Couple et l’accord des deux.');
@@ -5835,24 +5836,30 @@ function spaceView(){
  if(!SETUP||!G)return '';
  const g=ensureShape(G),piqOk=isPiquantUnlocked(g),isCouple=(g.relation||'couple')==='couple'&&!isGroupRoom(g),grp=isGroupRoom(g);
  const ambKeys=piqOk?['leger','profond','fou','piquant']:['leger','profond','fou'];
- const thBtns=`${ambKeys.map(k=>`<button class="tchip${SETUP_CFG.ambiance===k?' on':''}" data-a="setambiance:${k}">${esc(AMBIANCES[k].label)}</button>`).join('')}<button class="tchip${SETUP_CFG.ambiance==='progressive'?' on':''}" data-a="setambiance:progressive">Progressive</button><button class="tchip${SETUP_CFG.ambiance==='surprise'?' on':''}" data-a="setambiance:surprise">Surprise</button>`;
+ const thPills=`${ambKeys.map(k=>`<button type="button" class="rel-pill-btn${SETUP_CFG.ambiance===k?' on':''}" data-a="setambiance:${k}">${esc(AMBIANCES[k].label)}</button>`).join('')}<button type="button" class="rel-pill-btn${SETUP_CFG.ambiance==='progressive'?' on':''}" data-a="setambiance:progressive">Progressive</button><button type="button" class="rel-pill-btn${SETUP_CFG.ambiance==='surprise'?' on':''}" data-a="setambiance:surprise">Surprise</button>`;
  const tabSeg=`<div class="seg" role="tablist"><button role="tab" aria-selected="${SETUP_TAB==='aov'}" class="${SETUP_TAB==='aov'?'on':''}" data-a="setuptab:aov">Action ou Vérité</button><button role="tab" aria-selected="${SETUP_TAB==='exp'}" class="${SETUP_TAB==='exp'?'on':''}" data-a="setuptab:exp">Expériences</button></div>`;
+ const timerTxt=SETUP_CFG.timer?`${SETUP_CFG.timer}s`:'Sans chrono';
+ const roundsTxt=SETUP_CFG.rounds?`${SETUP_CFG.rounds} manches`:'∞';
+ const optsSummary=`${timerTxt} · ${roundsTxt} · ${SETUP_CFG.jokers} jokers`;
+ const optsBody=SETUP_OPTS_OPEN
+  ?`<div class="create-opts-box">
+   <div class="sheet-row"><span class="sheet-lbl">Chrono</span><div class="seg seg4">${TIMERS.map(sec=>`<button class="${SETUP_CFG.timer===sec?'on':''}" data-a="settimer:${sec}">${sec?sec+'s':'Off'}</button>`).join('')}</div></div>
+   <div class="sheet-row"><span class="sheet-lbl">Manches</span><div class="seg seg4">${ROUNDS.map(n=>`<button class="${SETUP_CFG.rounds===n?'on':''}" data-a="setrounds:${n}">${n?n:'∞'}</button>`).join('')}</div></div>
+   <div class="sheet-row"><span class="sheet-lbl">Jokers</span><div class="seg seg3">${JOKERS_OPT.map(n=>`<button class="${SETUP_CFG.jokers===n?'on':''}" data-a="setjokers:${n}">${n}</button>`).join('')}</div></div>
+  </div>`:'';
  const body=SETUP_TAB==='exp'
   ?`<div class="exp-list">
-   <button class="exp-row" data-a="startblackcard"><span class="exp-ico">${ICO.blackcard}</span><span class="exp-txt"><b>La Carte Noire</b><small>1 fois par mois · 3 min d’écoute</small></span><span class="chev">›</span></button>
-   <button class="exp-row" data-a="view:pool"><span class="exp-ico">${ICO.pool}</span><span class="exp-txt"><b>8-Ball Pool ${grp?'en 1v1':'en duo'}</b><small>Billard physique avancée et effets en direct</small></span><span class="chev">›</span></button>
-   <button class="exp-row" data-a="view:ludo"><span class="exp-ico">${ICO.ludo}</span><span class="exp-txt"><b>Ludo 2D ${grp?'(jusqu’à 4)':'en duo'}</b><small>Plateau synchronisé en direct</small></span><span class="chev">›</span></button>
-   <a class="exp-row" href="/pool" style="text-decoration:none"><span class="exp-ico">${ICO.pool}</span><span class="exp-txt"><b>8-Ball Pool · Solo &amp; IA</b><small>3 niveaux d’IA, duo local ou entraînement libre</small></span><span class="chev">›</span></a>
-  </div>`
-  :`<div class="sheet-row"><span class="sheet-lbl">Ambiance (${esc(relCfg(g).label)})</span><div class="theme-grid cols3">${thBtns}</div></div>
-  <div class="sheet-row"><span class="sheet-lbl">Chrono</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${TIMERS.map(sec=>`<button class="${SETUP_CFG.timer===sec?'on':''}" data-a="settimer:${sec}">${sec?sec+'s':'Off'}</button>`).join('')}</div></div>
-  <div class="grid2">
-   <div class="sheet-row"><span class="sheet-lbl">Manches</span><div class="seg" style="grid-template-columns:repeat(4,minmax(0,1fr))">${ROUNDS.map(n=>`<button class="${SETUP_CFG.rounds===n?'on':''}" data-a="setrounds:${n}">${n?n:'∞'}</button>`).join('')}</div></div>
-   <div class="sheet-row"><span class="sheet-lbl">Jokers</span><div class="seg seg3">${JOKERS_OPT.map(n=>`<button class="${SETUP_CFG.jokers===n?'on':''}" data-a="setjokers:${n}">${n}</button>`).join('')}</div></div>
+   <button class="exp-row" data-a="startblackcard"><span class="exp-ico">${ICO.blackcard}</span><span class="exp-txt"><b>La Carte Noire</b><small>3 min d’écoute · 1 fois par mois</small></span><span class="chev">›</span></button>
+   <button class="exp-row" data-a="view:pool"><span class="exp-ico">${ICO.pool}</span><span class="exp-txt"><b>8-Ball Pool</b><small>${grp?'Partie 1v1 en direct':'Partie en duo en direct'}</small></span><span class="chev">›</span></button>
+   <button class="exp-row" data-a="view:ludo"><span class="exp-ico">${ICO.ludo}</span><span class="exp-txt"><b>Ludo 2D</b><small>${grp?'Jusqu’à 4 joueurs en direct':'Plateau en duo en direct'}</small></span><span class="chev">›</span></button>
   </div>
+  <a class="link" href="/pool" style="justify-self:center;font-size:13px;text-decoration:none">8-Ball Pool · Solo &amp; IA ›</a>`
+  :`<div class="sheet-row"><span class="sheet-lbl">Ambiance</span><div class="rel-pills">${thPills}</div></div>
+  <button type="button" class="create-opts-btn${SETUP_OPTS_OPEN?' open':''}" data-a="togglesetupopts" aria-expanded="${SETUP_OPTS_OPEN?'true':'false'}"><span>Règles · ${esc(optsSummary)}</span><span class="chev" aria-hidden="true">›</span></button>
+  ${optsBody}
   <button class="btn" data-a="startgame">Lancer la partie</button>
-  <button class="link" style="justify-self:center" data-a="openlimits">${isCouple&&!piqOk?'Confort, limites & Mode Piquant ›':'Confort & limites ›'}</button>`;
- return `<div class="sheet-bg" data-sheet="setup" data-a="cancelsetup"><div class="sheet-card sheet-scroll" data-stop="1">
+  <button class="link" style="justify-self:center;font-size:13px" data-a="openlimits">${isCouple&&!piqOk?'Limites & Mode Piquant ›':'Confort & limites ›'}</button>`;
+ return `<div class="sheet-bg" data-sheet="setup" data-a="cancelsetup"><div class="sheet-card sheet-scroll create-sheet" data-stop="1">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>${grp?'Jouer en groupe':'Jouer à deux'}</h2><button class="ibtn" data-a="cancelsetup" aria-label="Fermer">✕</button></div>
   ${tabSeg}

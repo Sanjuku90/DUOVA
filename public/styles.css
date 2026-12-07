@@ -206,13 +206,18 @@ h1,h2{
   text-wrap:balance;
 }
 
-button:focus-visible,
+button:focus-visible{
+  outline:2px solid var(--gold);
+  outline-offset:2px;
+}
+
 .inp:focus-visible,
 .row-inp:focus-visible,
 .txt-area:focus-visible,
-.date-inp:focus-visible{
-  outline:2px solid var(--gold);
-  outline-offset:2px;
+.date-inp:focus-visible,
+input:focus-visible,
+textarea:focus-visible{
+  outline:none;
 }
 
 .mut{
@@ -517,7 +522,7 @@ main.home-page{
 }
 
 .home-pill:focus-within{
-  border-color:color-mix(in srgb,var(--gold) 55%,var(--border));
+  border-color:color-mix(in srgb,var(--text) 22%,var(--border));
 }
 
 .home-pill-ico{
@@ -901,8 +906,8 @@ button.row:active{transform:scale(.992)}
 }
 
 .join-bar:focus-within{
-  border-color:color-mix(in srgb,var(--gold) 65%,transparent);
-  box-shadow:var(--spec-top),0 0 0 3px color-mix(in srgb,var(--gold) 14%,transparent);
+  border-color:color-mix(in srgb,var(--text) 22%,var(--border));
+  box-shadow:var(--spec-top);
 }
 
 .join-bar input{
@@ -1020,8 +1025,9 @@ button.row:active{transform:scale(.992)}
 }
 
 .inp:focus{
-  border-color:color-mix(in srgb,var(--gold) 65%,transparent);
-  box-shadow:var(--spec-top),0 0 0 3px color-mix(in srgb,var(--gold) 14%,transparent);
+  border-color:color-mix(in srgb,var(--text) 22%,var(--border));
+  background:color-mix(in srgb,var(--text) 5%,var(--surface-2));
+  box-shadow:var(--spec-top);
 }
 
 #toast{
@@ -3061,7 +3067,7 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
   outline:none;
 }
 
-.date-inp:focus{border-color:var(--gold)}
+.date-inp:focus{border-color:color-mix(in srgb,var(--text) 22%,var(--border))}
 .date-togs{display:flex;flex-wrap:wrap;gap:6px}
 .date-row{display:flex;align-items:center;gap:10px;padding:12px 10px 12px 15px;border-top:1px solid var(--line);min-height:56px;min-width:0}
 .glist>.date-row:first-child{border-top:0}
@@ -4160,7 +4166,7 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   resize:vertical;
 }
 
-.txt-area:focus{border-color:var(--gold)}
+.txt-area:focus{border-color:color-mix(in srgb,var(--text) 22%,var(--border))}
 
 .nav-tabs{
   display:flex;
@@ -4236,7 +4242,7 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   background:var(--surface);
   border:1px solid var(--border);
   box-shadow:var(--spec-top);
-  border-radius:18px;
+  border-radius:16px;
   overflow:hidden;
 }
 
@@ -4244,8 +4250,8 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   width:100%;
   display:flex;
   align-items:center;
-  gap:12px;
-  padding:12px 14px;
+  gap:11px;
+  padding:11px 14px;
   border:0;
   border-top:1px solid var(--line);
   background:none;
@@ -4263,16 +4269,16 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 .exp-row:active{transform:scale(.99)}
 
 .exp-ico{
-  width:36px;
-  height:36px;
-  border-radius:11px;
-  background:color-mix(in srgb,var(--gold) 14%,var(--surface-2));
-  border:1px solid color-mix(in srgb,var(--gold) 24%,transparent);
-  color:var(--gold);
+  width:34px;
+  height:34px;
+  border-radius:10px;
+  background:var(--surface-2);
+  border:0;
+  color:var(--text);
   display:grid;
   place-items:center;
   flex:none;
-  font-size:16px;
+  font-size:15px;
 }
 
 .exp-txt{flex:1;min-width:0;display:grid;gap:1px}
@@ -4863,10 +4869,21 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   animation:none;
 }
 
-:root[data-design="classic"] :focus-visible{
+:root[data-design="classic"] button:focus-visible,
+:root[data-design="classic"] a:focus-visible,
+:root[data-design="classic"] [role="button"]:focus-visible{
   outline:2px solid var(--gold);
   outline-offset:2px;
   transition:none;
+}
+
+:root[data-design="classic"] input:focus-visible,
+:root[data-design="classic"] textarea:focus-visible,
+:root[data-design="classic"] .inp:focus-visible,
+:root[data-design="classic"] .row-inp:focus-visible,
+:root[data-design="classic"] .txt-area:focus-visible,
+:root[data-design="classic"] .date-inp:focus-visible{
+  outline:none;
 }
 
 :root[data-design="classic"] h1,
@@ -5139,7 +5156,7 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 }
 
 :root[data-design="classic"] .home-pill:focus-within{
-  border-color:color-mix(in srgb,var(--gold) 55%,var(--border));
+  border-color:color-mix(in srgb,var(--text) 22%,var(--border));
 }
 
 :root[data-design="classic"] .home-pill-cta{
@@ -5385,8 +5402,8 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 :root[data-design="classic"] .date-inp:focus,
 :root[data-design="classic"] .txt-area:focus{
   background:var(--bg-elev);
-  border-color:var(--gold);
-  box-shadow:0 0 0 3px var(--gold-soft);
+  border-color:color-mix(in srgb,var(--text) 22%,var(--border));
+  box-shadow:none;
 }
 
 :root[data-design="classic"] .join-bar{
@@ -5400,8 +5417,8 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 
 :root[data-design="classic"] .join-bar:focus-within{
   background:var(--bg-elev);
-  border-color:var(--gold);
-  box-shadow:0 0 0 3px var(--gold-soft);
+  border-color:color-mix(in srgb,var(--text) 22%,var(--border));
+  box-shadow:none;
 }
 
 :root[data-design="classic"] .join-bar .jbtn{
@@ -5530,8 +5547,8 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 }
 
 :root[data-design="classic"] .capsule:focus-within{
-  border-color:var(--gold);
-  box-shadow:0 0 0 3px var(--gold-soft);
+  border-color:color-mix(in srgb,var(--text) 22%,var(--border));
+  box-shadow:var(--lift-sm);
 }
 
 :root[data-design="classic"] .pill{
