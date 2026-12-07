@@ -754,7 +754,7 @@ main.home-page.kb .home-acts{
 
 .home-hero.has-rooms{
   display:flex;
-  align-items:flex-end;
+  align-items:center;
   justify-content:space-between;
   gap:12px;
 }
