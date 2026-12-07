@@ -193,7 +193,7 @@ test('Android APK : design Classique complètement retiré (Glass forcé) tout e
 
   // index.html : IS_ANDROID_APK force glass dans init, applyDesign, setdesign et masque le choix Classique dans le compte
   assert.ok(html.includes('const IS_ANDROID_APK=Boolean(window.DuovaNative);'));
-  assert.ok(html.includes("let DESIGN_MODE=IS_ANDROID_APK?'glass':(LS.getItem('aov_design')==='glass'?'glass':'classic');"));
+  assert.ok(html.includes("let DESIGN_MODE=IS_ANDROID_APK?'glass':(LS.getItem('aov_design')==='classic'?'classic':'glass');"));
   assert.ok(html.includes("DESIGN_MODE=IS_ANDROID_APK?'glass':(mode==='classic'?'classic':'glass');"));
   assert.ok(html.includes('setdesign(d){if(IS_ANDROID_APK)return;'));
   assert.ok(html.includes("${IS_ANDROID_APK?'':`<div class=\"row\" style=\"gap:10px\">${icoWrap(svgLayers)}<span class=\"nm\">Interface</span>"));

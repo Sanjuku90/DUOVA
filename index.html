@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f1ec">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f0e0d">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f2f5">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -123,7 +123,8 @@ let UNREAD_BELOW=0,LAST_MSG_COUNT=0,PULSE_UNTIL=0,LAST_PULSE_SENT=0;
 let PRIVACY_BLUR=LS.getItem('aov_priv_blur')!=='0';
 let THEME_MODE=LS.getItem('aov_theme')||'';
 const IS_ANDROID_APK=Boolean(window.DuovaNative);
-let DESIGN_MODE=IS_ANDROID_APK?'glass':(LS.getItem('aov_design')==='glass'?'glass':'classic');
+if(LS.getItem('aov_design_v')!=='2'){LS.removeItem('aov_design');LS.setItem('aov_design_v','2')}
+let DESIGN_MODE=IS_ANDROID_APK?'glass':(LS.getItem('aov_design')==='classic'?'classic':'glass');
 const BUBBLE_STYLES={
  classic:{label:'Épuré'},
  virgule:{label:'Virgule'},
@@ -4285,7 +4286,7 @@ function account(){
 
  <div class="gsec"><span class="glabel">Apparence</span><section class="glist acct-list">
   <div class="row" style="gap:10px">${icoWrap(ICO.sun)}<span class="nm">Thème</span><div class="seg seg3 compact"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div></div>
-  ${IS_ANDROID_APK?'':`<div class="row" style="gap:10px">${icoWrap(svgLayers)}<span class="nm">Interface</span><div class="seg compact"><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Glass</button></div></div>`}
+  ${IS_ANDROID_APK?'':`<div class="row" style="gap:10px">${icoWrap(svgLayers)}<span class="nm">Interface</span><div class="seg compact"><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Glass</button><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button></div></div>`}
   <button class="row" data-a="openlook">${icoWrap(ICO.bubble)}<span class="nm">Style des bulles</span><span class="ar-val">${esc(curBubLbl)}</span><span class="chev">›</span></button>
  </section></div>
 
@@ -4498,12 +4499,14 @@ function patchOverlayInPlace(curOv,nextOv){
  if(curCard&&nextCard){
   const st=captureFieldState(curCard);
   const top=curCard.scrollTop;
+  const pillScrolls=[...curCard.querySelectorAll('.rel-pills')].map(el=>el.scrollLeft);
   if(curCard.className!==nextCard.className)curCard.className=nextCard.className;
   if(curCard.style.cssText!==nextCard.style.cssText)curCard.style.cssText=nextCard.style.cssText;
   if(curCard.innerHTML!==nextCard.innerHTML){
    curCard.innerHTML=nextCard.innerHTML;
    restoreFieldState(curCard,st);
    curCard.scrollTop=top;
+   [...curCard.querySelectorAll('.rel-pills')].forEach((el,i)=>{if(pillScrolls[i])el.scrollLeft=pillScrolls[i]});
   }
  }else if(curOv.innerHTML!==nextOv.innerHTML){
   const st=captureFieldState(curOv);

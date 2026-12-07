@@ -67,6 +67,9 @@ const els = {
   modal: document.getElementById('mode-modal'),
   modeList: document.getElementById('mode-list'),
   closeModal: document.getElementById('close-modal'),
+  startModeBtn: document.getElementById('start-mode-btn'),
+  prefsDetails: document.getElementById('prefs-details'),
+  prefsSummaryVal: document.getElementById('prefs-summary-val'),
   rulesModal: document.getElementById('rules-modal'),
   closeRules: document.getElementById('close-rules'),
   winModal: document.getElementById('win-modal'),
@@ -88,6 +91,8 @@ const savedDesign = (() => {
 document.documentElement.dataset.design = savedDesign;
 
 let currentModeId = 'ai_club';
+let draftModeId = currentModeId;
+let preferredAiId = 'ai_club';
 let currentTheme = 'obsidian';
 let currentFelt = 'tournament';
 let game = createPoolGame({ mode: 'ai', aiLevel: 'club', playerNames: [savedName || 'Vous', 'IA (Club)'] });
@@ -461,18 +466,69 @@ if (els.aimWheel) {
   els.aimWheel.addEventListener('pointercancel', endWheel);
 }
 
+const AI_DIFF_OPTS = [
+  { id: 'ai_casual', label: 'Détente' },
+  { id: 'ai_club', label: 'Club' },
+  { id: 'ai_master', label: 'Maître' },
+];
+
+const FELT_LABELS = { tournament: 'Tournoi', emerald: 'Émeraude', burgundy: 'Bordeaux' };
+const THEME_LABELS = { obsidian: 'Obsidienne', alabaster: 'Albâtre' };
+
+function syncPrefsSummary() {
+  if (!els.prefsSummaryVal) return;
+  els.prefsSummaryVal.textContent = `${FELT_LABELS[currentFelt] || 'Tournoi'} · ${THEME_LABELS[currentTheme] || 'Obsidienne'}`;
+}
+
 function renderModeOptions() {
-  els.modeList.innerHTML = MODES.map(
-    (m) => `<button class="mode-opt${currentModeId === m.id ? ' on' : ''}" data-mode="${escHtml(m.id)}">
-      <span><b>${escHtml(m.title)}</b><small>${escHtml(m.desc)}</small></span>
-      <span class="mode-opt-tag">${currentModeId === m.id ? 'Actif' : 'Choisir'}</span>
-    </button>`
-  ).join('');
+  const isAi = draftModeId.startsWith('ai_');
+  const activeAi = AI_DIFF_OPTS.find((d) => d.id === (isAi ? draftModeId : preferredAiId)) || AI_DIFF_OPTS[1];
+
+  const aiCard = `<div class="mode-card${isAi ? ' on' : ''}">
+    <button class="mode-opt" type="button" data-group="ai" aria-pressed="${isAi ? 'true' : 'false'}">
+      <b>Contre l’IA</b>
+      <span class="mode-meta">${escHtml(activeAi.label)}</span>
+    </button>
+    ${isAi ? `<div class="ai-diff-row">
+      <div class="ai-diff-seg" role="group" aria-label="Niveau de l’IA">
+        ${AI_DIFF_OPTS.map((d) => `<button class="ai-diff-btn${draftModeId === d.id ? ' on' : ''}" type="button" data-ai-mode="${escHtml(d.id)}" aria-pressed="${draftModeId === d.id ? 'true' : 'false'}">${escHtml(d.label)}</button>`).join('')}
+      </div>
+    </div>` : ''}
+  </div>`;
+
+  const localOn = draftModeId === 'local';
+  const localCard = `<div class="mode-card${localOn ? ' on' : ''}">
+    <button class="mode-opt" type="button" data-mode="local" aria-pressed="${localOn ? 'true' : 'false'}">
+      <b>Duo local</b>
+      <span class="mode-meta">2 joueurs</span>
+    </button>
+  </div>`;
+
+  const practiceOn = draftModeId === 'practice';
+  const practiceCard = `<div class="mode-card${practiceOn ? ' on' : ''}">
+    <button class="mode-opt" type="button" data-mode="practice" aria-pressed="${practiceOn ? 'true' : 'false'}">
+      <b>Entraînement</b>
+      <span class="mode-meta">Solo</span>
+    </button>
+  </div>`;
+
+  els.modeList.innerHTML = aiCard + localCard + practiceCard;
+}
+
+function openModeModal() {
+  draftModeId = currentModeId;
+  if (currentModeId.startsWith('ai_')) preferredAiId = currentModeId;
+  if (els.prefsDetails) els.prefsDetails.open = false;
+  syncPrefsSummary();
+  renderModeOptions();
+  els.modal.classList.add('open');
 }
 
 function startNewGame(modeId) {
   const cfg = MODES.find((m) => m.id === modeId) || MODES[0];
   currentModeId = cfg.id;
+  draftModeId = cfg.id;
+  if (cfg.id.startsWith('ai_')) preferredAiId = cfg.id;
   clearTimeout(aiTimer);
   busy = false;
   spinX = 0;
@@ -509,23 +565,36 @@ els.closeRules.addEventListener('click', () => els.rulesModal.classList.remove('
 els.rulesModal.addEventListener('click', (e) => {
   if (e.target === els.rulesModal) els.rulesModal.classList.remove('open');
 });
-els.setupBtn.addEventListener('click', () => {
-  renderModeOptions();
-  els.modal.classList.add('open');
-});
+els.setupBtn.addEventListener('click', openModeModal);
 els.closeModal.addEventListener('click', () => els.modal.classList.remove('open'));
 els.modal.addEventListener('click', (e) => {
   if (e.target === els.modal) els.modal.classList.remove('open');
 });
 els.modeList.addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-mode]');
-  if (btn) startNewGame(btn.dataset.mode);
+  const aiBtn = e.target.closest('[data-ai-mode]');
+  if (aiBtn) {
+    preferredAiId = aiBtn.dataset.aiMode;
+    draftModeId = preferredAiId;
+    renderModeOptions();
+    return;
+  }
+  const groupBtn = e.target.closest('[data-group="ai"]');
+  if (groupBtn) {
+    draftModeId = preferredAiId;
+    renderModeOptions();
+    return;
+  }
+  const modeBtn = e.target.closest('[data-mode]');
+  if (modeBtn) {
+    draftModeId = modeBtn.dataset.mode;
+    renderModeOptions();
+  }
 });
+els.startModeBtn?.addEventListener('click', () => startNewGame(draftModeId));
 els.replayBtn.addEventListener('click', () => startNewGame(currentModeId));
 els.winModeBtn.addEventListener('click', () => {
   els.winModal.classList.remove('open');
-  renderModeOptions();
-  els.modal.classList.add('open');
+  openModeModal();
 });
 
 document.querySelectorAll('[data-theme]').forEach((btn) => {
@@ -533,6 +602,7 @@ document.querySelectorAll('[data-theme]').forEach((btn) => {
     currentTheme = btn.dataset.theme;
     document.documentElement.setAttribute('data-studio', currentTheme);
     syncThemeColor();
+    syncPrefsSummary();
     document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('on', b.dataset.theme === currentTheme));
     boardApi.setStudioTheme(currentTheme);
   });
@@ -541,6 +611,7 @@ document.querySelectorAll('[data-theme]').forEach((btn) => {
 document.querySelectorAll('[data-felt]').forEach((btn) => {
   btn.addEventListener('click', () => {
     currentFelt = btn.dataset.felt;
+    syncPrefsSummary();
     document.querySelectorAll('[data-felt]').forEach((b) => b.classList.toggle('on', b.dataset.felt === currentFelt));
     boardApi.setFeltTheme(currentFelt);
   });

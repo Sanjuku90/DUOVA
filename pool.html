@@ -112,24 +112,35 @@
 </div>
 
 <div id="mode-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="mode-modal-title">
-  <div class="modal-card">
+  <div class="modal-card modal-setup">
     <div class="modal-head">
       <h2 id="mode-modal-title" class="modal-title">Nouvelle partie</h2>
-      <button id="close-modal" class="hud-btn" type="button">Fermer</button>
+      <button id="close-modal" class="modal-close-btn" type="button" aria-label="Fermer">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
-    <p class="modal-sub">Pour défier votre duo en direct, ouvrez votre salon DUOVA puis « Jouer à deux → Expériences → 8-Ball Pool ».</p>
+
     <div id="mode-list" class="mode-list"></div>
-    <div class="modal-prefs">
-      <div class="seg-group" role="group" aria-label="Tapis">
-        <button class="seg-btn on" type="button" data-felt="tournament">Tournoi</button>
-        <button class="seg-btn" type="button" data-felt="emerald">Émeraude</button>
-        <button class="seg-btn" type="button" data-felt="burgundy">Bordeaux</button>
+
+    <details id="prefs-details" class="prefs-disclosure">
+      <summary class="prefs-summary">
+        <span>Apparence de la table</span>
+        <span id="prefs-summary-val" class="prefs-summary-val">Tournoi · Obsidienne</span>
+      </summary>
+      <div class="modal-prefs">
+        <div class="seg-group" role="group" aria-label="Tapis">
+          <button class="seg-btn on" type="button" data-felt="tournament"><span class="felt-dot felt-tournament" aria-hidden="true"></span>Tournoi</button>
+          <button class="seg-btn" type="button" data-felt="emerald"><span class="felt-dot felt-emerald" aria-hidden="true"></span>Émeraude</button>
+          <button class="seg-btn" type="button" data-felt="burgundy"><span class="felt-dot felt-burgundy" aria-hidden="true"></span>Bordeaux</button>
+        </div>
+        <div class="seg-group" role="group" aria-label="Finition">
+          <button class="seg-btn on" type="button" data-theme="obsidian"><span class="finish-dot finish-obsidian" aria-hidden="true"></span>Obsidienne</button>
+          <button class="seg-btn" type="button" data-theme="alabaster"><span class="finish-dot finish-alabaster" aria-hidden="true"></span>Albâtre</button>
+        </div>
       </div>
-      <div class="seg-group" role="group" aria-label="Finition">
-        <button class="seg-btn on" type="button" data-theme="obsidian">Obsidienne</button>
-        <button class="seg-btn" type="button" data-theme="alabaster">Albâtre</button>
-      </div>
-    </div>
+    </details>
+
+    <button id="start-mode-btn" class="roll-btn modal-start-btn" type="button">Jouer</button>
   </div>
 </div>
 

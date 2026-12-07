@@ -281,7 +281,7 @@
       pid: '',
       view: window.location.pathname.indexOf('/ludo') === 0 ? 'ludo' : window.location.pathname.indexOf('/pool') === 0 ? 'pool' : 'app',
       roomCode: '',
-      design: window.DuovaNative ? 'glass' : (document.documentElement.dataset.design || 'classic'),
+      design: window.DuovaNative ? 'glass' : (document.documentElement.dataset.design || 'glass'),
       theme: document.documentElement.dataset.theme || 'auto',
       path: clip(window.location.pathname, 64)
     };
