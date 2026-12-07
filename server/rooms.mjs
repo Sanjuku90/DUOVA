@@ -496,6 +496,7 @@ function isMemberAuthorized(code, current, creds) {
         const cap = normalizeMaxPlayers(current.maxPlayers, 2);
         if (current.players.length >= cap && current.players.every((p) => Boolean(auth.members[p.id]))) {
           auth.joinHash = null;
+          auth.codeWrap = null;
         }
         persistAuthAsync();
         return true;
@@ -527,6 +528,26 @@ function isJoinAuthorized(code, current, creds) {
   if (!auth.joinHash) return false;
   if (!creds.joinToken || creds.joinToken.length < 16) return false;
   return safeEqualHex(sha256Hex(creds.joinToken), auth.joinHash);
+}
+
+function sanitizeCodeWrap(raw) {
+  if (
+    !raw ||
+    typeof raw !== 'object' ||
+    Array.isArray(raw) ||
+    raw.v !== 1 ||
+    typeof raw.iv !== 'string' ||
+    raw.iv.length < 12 ||
+    raw.iv.length > 64 ||
+    !B64_RE.test(raw.iv) ||
+    typeof raw.ct !== 'string' ||
+    raw.ct.length < 16 ||
+    raw.ct.length > 512 ||
+    !B64_RE.test(raw.ct)
+  ) {
+    return null;
+  }
+  return { v: 1, iv: raw.iv, ct: raw.ct };
 }
 
 function pushSummary(msg) {
@@ -1051,10 +1072,89 @@ export function registerRoomRoutes(app) {
       return res.status(410).json(deletedErrorPayload(code));
     }
     const creds = readCallerCreds(req);
-    if (!isMemberAuthorized(code, state, creds) && !isJoinAuthorized(code, state, creds)) {
+    const isMem = isMemberAuthorized(code, state, creds);
+    if (!isMem && !isJoinAuthorized(code, state, creds)) {
       return res.status(403).json({ error: 'Lien secret requis pour accéder à ce duo.' });
     }
-    return res.json({ state, presence: getFreshPresence(code), expiration: getRoomExpiration(code), ritual: getRoomRitual(code) });
+    const auth = roomAuth.get(code);
+    const cap = normalizeMaxPlayers(state.maxPlayers, 2);
+    const needsCodeWrap = Boolean(isMem && auth?.joinHash && !auth?.codeWrap && (state.players?.length || 0) < cap);
+    return res.json({
+      state,
+      presence: getFreshPresence(code),
+      expiration: getRoomExpiration(code),
+      ritual: getRoomRitual(code),
+      ...(needsCodeWrap ? { needsCodeWrap: true } : {}),
+    });
+  });
+
+  app.post('/api/rooms/:code/code-wrap', rateLimit('code-wrap', 30, 60000), (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    if (!/^[A-Z0-9]{5}$/.test(code)) {
+      return res.status(400).json({ error: 'Code invalide.' });
+    }
+    const current = rooms.get(code);
+    if (!current) {
+      if (deletedRooms.has(code)) return res.status(410).json(deletedErrorPayload(code));
+      return res.status(404).json({ error: 'Salon introuvable.' });
+    }
+    if (isRoomExpired(code)) {
+      expireRoom(code);
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    const creds = readCallerCreds(req);
+    if (!isMemberAuthorized(code, current, creds)) {
+      return res.status(403).json({ error: 'Accès refusé.' });
+    }
+    const codeWrap = sanitizeCodeWrap(req.body?.codeWrap);
+    if (!codeWrap) {
+      return res.status(400).json({ error: 'Enveloppe de code invalide.' });
+    }
+    const auth = roomAuth.get(code);
+    const cap = normalizeMaxPlayers(current.maxPlayers, 2);
+    if (auth && auth.joinHash && (current.players?.length || 0) < cap && !auth.codeWrap) {
+      auth.codeWrap = codeWrap;
+      persistAuthAsync();
+    }
+    return res.json({ ok: true });
+  });
+
+  app.post('/api/rooms/:code/claim-code', rateLimit('code-claim', 15, 300000), (req, res) => {
+    const ip = getClientIp(req);
+    const blockStatus = getIpBlockStatus('code-join', ip);
+    if (blockStatus) return sendIpBlocked(res, blockStatus);
+
+    const code = String(req.params.code || '').toUpperCase();
+    if (!/^[A-Z0-9]{5}$/.test(code)) {
+      return res.status(400).json({ error: 'Code à 5 caractères invalide.' });
+    }
+    const current = rooms.get(code);
+    if (!current) {
+      if (deletedRooms.has(code)) {
+        return res.status(410).json(deletedErrorPayload(code));
+      }
+      const failStatus = recordIpFailure('code-join', ip);
+      if (failStatus.blocked) return sendIpBlocked(res, failStatus);
+      return res.status(404).json({ error: 'Salon introuvable.' });
+    }
+    if (isRoomExpired(code)) {
+      expireRoom(code);
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    const maxP = normalizeMaxPlayers(current.maxPlayers, 2);
+    const memberCount = Array.isArray(current.players) ? current.players.length : 0;
+    if (memberCount >= maxP) {
+      return res.status(409).json({
+        status: 'full',
+        error: maxP > 2 ? `Ce groupe est déjà complet (${maxP}/${maxP}).` : 'Ce duo est déjà complet.',
+      });
+    }
+    const auth = roomAuth.get(code);
+    if (!auth?.joinHash || !auth?.codeWrap) {
+      return res.status(403).json({ error: 'Lien secret complet requis pour ce salon.' });
+    }
+    clearIpFailures('code-join', ip);
+    return res.json({ ok: true, codeWrap: auth.codeWrap });
   });
 
   app.post('/api/rooms', rateLimit('room-create', 20, 60000), (req, res) => {
@@ -1076,9 +1176,11 @@ export function registerRoomRoutes(app) {
     }
     deletedRooms.delete(code);
     const joinHash = creds.joinToken && creds.joinToken.length >= 16 ? sha256Hex(creds.joinToken) : null;
+    const codeWrap = joinHash ? sanitizeCodeWrap(req.body?.codeWrap) : null;
     roomAuth.set(code, {
       members: { [creds.pid]: sha256Hex(creds.secret) },
       joinHash,
+      ...(codeWrap ? { codeWrap } : {}),
       ttlDays: DEFAULT_ROOM_TTL_DAYS,
       lastActiveAt: Date.now(),
     });
@@ -1191,9 +1293,11 @@ export function registerRoomRoutes(app) {
       const nextJoinHash = isNowFull
         ? null
         : (auth?.joinHash || (creds.joinToken && creds.joinToken.length >= 16 ? sha256Hex(creds.joinToken) : null));
+      const nextCodeWrap = isNowFull ? null : (auth?.codeWrap || null);
       roomAuth.set(code, {
         members: nextMembers,
         joinHash: nextJoinHash,
+        ...(nextCodeWrap ? { codeWrap: nextCodeWrap } : {}),
         ttlDays: normalizeTtlDays(auth?.ttlDays),
         lastActiveAt: Date.now(),
       });

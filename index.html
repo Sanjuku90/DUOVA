@@ -1123,6 +1123,30 @@ function forgetRoom(c){
  cacheDeleteRoom(c);
 }
 
+const _codeWrapSent=new Set();
+async function syncCodeWrap(c,rkey){
+ if(!c||!rkey||_codeWrapSent.has(c)||typeof wrapRoomKeyForCode!=='function')return;
+ _codeWrapSent.add(c);
+ try{
+  const codeWrap=await wrapRoomKeyForCode(c,rkey);
+  if(!codeWrap){_codeWrapSent.delete(c);return}
+  await api('/api/rooms/'+encodeURIComponent(c)+'/code-wrap',{method:'POST',headers:authHeaders(),body:JSON.stringify({codeWrap})});
+ }catch{_codeWrapSent.delete(c)}
+}
+async function resolveKeyFromCode(c){
+ const local=getRoomKey(c);
+ if(local)return local;
+ try{
+  const d=await api('/api/rooms/'+encodeURIComponent(c)+'/claim-code',{method:'POST',headers:authHeaders()});
+  const key=await unwrapRoomKeyForCode(c,d?.codeWrap);
+  if(!key)throw new Error('Lien secret complet requis pour ce salon.');
+  return key;
+ }catch(e){
+  if(e?.status===410||e?.data?.deleted)throw Object.assign(e,{deleted:true,expired:Boolean(e?.data?.expired)});
+  throw e;
+ }
+}
+
 const S={
  async get(c,joinTok='',keyOverride=''){
   const rkey=keyOverride||getRoomKey(c);
@@ -1131,6 +1155,7 @@ const S={
    const d=await api('/api/rooms/'+encodeURIComponent(c),{headers:authHeaders(tok)});
    if(d.expiration)saveRoomExp(c,d.expiration);
    if(c===room&&d.presence)syncPresenceMap(d.presence);
+   if(d.needsCodeWrap&&rkey&&d.state?.players?.some(p=>p.id===me))syncCodeWrap(c,rkey);
    const dec=await decryptRoomState(d.state,rkey).catch(err=>{
     window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'crypto',severity:'error',source:'S.get:decryptRoomState',meta:{roomCode:c}});
     throw err;
@@ -1146,7 +1171,8 @@ const S={
  },
  async add(c,g){
   const rkey=getRoomKey(c),joinTok=await deriveJoinToken(rkey),payload=await encryptRoomState(g,rkey);
-  const d=await api('/api/rooms',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload})});
+  const codeWrap=typeof wrapRoomKeyForCode==='function'?await wrapRoomKeyForCode(c,rkey).catch(()=>null):null;
+  const d=await api('/api/rooms',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload,...(codeWrap?{codeWrap}:{})})});
   if(d?.expiration)saveRoomExp(c,d.expiration);
   await cacheSaveRoom(c,g);
  },
@@ -1778,11 +1804,25 @@ async function loadInvitePreview(code,key=''){
  INVITE_PREVIEW={code,loading:true,status:'loading',inviterName:'',maxPlayers:2,memberCount:0,isGroup:false,error:''};
  render();
  try{
-  const tok=key?await deriveJoinToken(key):'';
+  let resolvedKey=key||getRoomKey(code);
+  if(!resolvedKey){
+   try{
+    resolvedKey=await resolveKeyFromCode(code);
+    if(resolvedKey&&PENDING_JOIN===code&&!PENDING_KEY)PENDING_KEY=resolvedKey;
+   }catch(ce){
+    if(ce?.deleted||ce?.status===409||ce?.status===404){
+     const st=ce?.expired?'expired':ce?.deleted?'deleted':(ce?.status===409?'full':'not_found');
+     INVITE_PREVIEW={code,loading:false,status:st,inviterName:'',maxPlayers:2,memberCount:0,isGroup:false,error:ce?.message||''};
+     render();
+     return;
+    }
+   }
+  }
+  const tok=resolvedKey?await deriveJoinToken(resolvedKey):'';
   const res=await fetch('/api/rooms/'+encodeURIComponent(code)+'/preview',{headers:authHeaders(tok)});
   const d=await res.json().catch(()=>({}));
   if(res.ok){
-   if(d.status==='member'&&name){return joinByCode(code,key)}
+   if(d.status==='member'&&name){return joinByCode(code,resolvedKey)}
    const mp=Number(d.maxPlayers)||2;
    INVITE_PREVIEW={code,loading:false,status:d.status==='member'?'open':(d.status||'open'),inviterName:d.inviterName||'',maxPlayers:mp,memberCount:Number(d.memberCount)||0,isGroup:Boolean(d.isGroup||mp>2),error:''};
   }else{
@@ -1799,11 +1839,19 @@ async function loadInvitePreview(code,key=''){
 async function joinByCode(rawInput,keyArg=''){
  const parsed=parseInviteInput(rawInput);
  const c=parsed.code;
- const key=keyArg||parsed.key||(c===PENDING_JOIN?PENDING_KEY:'')||getRoomKey(c);
+ let key=keyArg||parsed.key||(c===PENDING_JOIN?PENDING_KEY:'')||getRoomKey(c);
  if(!/^[A-Z0-9]{5}$/.test(c)){clearInviteUrl();return toast('Colle le lien secret ou le code à 5 lettres.')}
  if(parsed.origin&&parsed.origin!==location.origin){
   let hostLbl=parsed.origin;try{hostLbl=new URL(parsed.origin).host}catch{}
   return toast(window.DuovaNative?.setServerUrl?`Ce lien vient de ${hostLbl}. Change l’URL du serveur dans Profil → Appareils.`:`Ce lien appartient au serveur ${hostLbl}. Ouvre-le directement depuis ce lien.`);
+ }
+ if(!key){
+  try{
+   key=await resolveKeyFromCode(c);
+  }catch(e){
+   if(e?.deleted){forgetRoom(c);clearInviteUrl();return toast(e.expired?'Ce salon a expiré par inactivité.':'Ce salon a été supprimé.')}
+   return toast(e?.message||'Salon introuvable.')
+  }
  }
  const joinTok=key?await deriveJoinToken(key):'';
  let cur;try{cur=await S.get(c,joinTok,key)}catch(e){if(e?.deleted){forgetRoom(c);clearInviteUrl();return toast(e.expired?'Ce salon a expiré par inactivité.':'Ce salon a été supprimé.')}return toast(e.status===403&&!key?'Lien incomplet : colle le lien complet avec la clé secrète (#CODE.clé).':e.message)}

@@ -911,4 +911,96 @@ test('page de téléchargement APK /download, flux /api/apk/latest et manifeste 
   assert.equal(normArts[0]._isArtifactZip, true);
 });
 
+test('rejoindre par code seul : codeWrap à la création, backfill code-wrap, claim-code et purge une fois complet', { skip: !hasDeps }, async () => {
+  const code = 'CW123';
+  const pid1 = 'cw-player-1';
+  const sec1 = 'cw-secret-1-abcdef1234567890';
+  const joinTok = 'cw-join-token-abcdef1234567890';
+  const wrap1 = { v: 1, iv: 'AAAAAAAAAAAAAAAA', ct: 'BBBBBBBBBBBBBBBBBBBBBBBB' };
+
+  const cRes = await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-duova-pid': pid1,
+      'x-duova-secret': sec1,
+      'x-duova-join': joinTok,
+    },
+    body: JSON.stringify({
+      code,
+      codeWrap: wrap1,
+      state: { rev: 1, players: [{ id: pid1, name: 'A' }], maxPlayers: 2, host: pid1, cipher: { v: 1, iv: 'abcdefghijklmnop', ct: 'abcdefghijklmnopqrstuvwx' } },
+    }),
+  });
+  assert.equal(cRes.status, 201);
+
+  const claimRes = await fetch(`${base}/api/rooms/${code}/claim-code`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': 'cw-player-2' },
+  });
+  assert.equal(claimRes.status, 200);
+  const claimBody = await claimRes.json();
+  assert.deepEqual(claimBody.codeWrap, wrap1);
+
+  // Le 2e membre rejoint -> salon complet -> claim-code bloqué (409)
+  const putRes = await fetch(`${base}/api/rooms/${code}`, {
+    method: 'PUT',
+    headers: {
+      'content-type': 'application/json',
+      'x-duova-pid': 'cw-player-2',
+      'x-duova-secret': 'cw-secret-2-abcdef1234567890',
+      'x-duova-join': joinTok,
+    },
+    body: JSON.stringify({
+      rev: 1,
+      state: { rev: 2, players: [{ id: pid1, name: 'A' }, { id: 'cw-player-2', name: 'B' }], maxPlayers: 2, host: pid1, cipher: { v: 1, iv: 'abcdefghijklmnop', ct: 'abcdefghijklmnopqrstuvwy' } },
+    }),
+  });
+  assert.equal(putRes.status, 200);
+
+  const claimFull = await fetch(`${base}/api/rooms/${code}/claim-code`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': 'cw-player-3' },
+  });
+  assert.equal(claimFull.status, 409);
+
+  // Ancien salon créé sans codeWrap -> GET membre indique needsCodeWrap -> backfill via POST /code-wrap
+  const legacyCode = 'CWLEG';
+  const legacyCreate = await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-duova-pid': pid1,
+      'x-duova-secret': sec1,
+      'x-duova-join': joinTok,
+    },
+    body: JSON.stringify({
+      code: legacyCode,
+      state: { rev: 1, players: [{ id: pid1, name: 'A' }], maxPlayers: 2, host: pid1, cipher: { v: 1, iv: 'abcdefghijklmnop', ct: 'abcdefghijklmnopqrstuvwx' } },
+    }),
+  });
+  assert.equal(legacyCreate.status, 201);
+
+  const getLegacy = await fetch(`${base}/api/rooms/${legacyCode}`, {
+    headers: { 'x-duova-pid': pid1, 'x-duova-secret': sec1 },
+  });
+  assert.equal(getLegacy.status, 200);
+  const legacyBody = await getLegacy.json();
+  assert.equal(legacyBody.needsCodeWrap, true);
+
+  const backfillRes = await fetch(`${base}/api/rooms/${legacyCode}/code-wrap`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': pid1, 'x-duova-secret': sec1 },
+    body: JSON.stringify({ codeWrap: wrap1 }),
+  });
+  assert.equal(backfillRes.status, 200);
+
+  const claimLegacy = await fetch(`${base}/api/rooms/${legacyCode}/claim-code`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': 'cw-player-2' },
+  });
+  assert.equal(claimLegacy.status, 200);
+  assert.deepEqual((await claimLegacy.json()).codeWrap, wrap1);
+});
+
 

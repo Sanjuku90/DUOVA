@@ -255,3 +255,34 @@ async function decryptTransferBundle(pass, blob) {
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64Dec(blob.iv) }, aes, b64Dec(blob.ct));
   return JSON.parse(new TextDecoder().decode(pt));
 }
+
+async function deriveCodeWrapKey(code) {
+  const norm = String(code || '').trim().toUpperCase();
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('duova-code-wrap:' + norm));
+  return crypto.subtle.importKey('raw', d, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+async function wrapRoomKeyForCode(code, rkey) {
+  if (!code || !rkey || !window.crypto?.subtle) return null;
+  const aes = await deriveCodeWrapKey(code);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    aes,
+    new TextEncoder().encode(JSON.stringify({ k: rkey }))
+  );
+  return { v: 1, iv: b64Enc(iv), ct: b64Enc(ct) };
+}
+
+async function unwrapRoomKeyForCode(code, wrapped) {
+  if (!code || !wrapped || wrapped.v !== 1 || !wrapped.iv || !wrapped.ct || !window.crypto?.subtle) return '';
+  const aes = await deriveCodeWrapKey(code);
+  const pt = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: b64Dec(wrapped.iv) },
+    aes,
+    b64Dec(wrapped.ct)
+  );
+  const dec = JSON.parse(new TextDecoder().decode(pt));
+  return typeof dec?.k === 'string' ? dec.k : '';
+}
+
