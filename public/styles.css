@@ -128,8 +128,8 @@ button,[role="button"],.nav-tab,.rchip,.tchip,.rel-chip,.rel-pill-btn,.goal-chip
 
 @media (pointer:coarse){
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select,
-  .inp,.row-inp,.join-bar input,.home-pill input,.cap-inp,.txt-area,.date-inp,.mprev-cap-wrap input,.goal-card .join-bar input{
-    font-size:16px;
+  .inp,.row-inp,.join-bar input,.home-pill input,.home-pill.is-inline.is-open input,.cap-inp,.txt-area,.date-inp,.mprev-cap-wrap input,.goal-card .join-bar input{
+    font-size:16px !important;
   }
 }
 
@@ -964,7 +964,7 @@ main.home-page.kb .home-acts{
   padding:0;
 }
 
-.home-pill input::placeholder{color:var(--muted)}
+.home-pill input::placeholder{color:var(--muted);font-size:14px}
 
 .home-pill-paste{
   display:none;
@@ -1209,10 +1209,12 @@ main.home-page.kb .home-acts{
 
 .home-pill.is-inline.is-open{
   flex-grow:1;
+  min-width:0;
+  max-width:100%;
   min-height:44px;
   height:44px;
   padding:4px 5px 4px 12px;
-  gap:8px;
+  gap:6px;
 }
 
 .home-pill.is-inline.is-open .home-pill-trigger{
@@ -1231,7 +1233,7 @@ main.home-page.kb .home-acts{
 
 .home-pill.is-inline.is-open input{
   height:34px;
-  font-size:14.5px;
+  font-size:16px;
 }
 
 .home-pill.is-inline.is-open .home-pill-paste{
