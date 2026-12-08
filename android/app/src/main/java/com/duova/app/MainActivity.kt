@@ -141,6 +141,34 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val startupPermissionsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        prefs.setStartupPermissionsRequested(true)
+        val notifGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            results[Manifest.permission.POST_NOTIFICATIONS] == true ||
+                DuovaNotifier.hasNotificationPermission(applicationContext)
+        } else {
+            true
+        }
+        if (notifGranted) {
+            prefs.setNotificationsEnabled(true)
+            DuovaNotifier.ensureChannel(applicationContext)
+            DuovaPushRegistrar.syncToken(applicationContext)
+            DuovaSyncWorker.schedule(applicationContext)
+            DuovaLiveService.syncState(applicationContext)
+        }
+        val status = if (notifGranted) "granted" else "denied"
+        if (::webView.isInitialized) {
+            webView.post {
+                webView.evaluateJavascript(
+                    "window.__duovaResolveNotifPermission&&window.__duovaResolveNotifPermission('$status')",
+                    null
+                )
+            }
+        }
+    }
+
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -227,7 +255,7 @@ class MainActivity : ComponentActivity() {
         extractPendingRoom(intent)?.let { pendingOpenRoom = it }
         webView.loadUrl(initialUrl)
 
-        requestNotificationsOnLaunchIfNeeded()
+        requestAllPermissionsOnLaunchIfNeeded(force = false)
         checkAndSyncOtaBundle(force = true)
     }
 
@@ -323,12 +351,38 @@ class MainActivity : ComponentActivity() {
         return null
     }
 
-    private fun requestNotificationsOnLaunchIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !DuovaNotifier.hasNotificationPermission(this)
-        ) {
-            notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    private fun collectMissingRuntimePermissions(): List<String> {
+        val requested = mutableListOf(
+            Manifest.permission.CAMERA,
+            Manifest.permission.RECORD_AUDIO
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            requested.add(Manifest.permission.POST_NOTIFICATIONS)
+            requested.add(Manifest.permission.READ_MEDIA_IMAGES)
+            requested.add(Manifest.permission.READ_MEDIA_VIDEO)
+        } else {
+            requested.add(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
+        return requested.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun requestAllPermissionsOnLaunchIfNeeded(force: Boolean) {
+        if (!force && prefs.hasRequestedStartupPermissions()) return
+        val missing = collectMissingRuntimePermissions()
+        if (missing.isEmpty()) {
+            prefs.setStartupPermissionsRequested(true)
+            if (DuovaNotifier.hasNotificationPermission(applicationContext)) {
+                prefs.setNotificationsEnabled(true)
+                DuovaNotifier.ensureChannel(applicationContext)
+                DuovaPushRegistrar.syncToken(applicationContext)
+                DuovaSyncWorker.schedule(applicationContext)
+                DuovaLiveService.syncState(applicationContext)
+            }
+            return
+        }
+        startupPermissionsLauncher.launch(missing.toTypedArray())
     }
 
     private fun applySystemColors(isDark: Boolean, bgColor: Int) {
@@ -763,6 +817,16 @@ class MainActivity : ComponentActivity() {
                     null
                 )
             }
+        }
+
+        @JavascriptInterface
+        fun requestAllPermissions(): Boolean {
+            val missing = collectMissingRuntimePermissions()
+            if (missing.isEmpty()) return false
+            runOnUiThread {
+                requestAllPermissionsOnLaunchIfNeeded(force = true)
+            }
+            return true
         }
 
         @JavascriptInterface

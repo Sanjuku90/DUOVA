@@ -649,6 +649,28 @@
     });
   }
 
+  var elQrBox = document.getElementById('apk-qr-box');
+  var elQrUrl = document.getElementById('apk-qr-url');
+  var elCopyPageUrl = document.getElementById('copy-page-url-btn');
+  var pageUrl = window.location.origin + '/download';
+  if (elQrUrl) elQrUrl.textContent = pageUrl;
+  if (elQrBox && window.DUOVA_QR && typeof window.DUOVA_QR.toSvg === 'function') {
+    elQrBox.innerHTML = window.DUOVA_QR.toSvg(pageUrl, {
+      margin: 3,
+      fg: '#111318',
+      bg: '#ffffff',
+      label: 'QR code DUOVA Android'
+    });
+  }
+  if (elCopyPageUrl) {
+    elCopyPageUrl.addEventListener('click', function () {
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(pageUrl).then(function () {
+        showToast('Lien de téléchargement copié');
+      }).catch(function () {});
+    });
+  }
+
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) fetchLatest(false);
   });

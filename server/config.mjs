@@ -62,6 +62,7 @@ function computeAppBuildId() {
     path.join(PUBLIC_DIR, 'styles.css'),
     path.join(PUBLIC_DIR, 'cards.js'),
     path.join(PUBLIC_DIR, 'duova-crypto.js'),
+    path.join(PUBLIC_DIR, 'duova-qr.js'),
     path.join(PUBLIC_DIR, 'ludo', 'board2d.js'),
     path.join(PUBLIC_DIR, 'ludo', 'main.js'),
     path.join(PUBLIC_DIR, 'ludo', 'ludo.css'),

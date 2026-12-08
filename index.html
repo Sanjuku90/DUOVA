@@ -43,6 +43,7 @@
 <main id="app"></main>
 <div id="vid-overlay" class="vid-overlay"></div>
 <div id="media-prev-overlay" class="mprev-overlay"></div>
+<div id="qr-overlay"></div>
 <div id="lock-overlay" class="lock-overlay"></div>
 <div id="pulse-layer" class="pulse-layer" aria-hidden="true"></div>
 <div id="privacy-blur" class="priv-blur" aria-hidden="true">
@@ -56,6 +57,7 @@
 <script src="/cards.js"></script>
 <script src="/duova-crypto.js"></script>
 <script src="/duova-export.js"></script>
+<script src="/duova-qr.js"></script>
 <script type="module" src="/ludo/duo-bridge.js"></script>
 <script type="module" src="/pool/duo-bridge.js"></script>
 <script type="module" src="/liquid-glass-boot.js"></script>
@@ -116,7 +118,7 @@ let MIRROR_ID=null,MIRROR_DRAFT={self:{},other:{}};
 let QUEST_ID=null,BET_PROOF_ID=null,BET_FORM=false,CAP_FORM=false,CAP_PRESET='1y';
 let FILM_OPEN=false,FILM_SLIDE=0,SIMUL_INT=null,BC_INT=null;
 let REPLY=null,PICK_REACT=null,REC=null,TIMER_INT=null,REC_INT=null,PRES_INT=null,TYPE_TO=null;
-let LAST_TAP={id:null,ts:0},DEL_ASK=null,DEL_SIDE='',DEL_CONFIRM=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='';
+let LAST_TAP={id:null,ts:0},DEL_ASK=null,DEL_SIDE='',DEL_CONFIRM=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='',QR_SHEET=null,QR_SCAN=null,DEL_ACCT_OPEN=false,DEL_ACCT_BUSY=false,DEL_ACCT_DRAFT='',INV_OPEN=false;
 let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EPHEMERAL=null,GAL_TAB='all',STATS_TAB='overview',SHOW_SYNC=false,ONB_TAB='new',ONB_NAME_DRAFT='',INVITE_PREVIEW=null,INVITE_BUSY=false;
 let PENDING_OUTBOX=[];const MUT_CHAINS=new Map();let LAST_TYPING_AT=0,TYPING_LIVE=false,CACHED_VAPID_KEY='',LAST_PUSH_SIG='',RESYNC_TIMER=null;
 let WISH_TAB='todo',WISH_CAT='sortie';
@@ -483,14 +485,151 @@ function readInviteCode(){
  const parsed=parseInviteInput(location.href);
  return parsed;
 }
+function parseTransferInput(raw){
+ const s=String(raw||'').trim();
+ if(!s)return'';
+ try{
+  if(/^(?:https?:|duova:)\/\//i.test(s)||s.startsWith('/')){
+   const norm=s.replace(/^duova:\/\/transfer\/?/i,'https://duova.local/#transfer=');
+   const u=new URL(norm,location.origin);
+   const h=u.hash.replace(/^#/,'').trim();
+   const hm=h.match(/^transfer=([A-Za-z0-9-]{12,16})$/i);
+   const rawCode=hm?hm[1]:(u.searchParams.get('transfer')||'');
+   const clean=rawCode.toUpperCase().replace(/[^A-Z0-9]/g,'');
+   if(/^[A-Z0-9]{12}$/.test(clean))return clean.slice(0,6)+'-'+clean.slice(6);
+   return'';
+  }
+ }catch{}
+ const m=s.match(/^#?transfer=([A-Za-z0-9-]{12,16})$/i);
+ const clean=(m?m[1]:s).toUpperCase().replace(/[^A-Z0-9]/g,'');
+ return /^[A-Z0-9]{12}$/.test(clean)?clean.slice(0,6)+'-'+clean.slice(6):'';
+}
+const INITIAL_TRANSFER=parseTransferInput(location.href);
+let PENDING_TRANSFER=INITIAL_TRANSFER;
 const INITIAL_INV=readInviteCode();
 let PENDING_JOIN=INITIAL_INV.code,PENDING_KEY=INITIAL_INV.key;
 const inviteUrl=c=>{const k=getRoomKey(c);return k?`${location.origin}/#${c}.${k}`:`${location.origin}/#${c}`};
+const transferUrl=code=>`${location.origin}/#transfer=${encodeURIComponent(code)}`;
+const apkDownloadUrl=()=>`${location.origin}/download`;
+function qrSvgHtml(text,label='QR code DUOVA',cls='qr-svg'){
+ if(!text||!window.DUOVA_QR?.toSvg)return'';
+ return window.DUOVA_QR.toSvg(text,{margin:2,fg:'#0e1015',bg:'#ffffff',rounded:true,label,className:cls});
+}
+function stopQrStream(){
+ if(!QR_SCAN)return;
+ if(QR_SCAN.timer){clearTimeout(QR_SCAN.timer);QR_SCAN.timer=0}
+ if(QR_SCAN.stream){try{QR_SCAN.stream.getTracks().forEach(t=>t.stop())}catch{}}
+ QR_SCAN.stream=null;
+ QR_SCAN.active=false;
+}
+const QR_COPY_SVG='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+const QR_CLOSE_SVG='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+function renderQrOverlay(){
+ const host=document.getElementById('qr-overlay');
+ if(!host)return;
+ if(QR_SCAN){
+  const isTr=QR_SCAN.mode==='transfer';
+  const eyebrow=isTr?'TRANSFERT CHIFFRÉ':'REJOINDRE';
+  const title=isTr?'Scanner un transfert':'Scanner un salon';
+  const sub=isTr?'Vise le QR affiché sur ton ancien téléphone':'Vise le QR affiché sur l’écran de ton proche';
+  const supported=window.DUOVA_QR?.canScanLive?.();
+  const stage=QR_SCAN.error
+   ?`<div class="qr-scan-fallback"><p>${esc(QR_SCAN.error)}</p><p class="mut">Tu peux aussi scanner le QR code directement avec l’appareil photo de ton téléphone.</p></div>`
+   :supported
+    ?`<div class="qr-scan-box"><video id="qr-scan-video" playsinline muted autoplay></video><div class="qr-scan-frame" aria-hidden="true"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i><span class="qr-scan-line"></span></div></div>`
+    :`<div class="qr-scan-fallback"><p>Scanner intégré indisponible sur ce navigateur.</p><p class="mut">Ouvre simplement l’appareil photo de ton téléphone : le QR ouvrira directement DUOVA.</p></div>`;
+  host.innerHTML=`<div class="sheet-bg" data-sheet="qr" data-a="closeqr"><div class="sheet-card qr-sheet" data-stop="1"><span class="sheet-handle" aria-hidden="true"></span><button type="button" class="qr-close" data-a="closeqr" aria-label="Fermer">${QR_CLOSE_SVG}</button><div class="qr-hdr"><span class="qr-eyebrow">${esc(eyebrow)}</span><h2>${esc(title)}</h2><p class="qr-sub">${esc(sub)}</p></div>${stage}<div class="qr-actions is-single"><button class="btn line qr-btn" data-a="closeqr">Annuler</button></div></div></div>`;
+  return;
+ }
+ if(!QR_SHEET){host.innerHTML='';return}
+ const q=QR_SHEET;
+ const svg=qrSvgHtml(q.url,q.title);
+ const passFoot=q.code
+  ?(q.codeCopy
+   ?`<button type="button" class="qr-pass-foot is-btn" data-a="copyqrcode" aria-label="Copier ${esc(q.code)}"><span class="qr-pass-meta"><span class="qr-pass-lbl">${esc(q.codeLabel||'CODE')}</span><strong class="qr-pass-val">${esc(q.code)}</strong></span><span class="qr-pass-copy">${QR_COPY_SVG}<span>Copier</span></span></button>`
+   :`<div class="qr-pass-foot"><span class="qr-pass-meta"><span class="qr-pass-lbl">${esc(q.codeLabel||'FICHIER')}</span><strong class="qr-pass-val">${esc(q.code)}</strong></span><span class="qr-pass-tag">OTA auto</span></div>`)
+  :'';
+ const acts=q.mode==='apk'
+  ?`<div class="qr-actions"><button class="btn line qr-btn" data-a="copyqr">${ICO.link}<span>Copier le lien</span></button><a class="btn qr-btn" href="/download">Ouvrir la page</a></div>`
+  :q.canShare
+   ?`<div class="qr-actions"><button class="btn line qr-btn" data-a="copyqr">${ICO.link}<span>${esc(q.copyLabel||'Copier le lien')}</span></button><button class="btn qr-btn" data-a="shareqr">${ICO.share}<span>Partager</span></button></div>`
+   :`<div class="qr-actions is-single"><button class="btn qr-btn" data-a="copyqr">${QR_COPY_SVG}<span>${esc(q.copyLabel||'Copier le code')}</span></button></div>`;
+ host.innerHTML=`<div class="sheet-bg" data-sheet="qr" data-a="closeqr"><div class="sheet-card qr-sheet" data-stop="1"><span class="sheet-handle" aria-hidden="true"></span><button type="button" class="qr-close" data-a="closeqr" aria-label="Fermer">${QR_CLOSE_SVG}</button><div class="qr-hdr">${q.eyebrow?`<span class="qr-eyebrow">${esc(q.eyebrow)}</span>`:''}<h2>${esc(q.title)}</h2>${q.sub?`<p class="qr-sub">${esc(q.sub)}</p>`:''}</div><div class="qr-pass"><div class="qr-pass-body">${svg}</div>${passFoot}</div>${q.note?`<p class="qr-note">${ICO.lock}<span>${esc(q.note)}</span></p>`:''}${acts}</div></div>`;
+}
+async function startQrScan(mode){
+ stopQrStream();
+ QR_SHEET=null;
+ QR_SCAN={mode:mode==='transfer'?'transfer':'join',stream:null,timer:0,active:true,error:''};
+ renderQrOverlay();
+ if(!window.DUOVA_QR?.canScanLive?.())return;
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  if(!QR_SCAN||!QR_SCAN.active){stream.getTracks().forEach(t=>t.stop());return}
+  QR_SCAN.stream=stream;
+  const vid=document.getElementById('qr-scan-video');
+  if(!vid){stopQrStream();return}
+  vid.srcObject=stream;
+  await vid.play().catch(()=>{});
+  const det=new window.BarcodeDetector({formats:['qr_code']});
+  const tick=async()=>{
+   if(!QR_SCAN||!QR_SCAN.active)return;
+   try{
+    if(vid.readyState>=2){
+     const hits=await det.detect(vid);
+     const raw=hits&&hits[0]&&hits[0].rawValue?String(hits[0].rawValue).trim():'';
+     if(raw){
+      try{navigator.vibrate?.(35)}catch{}
+      const curMode=QR_SCAN.mode;
+      stopQrStream();QR_SCAN=null;renderQrOverlay();
+      handleScannedQr(raw,curMode);
+      return;
+     }
+    }
+   }catch{}
+   if(QR_SCAN&&QR_SCAN.active)QR_SCAN.timer=setTimeout(tick,180);
+  };
+  QR_SCAN.timer=setTimeout(tick,260);
+ }catch(e){
+  if(!QR_SCAN)return;
+  stopQrStream();
+  QR_SCAN.error=e?.name==='NotAllowedError'?'Accès à la caméra refusé. Autorise la caméra dans les réglages pour scanner.':'Caméra indisponible sur cet appareil.';
+  renderQrOverlay();
+ }
+}
+function handleScannedQr(raw,mode){
+ const tr=parseTransferInput(raw);
+ if(tr){
+  toast('QR de transfert détecté · Restauration…');
+  ACT.usetransfer(tr);
+  return;
+ }
+ if(mode==='transfer'){
+  toast('Ce QR code ne contient pas de code de transfert DUOVA.');
+  return;
+ }
+ const inv=parseInviteInput(raw);
+ if(inv.code){
+  if(inv.origin&&inv.origin!==location.origin){
+   let hostLbl=inv.origin;try{hostLbl=new URL(inv.origin).host}catch{}
+   return toast(window.DuovaNative?.setServerUrl?`Ce salon vient de ${hostLbl}. Change l’URL du serveur dans Profil → Appareils.`:`Ce salon appartient au serveur ${hostLbl}.`);
+  }
+  window.__duovaHandleInviteUrl(raw);
+  return;
+ }
+ try{
+  const u=new URL(raw);
+  if(u.origin===location.origin&&/^\/(download|apk)\/?$/i.test(u.pathname)){
+   location.href='/download';
+   return;
+  }
+ }catch{}
+ toast('QR code non reconnu par DUOVA.');
+}
 function clearInviteUrl(){
  PENDING_JOIN='';PENDING_KEY='';INVITE_PREVIEW=null;INVITE_BUSY=false;
  try{
   const u=new URL(location.href);
-  if(u.searchParams.has('join')||/^\/join\//i.test(u.pathname)||u.hash)history.replaceState(null,'','/');
+  if(u.searchParams.has('join')||u.searchParams.has('transfer')||/^\/join\//i.test(u.pathname)||u.hash)history.replaceState(null,'','/');
  }catch{}
 }
 function toast(m){
@@ -2987,8 +3126,10 @@ const ACT={
   }catch(e){toast(e.message||'Impossible de générer le code')}
  },
  copytransfer(){if(!TRANSFER_CODE)return;if(window.DuovaNative?.copyText){try{window.DuovaNative.copyText(TRANSFER_CODE);return toast('Code de transfert copié')}catch{}}navigator.clipboard?.writeText(TRANSFER_CODE).then(()=>toast('Code de transfert copié')).catch(()=>toast('Code : '+TRANSFER_CODE))},
- async usetransfer(){
-  const raw=val('tcode').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ async usetransfer(codeArg){
+  const inputRaw=typeof codeArg==='string'&&codeArg.trim()?codeArg:val('tcode');
+  const parsedTr=parseTransferInput(inputRaw);
+  const raw=(parsedTr||inputRaw).toUpperCase().replace(/[^A-Z0-9]/g,'');
   if(!/^[A-Z0-9]{12}$/.test(raw))return toast('Entre le code chiffré à 12 caractères.');
   const code=raw.slice(0,6),pass=raw.slice(6);
   try{
@@ -3003,8 +3144,156 @@ const ACT={
    const merged=[...new Set([...rooms(),...(d.rooms||[])])];
    LS.setItem('aov_rooms',JSON.stringify(merged));
    LS.setItem('aov_rkeys',JSON.stringify({...getRKeys(),...(d.rkeys||{})}));
+   PENDING_TRANSFER='';clearInviteUrl();
    ACCT=false;ONB_TAB='new';ONB_NAME_DRAFT='';window.DUOVA_TELEMETRY?.track('transfer_claim',{roomsCount:(d.rooms||[]).length},'auth','info');toast('Profil, clés et duos restaurés');loadHome();
   }catch(e){toast(e.message||'Code invalide, expiré ou mauvais secret')}
+ },
+ showqr(arg){
+  stopQrStream();QR_SCAN=null;MENU=false;
+  const parts=String(arg||'').split('|');
+  const kind=parts[0]||'room';
+  if(kind==='transfer'){
+   if(!TRANSFER_CODE)return toast('Génère d’abord un code de transfert.');
+   QR_SHEET={mode:'transfer',eyebrow:'TRANSFERT CHIFFRÉ',title:'Transférer mon compte',sub:'Scanne depuis ton nouveau téléphone',url:transferUrl(TRANSFER_CODE),code:TRANSFER_CODE,codeLabel:'Code temporaire · 24 h',codeCopy:TRANSFER_CODE,note:'Identifiant et clé de déchiffrement inclus',canShare:false,copyLabel:'Copier le code',copyValue:TRANSFER_CODE};
+   renderQrOverlay();return;
+  }
+  if(kind==='apk'){
+   const u=apkDownloadUrl();
+   QR_SHEET={mode:'apk',eyebrow:'APPLICATION ANDROID',title:'Installer DUOVA',sub:'Scanne avec un mobile Android',url:u,code:'DUOVA.apk',codeLabel:'Téléchargement officiel',codeCopy:'',note:'Installée une fois · Mises à jour automatiques',canShare:false,copyLabel:'Copier le lien',copyValue:u};
+   renderQrOverlay();return;
+  }
+  const c=parts[1]||room;if(!c)return;
+  const g=G&&room===c?ensureShape(G):null;
+  const grp=g?isGroupRoom(g):false;
+  const relLbl=g?relCfg(g).label:'Privé';
+  const title=g?.duoName||(grp?'Inviter au groupe':'Inviter en privé');
+  const eyebrow=grp?`GROUPE · ${relLbl.toUpperCase()}`:`SALON DUO · ${relLbl.toUpperCase()}`;
+  const u=inviteUrl(c);
+  QR_SHEET={mode:'room',eyebrow,title,sub:'Scanne face à face pour rejoindre',url:u,code:c,codeLabel:'Code du salon',codeCopy:c,note:getRoomKey(c)?'Chiffré de bout en bout · Clé secrète incluse':'Chiffré de bout en bout',canShare:true,copyLabel:'Copier le lien',copyValue:u};
+  renderQrOverlay();
+ },
+ closeqr(){stopQrStream();QR_SCAN=null;QR_SHEET=null;renderQrOverlay()},
+ copyqrcode(){
+  if(!QR_SHEET?.codeCopy)return;
+  const txt=QR_SHEET.codeCopy;
+  if(window.DuovaNative?.copyText){try{window.DuovaNative.copyText(txt);return toast('Code copié')}catch{}}
+  navigator.clipboard?.writeText(txt).then(()=>toast('Code copié')).catch(()=>toast(txt));
+ },
+ copyqr(){
+  if(!QR_SHEET)return;
+  const txt=QR_SHEET.copyValue||QR_SHEET.url;
+  const okMsg=QR_SHEET.mode==='transfer'?'Code de transfert copié':'Lien secret copié';
+  if(window.DuovaNative?.copyText){try{window.DuovaNative.copyText(txt);return toast(okMsg)}catch{}}
+  navigator.clipboard?.writeText(txt).then(()=>toast(okMsg)).catch(()=>toast(txt));
+ },
+ async shareqr(){
+  if(!QR_SHEET)return;
+  const u=QR_SHEET.url;
+  if(navigator.share){
+   SHARING=true;
+   try{await navigator.share({title:'DUOVA',text:QR_SHEET.sub?`Rejoins ${QR_SHEET.sub} sur DUOVA`:'Rejoins mon salon sur DUOVA',url:u});return}
+   catch(e){if(e?.name==='AbortError')return}
+   finally{SHARING=false}
+  }
+  ACT.copyqr();
+ },
+ scanqr(mode){startQrScan(mode)},
+ reqandroidperms(){
+  if(window.DUOVA_REQUEST_ALL_PERMISSIONS?.()){
+   toast('Demande d’autorisations ouverte');
+  }else{
+   toast('Toutes les autorisations Android sont déjà accordées');
+  }
+ },
+ copycode(cArg){
+  const c=cArg||room;if(!c)return;
+  if(window.DuovaNative?.copyText){try{window.DuovaNative.copyText(c);return toast(`Code ${c} copié`)}catch{}}
+  navigator.clipboard?.writeText(c).then(()=>toast(`Code ${c} copié`)).catch(()=>toast(`Code : ${c}`));
+ },
+ toggleinv(){
+  INV_OPEN=!INV_OPEN;
+  render();
+ },
+ opendeleteacct(){
+  DEL_ACCT_OPEN=true;DEL_ACCT_BUSY=false;DEL_ACCT_DRAFT='';
+  render();
+  requestAnimationFrame(()=>$('del-acct-inp')?.focus());
+ },
+ closedeleteacct(){
+  if(DEL_ACCT_BUSY)return;
+  DEL_ACCT_OPEN=false;DEL_ACCT_DRAFT='';
+  render();
+ },
+ async confirmdeleteacct(){
+  if(DEL_ACCT_BUSY)return;
+  const typed=String($('del-acct-inp')?.value||DEL_ACCT_DRAFT||'').trim().toUpperCase();
+  if(typed!=='SUPPRIMER')return toast('Tape SUPPRIMER pour confirmer.');
+  DEL_ACCT_BUSY=true;
+  render();
+  try{
+   let transferCode='',transferAuth='';
+   if(TRANSFER_CODE){
+    const raw=TRANSFER_CODE.toUpperCase().replace(/[^A-Z0-9]/g,'');
+    if(raw.length===12){
+     transferCode=raw.slice(0,6);
+     try{transferAuth=await deriveTransferAuth(raw.slice(6))}catch{}
+    }
+   }
+   await fetch('/api/account',{
+    method:'DELETE',
+    headers:{'Content-Type':'application/json',...authHeaders()},
+    body:JSON.stringify({destroyAllRooms:true,transferCode,transferAuth})
+   }).catch(()=>{});
+   // Clear active Web Push subscription locally if any
+   try{
+    const reg=await navigator.serviceWorker?.getRegistration?.();
+    const sub=await reg?.pushManager?.getSubscription?.();
+    if(sub)await sub.unsubscribe().catch(()=>{});
+   }catch{}
+   // Stop any live room streams or timers
+   try{stop()}catch{}
+   try{stopQrStream()}catch{}
+   // Wipe all localStorage keys related to DUOVA
+   try{
+    LS.keys().forEach(k=>{
+     if(k.startsWith('aov_')||k.startsWith('duova_'))LS.removeItem(k);
+    });
+   }catch{}
+   try{sessionStorage.clear()}catch{}
+   // Wipe IndexedDB local room cache
+   try{
+    await new Promise(resolve=>{
+     const req=indexedDB.deleteDatabase('duova-cache');
+     req.onsuccess=req.onerror=req.onblocked=()=>resolve();
+     setTimeout(resolve,400);
+    });
+   }catch{}
+   // Sync blank state to Android native prefs if running inside APK
+   try{
+    if(window.DuovaNative?.syncState){
+     window.DuovaNative.syncState(JSON.stringify({pid:'',psec:'',name:'',rooms:[],rkeys:{},discreet:false}));
+    }
+   }catch{}
+   // Reset all in-memory session state and generate fresh anonymous identity
+   me=genUuid();LS.setItem('aov_player_id',me);
+   PSEC=b64uEnc(randBytes(32));LS.setItem('aov_psec',PSEC);
+   name='';ONB_NAME_DRAFT='';ONB_TAB='new';
+   room=null;G=null;ACCT=false;SHOW_SYNC=false;TRANSFER_CODE='';
+   PENDING_JOIN='';PENDING_KEY='';PENDING_TRANSFER='';INVITE_PREVIEW=null;
+   QR_SHEET=null;QR_SCAN=null;renderQrOverlay();
+   PIN_HASH='';BIO_ID='';PANIC_WIPE=false;LOCKED=false;PIN_FAILS=0;PIN_UNTIL=0;
+   HOME_ORDER=[];PENDING_OUTBOX=[];
+   MY_PROFILE=normProfile({});
+   DEL_ACCT_OPEN=false;DEL_ACCT_BUSY=false;DEL_ACCT_DRAFT='';
+   clearInviteUrl();
+   renderLock();
+   render();
+   toast('Compte et données supprimés définitivement');
+  }catch(e){
+   DEL_ACCT_BUSY=false;
+   render();
+   toast(e?.message||'Impossible de supprimer le compte.');
+  }
  },
  setserverurl(){
   if(!window.DuovaNative?.setServerUrl)return;
@@ -4569,6 +4858,13 @@ document.addEventListener('input',e=>{
   if(btn)btn.disabled=trimmed.length<2;
   return;
  }
+ if(e.target.id==='del-acct-inp'){
+  DEL_ACCT_DRAFT=e.target.value;
+  const ok=DEL_ACCT_DRAFT.trim().toUpperCase()==='SUPPRIMER';
+  const btn=$('del-acct-confirm');
+  if(btn)btn.disabled=!ok||DEL_ACCT_BUSY;
+  return;
+ }
  if(e.target.id==='code'){
   e.target.closest('.home-pill')?.classList.toggle('has-code',Boolean(e.target.value.trim()));
   return;
@@ -4886,8 +5182,8 @@ function account(){
  const svgCardEye='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>';
  const navTop=`<header class="top acct-top"><button class="nav-back" data-a="back">‹ Duos</button><span class="top-title">Profil</span><button class="ibtn acct-prev-btn" data-a="viewprof:${esc(me)}" aria-label="Voir ma fiche profil" title="Voir ce que voit mon duo">${svgCardEye}</button></header>`;
  const syncBody=SHOW_SYNC?`<div class="row-wrap"><div class="acct-sync-body">
-  ${TRANSFER_CODE?`<div class="acct-code-box"><span class="acct-code-lbl">Code valable 24 h</span><p class="acct-code-val">${esc(TRANSFER_CODE)}</p><button class="btn line sm" data-a="copytransfer">Copier le code</button></div>`:`<button class="btn line sm" data-a="gentransfer">Générer un code de transfert</button>`}
-  <div class="join-bar"><input id="tcode" maxlength="16" placeholder="Code reçu (12 car.)" style="text-transform:uppercase"><button class="jbtn" data-a="usetransfer">Importer</button></div>
+  ${TRANSFER_CODE?`<div class="acct-code-box"><button type="button" class="qr-mini-btn" data-a="showqr:transfer" aria-label="Agrandir le QR code de transfert" title="Agrandir le QR code">${qrSvgHtml(transferUrl(TRANSFER_CODE),'QR code de transfert DUOVA','qr-svg qr-svg-mini')}</button><span class="acct-code-lbl">Scanne ce QR ou saisis le code · Valable 24 h</span><p class="acct-code-val">${esc(TRANSFER_CODE)}</p><div class="acct-code-acts"><button class="btn line sm" data-a="copytransfer">Copier le code</button><button class="btn line sm" data-a="showqr:transfer">Agrandir le QR</button></div></div>`:`<button class="btn line sm" data-a="gentransfer">Générer un QR / code de transfert</button>`}
+  <div class="join-bar"><input id="tcode" maxlength="16" placeholder="Code reçu (12 car.)" value="${esc(PENDING_TRANSFER)}" style="text-transform:uppercase"><button class="jbtn-ico" type="button" data-a="scanqr:transfer" aria-label="Scanner un QR de transfert" title="Scanner un QR">${ICO.qr}</button><button class="jbtn" data-a="usetransfer">Importer</button></div>
  </div></div>`:'';
  const curBubLbl=BUBBLE_STYLES[BUBBLE_STYLE]?.label||'Épuré';
  const icoWrap=(svg,cls='')=>`<span class="ar-ico${cls?' '+cls:''}" aria-hidden="true">${svg}</span>`;
@@ -4949,13 +5245,48 @@ function account(){
   <button class="row" data-a="togglesync">${icoWrap(svgPhone)}<span class="nm">Transférer mes duos<span class="pv">Clé chiffrée temporaire (24 h)</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
   ${syncBody}
   ${window.DuovaNative?.getServerUrl?`<div class="row" style="gap:8px;flex-wrap:wrap">${icoWrap(ICO.link)}<span class="nm" style="min-width:120px">Serveur DUOVA<span class="pv">Doit correspondre à la PWA/Web</span></span><div class="join-bar" style="width:100%"><input id="srvurl" maxlength="200" placeholder="https://duova.onrender.com" value="${esc(window.DuovaNative.getServerUrl()||location.origin)}"><button class="jbtn" data-a="setserverurl">Sauver</button></div></div>`:''}
+  ${IS_ANDROID_APK&&window.DuovaNative?.requestAllPermissions?`<button class="row" data-a="reqandroidperms">${icoWrap(ICO.shield)}<span class="nm">Autorisations Android<span class="pv">Caméra, micro, médias et notifications</span></span><span class="chev">›</span></button>`:''}
   ${IS_ANDROID_APK&&NATIVE_APK_UPDATE?`<button class="row" data-a="openapkdl">${icoWrap(svgDl)}<span class="nm">Mise à jour Android v${esc(NATIVE_APK_UPDATE.versionName||'')} disponible<span class="pv">${esc(NATIVE_APK_UPDATE.sizeLabel||'Installer la dernière build APK')}</span></span><span class="chev">›</span></button>`:''}
-  ${!IS_ANDROID_APK?`<a class="row" href="/download" style="text-decoration:none;color:inherit">${icoWrap(svgDl)}<span class="nm">Application Android (APK)<span class="pv">Télécharger &amp; mises à jour automatiques</span></span><span class="chev">›</span></a>`:''}
+  ${!IS_ANDROID_APK?`<div class="row row-split"><a class="row-main-link" href="/download">${icoWrap(svgDl)}<span class="nm">Application Android (APK)<span class="pv">Télécharger &amp; mises à jour automatiques</span></span></a><button type="button" class="row-qr-btn" data-a="showqr:apk" aria-label="Afficher le QR code Android" title="QR code APK">${ICO.qr}<span>QR</span></button></div>`:''}
   ${canInstall?`<button class="row" data-a="installapp">${icoWrap(svgDl)}<span class="nm">Installer l’application</span><span class="chev">›</span></button>`:''}
  </section></div>
 
+ <div class="gsec"><section class="glist acct-list">
+  <button class="row row-danger" data-a="opendeleteacct">${icoWrap(ICO.trash,'ko')}<span class="nm">Supprimer mon compte</span><span class="chev">›</span></button>
+ </section></div>
+
  <footer class="acct-foot">${ICO.lock}<span>DUOVA · Chiffré de bout en bout · Sans compte · <a href="/_duova-studio-7k9x" style="color:inherit;text-decoration:underline">Console</a></span></footer>
- ${iosModalHtml()}${lookSheetHtml()}${profileSheetHtml()}${profInfoSheetHtml()}${profCardSheetHtml()}${lightboxHtml()}`);
+ ${deleteAccountSheetHtml()}${iosModalHtml()}${lookSheetHtml()}${profileSheetHtml()}${profInfoSheetHtml()}${profCardSheetHtml()}${lightboxHtml()}`);
+}
+
+function deleteAccountSheetHtml(){
+ if(!DEL_ACCT_OPEN)return'';
+ const readyToDel=DEL_ACCT_DRAFT.trim().toUpperCase()==='SUPPRIMER';
+ const duoCount=rooms().length;
+ return `<div class="sheet-bg" data-sheet="delacct" data-a="closedeleteacct"><div class="sheet-card delacct-sheet" data-stop="1">
+  <span class="sheet-handle" aria-hidden="true"></span>
+  <button type="button" class="qr-close" data-a="closedeleteacct" aria-label="Fermer"${DEL_ACCT_BUSY?' disabled':''}>${QR_CLOSE_SVG}</button>
+  <div class="delacct-ico" aria-hidden="true">${ICO.trash}</div>
+  <div class="delacct-hdr">
+   <span class="delacct-eyebrow">ACTION IRRÉVERSIBLE</span>
+   <h2>Supprimer mon compte</h2>
+   <p>Cette action détruit immédiatement et définitivement toutes tes données sur cet appareil et sur le serveur.</p>
+  </div>
+  <ul class="delacct-list">
+   <li><span>Profil, pseudo, photo et bannière</span></li>
+   <li><span>Clés de chiffrement locales, PIN et biométrie</span></li>
+   <li><span>${duoCount?`${duoCount} salon${duoCount>1?'s':''} : duos détruits, groupes quittés`:'Tous tes salons et historiques locaux'}</span></li>
+   <li><span>Abonnements notifications push et code de transfert</span></li>
+  </ul>
+  <div class="delacct-field">
+   <label for="del-acct-inp">Tape <b>SUPPRIMER</b> pour confirmer</label>
+   <input id="del-acct-inp" class="inp" maxlength="16" placeholder="SUPPRIMER" value="${esc(DEL_ACCT_DRAFT)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"${DEL_ACCT_BUSY?' disabled':''}>
+  </div>
+  <div class="delacct-acts">
+   <button type="button" class="btn line qr-btn" data-a="closedeleteacct"${DEL_ACCT_BUSY?' disabled':''}>Annuler</button>
+   <button type="button" id="del-acct-confirm" class="btn danger qr-btn" data-a="confirmdeleteacct"${(!readyToDel||DEL_ACCT_BUSY)?' disabled':''}>${DEL_ACCT_BUSY?'Suppression…':'Tout supprimer'}</button>
+  </div>
+ </div></div>`;
 }
 
 const FLAME='<svg class="flame-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path class="fl-halo" fill="currentColor" d="M12 2c2.5 3.6 6.4 6.6 6.4 11.6a6.4 6.4 0 0 1-12.8 0c0-3 1.4-5.2 2.9-6.9-.1 1.7.7 2.8 1.6 3.1-.1-3.3 0-5.4 1.9-7.8z"/><path class="fl-outer" fill="currentColor" d="M12.3 2.6c1.6 3.8 5.4 6.1 5.4 10.9a5.7 5.7 0 0 1-11.4 0c0-2.5 1.1-4.3 2.3-5.7 0 1.8.8 2.8 1.8 3-.2-3.3.1-5.8 1.9-8.2z"/><path class="fl-core" d="M12.2 10.2c1.1 2 2.5 3.4 2.5 5.6a2.6 2.6 0 0 1-5.2 0c0-1.3.6-2.2 1.2-3 0 .9.4 1.4.9 1.5-.1-1.6 0-2.8.6-4.1z"/><circle class="fl-spark" cx="12.2" cy="4.2" r="1.05" fill="currentColor"/></svg>';
@@ -4976,6 +5307,7 @@ const ICO={
  pause:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
  more:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
  link:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+ qr:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1"/></svg>',
  share:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>',
  minus:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12h7"/></svg>',
  img:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="M21 15l-5-5L5 20"/></svg>',
@@ -5357,7 +5689,7 @@ function inviteAcceptView(){
  const inv=PENDING_JOIN,pv=INVITE_PREVIEW;
  const topBar=inviteHeaderBar();
  if(pv?.loading){
-  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">Invitation · Code ${esc(inv)}</p><h1 class="onb-title">Invitation<br><em>en cours…</em></h1><p class="onb-lead">Vérification du salon chiffré.</p></div></div></div>${iosModalHtml()}`);
+  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">${ICO.lock}<span>Invitation · Code ${esc(inv)}</span></p><h1 class="onb-title">Invitation<br><em>en cours…</em></h1><p class="onb-lead">Vérification du salon chiffré.</p></div></div></div>${iosModalHtml()}`);
  }
  if(pv&&['full','expired','deleted','not_found','key_required'].includes(pv.status)){
   const u=inviteUnavailableCopy(pv.status,true,pv);
@@ -5365,7 +5697,7 @@ function inviteAcceptView(){
  }
  const hostName=pv?.inviterName||'';
  const grpTag=pv?.isGroup?` · Groupe (${pv.memberCount||1}/${pv.maxPlayers||10})`:'';
- const kicker=hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}${grpTag}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}${grpTag}</p>`;
+ const kicker=hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}${grpTag}</span></div>`:`<p class="onb-kicker">${ICO.lock}<span>Invitation · Code ${esc(inv)}${grpTag}</span></p>`;
  const titleHtml=hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Invitation prête,<br><em>rejoins le salon.</em>';
  const leadTxt=pv?.isGroup?`Tu rejoins le groupe en tant que ${esc(name)} · Jusqu’à ${pv.maxPlayers||10} personnes, chiffré de bout en bout.`:`Tu rejoins en tant que ${esc(name)} · Salon privé chiffré de bout en bout.`;
  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel"><div class="onb-acts"><button class="btn onb-cta" data-a="acceptinvite"${INVITE_BUSY?' disabled':''}>${INVITE_BUSY?'Connexion…':'Accepter et rejoindre'}</button><button class="btn line onb-cta" data-a="cancelinvite"${INVITE_BUSY?' disabled':''}>Plus tard</button></div></section></div></div></div>${iosModalHtml()}`);
@@ -5384,26 +5716,40 @@ function render(){
   app.className='onb-page';
   const inv=PENDING_JOIN,pv=INVITE_PREVIEW;
   const draft=ONB_NAME_DRAFT.trim();
-  const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="link ctr" data-a="installapp" style="color:var(--gold)">Installer sur l’écran d’accueil</button>`:'';
+  const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="onb-install" data-a="installapp">Installer sur l’écran d’accueil</button>`:'';
   const topBar=inviteHeaderBar();
   if(inv&&pv&&!pv.loading&&['full','expired','deleted','not_found','key_required'].includes(pv.status)){
    const u=inviteUnavailableCopy(pv.status,false,pv);
    return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><div class="onb-side"><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section>${installCta}</div></div></div>${iosModalHtml()}`);
   }
   const hostName=inv?(pv?.inviterName||''):'';
-  const grpTag=inv&&pv?.isGroup?` · Groupe (${pv.memberCount||1}/${pv.maxPlayers||10})`:'';
+  const grpTag=inv&&pv?.isGroup?` · ${pv.memberCount||1}/${pv.maxPlayers||10}`:'';
   const kicker=inv
-   ?(hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> t’invite · Code ${esc(inv)}${grpTag}</span></div>`:`<p class="onb-kicker">Invitation · Code ${esc(inv)}${grpTag}</p>`)
+   ?(hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> · ${esc(inv)}${grpTag}</span></div>`:`<p class="onb-kicker">${ICO.lock}<span>${esc(inv)}${grpTag}</span></p>`)
    :'';
   const titleHtml=inv
-   ?(hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Invitation prête,<br><em>rejoins le salon.</em>')
-   :'Discutez et jouez,<br><em>en privé.</em>';
-  const leadTxt=inv?(pv?.isGroup?`Salon de groupe privé (max ${pv.maxPlayers||10} personnes) · Chiffré de bout en bout.`:'Salon privé chiffré de bout en bout · Sans compte.'):'Messages chiffrés, Action ou Vérité et Ludo en duo ou en groupe (jusqu’à 10) · Sans compte.';
+   ?(hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Rejoins<br><em>le salon.</em>')
+   :'Votre espace,<br><em>rien qu’à vous.</em>';
+  const leadTxt=inv
+   ?'Choisis ton prénom pour entrer.'
+   :'Chiffré de bout en bout, sans compte.';
   const tabBody=ONB_TAB==='import'
-   ?`<input id="tcode" class="inp" maxlength="16" placeholder="Code de transfert (12 car.)" style="text-transform:uppercase;letter-spacing:.06em"><button class="btn onb-cta" data-a="usetransfer">Importer</button><p class="onb-note">Code généré depuis les Préférences de l’autre appareil.</p>`
-   :`<div class="onb-field"><button type="button" class="onb-av-pick" data-a="openprofile" aria-label="Choisir une photo de profil" title="Choisir une photo">${renderAvatar(MY_PROFILE,draft||'?',{size:'md',id:'nm-av',cls:draft.length>=2?'on':''})}</button><input id="nm" class="inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(ONB_NAME_DRAFT)}" autocomplete="given-name"></div><button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Continuer'}</button>`;
-  const dismissInv=inv?`<button class="link ctr" data-a="cancelinvite">Ignorer l’invitation</button>`:'';
-  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel"><div class="seg" role="tablist"><button role="tab" aria-selected="${ONB_TAB==='new'}" class="${ONB_TAB==='new'?'on':''}" data-a="onbtab:new">Nouveau</button><button role="tab" aria-selected="${ONB_TAB==='import'}" class="${ONB_TAB==='import'?'on':''}" data-a="onbtab:import">Importer</button></div>${tabBody}</section>${dismissInv}${installCta}</div></div></div>${iosModalHtml()}${profileSheetHtml()}`);
+   ?`<p class="onb-panel-sub">Entre le code généré sur ton autre appareil.</p>
+     <input id="tcode" class="inp onb-code-inp" maxlength="16" placeholder="XXXXXX-YYYYYY" value="${esc(PENDING_TRANSFER)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+     <button class="btn onb-cta" data-a="usetransfer">Restaurer</button>
+     <button type="button" class="onb-scan-link" data-a="scanqr:transfer">${ICO.qr}<span>Scanner un QR</span></button>`
+   :`<div class="onb-field">
+      <button type="button" class="onb-av-pick" data-a="openprofile" aria-label="Choisir une photo de profil" title="Photo de profil">
+       ${renderAvatar(MY_PROFILE,draft||'?',{size:'md',id:'nm-av',cls:draft.length>=2?'on':''})}
+       <span class="onb-av-badge" aria-hidden="true">${ICO.cam}</span>
+      </button>
+      <input id="nm" class="inp onb-name-inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(ONB_NAME_DRAFT)}" autocomplete="given-name">
+     </div>
+     <button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Entrer'}</button>`;
+  const quietLinks=ONB_TAB==='import'
+   ?`<div class="onb-links"><button type="button" class="onb-link" data-a="onbtab:new">Retour</button></div>`
+   :`<div class="onb-links"><button type="button" class="onb-link" data-a="onbtab:import">Importer un compte</button>${!inv?`<span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="scanqr:join">Scanner un QR</button>`:''}${inv?`<span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="cancelinvite">Ignorer</button>`:''}</div>`;
+  return set(`<div class="onb-bg" aria-hidden="true"></div>`+topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel">${tabBody}</section>${quietLinks}${installCta}</div></div></div>${iosModalHtml()}${profileSheetHtml()}`);
  }
  if(!room&&PENDING_JOIN&&!ACCT){resetRelAccent();disposeLudoBoard();disposePoolBoard();return inviteAcceptView()}
  if(!room){resetRelAccent();disposeLudoBoard();disposePoolBoard();resetChatViewport();return ACCT?account():home()}
@@ -5951,8 +6297,8 @@ function home(){
  const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;
  const hasCode=Boolean(String(PENDING_JOIN||'').trim());
  const showTopJoin=hasRooms&&!barAtBottom&&(HOME_JOIN_OPEN||hasCode);
- const inlinePillHtml=`<div class="home-pill is-inline${showTopJoin?' is-open is-editing':''}${hasCode?' has-code':''}" id="home-pill"><button type="button" class="home-pill-trigger" data-a="togglehomejoin" aria-label="Rejoindre avec un code ou un lien" aria-expanded="${showTopJoin?'true':'false'}" title="Rejoindre">${ICO.link}</button><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"${showTopJoin?'':' tabindex="-1"'}><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div>`;
- const bottomJoinHtml=`<div class="home-acts${barAtBottom?' is-movable':''}"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div>`;
+ const inlinePillHtml=`<div class="home-pill is-inline${showTopJoin?' is-open is-editing':''}${hasCode?' has-code':''}" id="home-pill"><button type="button" class="home-pill-trigger" data-a="togglehomejoin" aria-label="Rejoindre avec un code ou un lien" aria-expanded="${showTopJoin?'true':'false'}" title="Rejoindre">${ICO.link}</button><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"${showTopJoin?'':' tabindex="-1"'}><button type="button" class="home-pill-qr" data-a="scanqr:join" aria-label="Scanner un QR code" title="Scanner un QR">${ICO.qr}</button><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div>`;
+ const bottomJoinHtml=`<div class="home-acts${barAtBottom?' is-movable':''}"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-qr" data-a="scanqr:join" aria-label="Scanner un QR code" title="Scanner un QR">${ICO.qr}</button><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div>`;
  const heroHtml=hasRooms
   ?(barAtBottom
    ?`<section class="hero home-hero has-rooms is-bar-bottom"><div class="home-hero-txt"><h1>Tes salons</h1></div></section>`
@@ -6365,7 +6711,7 @@ function membersSheetHtml(){
   subParts.push(isOn?'En ligne':'Hors ligne');
   return `<button type="button" class="row" data-a="viewprof:${esc(p.id)}">${renderAvatar(playerProfile(g,p.id),p.name,{size:'sm',online:isOn})}<span class="nm">${esc(p.name)}<span class="pv">${subParts.join(' · ')}</span></span><span class="chev">›</span></button>`;
  }).join('');
- const invBlock=canMore?`<div class="sheet-row"><span class="sheet-lbl">Inviter d’autres personnes (${maxP-g.players.length} place${maxP-g.players.length>1?'s':''} restante${maxP-g.players.length>1?'s':''}) · Code ${esc(room)}</span><div class="grid2"><button class="btn line sm" data-a="copy">Copier le lien</button><button class="btn sm" data-a="shareinvite">Partager</button></div></div>`:`<p class="mut ctr" style="font-size:12.5px">Le groupe est complet (${g.players.length}/${maxP}).</p>`;
+ const invBlock=canMore?`<div class="sheet-row"><span class="sheet-lbl">Inviter d’autres personnes (${maxP-g.players.length} place${maxP-g.players.length>1?'s':''} restante${maxP-g.players.length>1?'s':''}) · Code ${esc(room)}</span><div class="grid3-qr"><button class="btn line sm" data-a="copy">Copier</button><button class="btn line sm" data-a="showqr:room">${ICO.qr}<span>QR code</span></button><button class="btn sm" data-a="shareinvite">Partager</button></div></div>`:`<p class="mut ctr" style="font-size:12.5px">Le groupe est complet (${g.players.length}/${maxP}).</p>`;
  return `<div class="sheet-bg" data-sheet="members" data-a="cancelmembers"><div class="sheet-card sheet-scroll" data-stop="1" style="gap:12px">
   <span class="sheet-handle" aria-hidden="true"></span>
   <div class="sheet-head"><h2>Membres (${g.players.length}/${maxP})</h2><button class="ibtn" data-a="cancelmembers" aria-label="Fermer">✕</button></div>
@@ -6614,6 +6960,7 @@ function roomSettingsSheetHtml(){
    <button class="row" data-a="exportbook"><span class="nm">Exporter les souvenirs<span class="pv">Document PDF local</span></span><span class="chev">›</span></button>
   </section>
   <section class="glist">
+   ${canMore?`<button class="row" data-a="showqr:room"><span class="nm">QR code d’invitation<span class="pv">Lien secret complet à scanner</span></span><span class="chev">›</span></button>`:''}
    ${canMore?`<button class="row" data-a="shareinvite"><span class="nm">Partager l’invitation</span><span class="chev">›</span></button>`:''}
    <button class="row" data-a="copy"><span class="nm">Copier le lien secret</span><span class="chev">›</span></button>
    ${canInstall?`<button class="row" data-a="installapp"><span class="nm">Installer l’application</span><span class="chev">›</span></button>`:''}
@@ -6917,8 +7264,8 @@ function chat(){
  let lastPoolIdx=-1;for(let i=dispMsgs.length-1;i>=0;i--){if(dispMsgs[i].k==='pool'){lastPoolIdx=i;break}}
  const yd=prev(s.t);let last='',h='';
  if(g.players.length<maxP){
-  const capTxt=grp?`${g.players.length}/${maxP} membres · `:'';
-  h+=`<div class="inv-strip"><span style="display:inline-flex;align-items:center;gap:6px;min-width:0">${relIcon(g.relation||'couple')}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(g.duoName||rel.label)} · ${capTxt}Code <b>${room}</b></span></span><div class="inv-acts"><button class="row-act" data-a="copy">Copier</button><button class="row-act" data-a="shareinvite">Partager</button></div></div>`;
+  const roomLbl=grp?`${g.players.length}/${maxP}`:(g.duoName||rel.label);
+  h+=`<div class="inv-card${INV_OPEN?' is-open':''}"><div class="inv-bar"><button type="button" class="inv-id" data-a="copycode" title="Copier le code"><span class="inv-ico" aria-hidden="true">${relIcon(g.relation||'couple')}</span><span class="inv-lbl">${esc(roomLbl)}</span><span class="inv-sep" aria-hidden="true">·</span><b class="inv-code">${esc(room)}</b></button><button type="button" class="inv-toggle" data-a="toggleinv" aria-expanded="${INV_OPEN}"><span>Inviter</span><span class="inv-chev" aria-hidden="true">›</span></button></div>${INV_OPEN?`<div class="inv-drawer"><button type="button" class="inv-act" data-a="showqr:room">${ICO.qr}<span>QR</span></button><button type="button" class="inv-act" data-a="copy">${ICO.link}<span>Copier</span></button><button type="button" class="inv-act is-gold" data-a="shareinvite">${ICO.share}<span>Partager</span></button></div>`:''}</div>`;
  }
  dispMsgs.forEach((m,idx)=>{
   const d=dayKey(g.tz,new Date(m.ts));
@@ -7217,6 +7564,8 @@ window.__duovaAndroidBack=()=>{
  if(QUEST_ID){QUEST_ID=null;render();return 'handled'}
  if(FILM_OPEN){ACT.cancelfilm();return 'handled'}
  if(LOOK_OPEN){ACT.cancellook();return 'handled'}
+ if(DEL_ACCT_OPEN){ACT.closedeleteacct();return 'handled'}
+ if(QR_SHEET||QR_SCAN){ACT.closeqr();return 'handled'}
  if(PROF_OPEN){ACT.cancelprofile();return 'handled'}
  if(PROF_VIEW_ID){ACT.closeprofcard();return 'handled'}
  if(PROF_INFO_OPEN){ACT.cancelprofinfo();return 'handled'}
@@ -7239,6 +7588,17 @@ window.__duovaOpenRoom=code=>{
  ACT.open(c);
 };
 window.__duovaHandleInviteUrl=raw=>{
+ const tr=parseTransferInput(raw||location.href);
+ if(tr){
+  PENDING_TRANSFER=tr;
+  if(ready&&!LOCKED){
+   if(room){detach(true)}
+   if(!name){ONB_TAB='import';render()}
+   else{ACCT=true;SHOW_SYNC=true;render()}
+   toast('QR de transfert détecté · Touche Importer pour restaurer');
+  }
+  return true;
+ }
  const parsed=parseInviteInput(raw||location.href);
  if(!parsed.code)return false;
  PENDING_JOIN=parsed.code;
@@ -7253,6 +7613,8 @@ window.__duovaHandleInviteUrl=raw=>{
  return true;
 };
 window.addEventListener('hashchange',()=>{
+ const tr=parseTransferInput(location.href);
+ if(tr){window.__duovaHandleInviteUrl(location.href);return}
  const parsed=parseInviteInput(location.href);
  if(parsed.code&&(parsed.code!==PENDING_JOIN||(parsed.key&&parsed.key!==PENDING_KEY))){
   window.__duovaHandleInviteUrl(location.href);
@@ -7269,7 +7631,7 @@ window.__duovaOnOtaReady=build=>{
  }
 };
 window.addEventListener('error',()=>hideSplash(true));
-(()=>{try{ready=true;renderLock();if(!LOCKED){const natRoom=window.DuovaNative?.consumePendingRoom?.();if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else if(natRoom)ACT.open(natRoom);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}if(IS_ANDROID_APK)setTimeout(checkNativeApkUpdate,1500)}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
+(()=>{try{ready=true;renderLock();if(!LOCKED){const natRoom=window.DuovaNative?.consumePendingRoom?.();if(PENDING_TRANSFER){if(!name){ONB_TAB='import';render()}else{ACCT=true;SHOW_SYNC=true;render()}toast('QR de transfert prêt · Touche Importer pour restaurer')}else if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else if(natRoom)ACT.open(natRoom);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}if(IS_ANDROID_APK)setTimeout(checkNativeApkUpdate,1500)}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
 </script>
 </body>
 </html>

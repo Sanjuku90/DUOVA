@@ -243,4 +243,13 @@
     } catch {}
     return false;
   };
+
+  window.DUOVA_REQUEST_ALL_PERMISSIONS = function () {
+    try {
+      if (typeof native.requestAllPermissions === 'function') {
+        return Boolean(native.requestAllPermissions());
+      }
+    } catch {}
+    return false;
+  };
 })();

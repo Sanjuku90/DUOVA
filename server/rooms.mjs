@@ -1431,6 +1431,104 @@ export function registerRoomRoutes(app) {
     return res.json({ ok: true });
   });
 
+  app.delete('/api/account', rateLimit('acct-del', 10, 60000), (req, res) => {
+    const creds = readCallerCreds(req);
+    if (!creds.pid || !isValidSecret(creds.secret)) {
+      return res.status(401).json({ error: 'Identifiants requis.' });
+    }
+    const secretHash = sha256Hex(creds.secret);
+    const transferCode = String(req.body?.transferCode || '')
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, '')
+      .slice(0, 6);
+    const transferAuth = String(req.body?.transferAuth || '').trim();
+    const destroyDuos = req.body?.destroyAllRooms !== false;
+
+    let deletedCount = 0;
+    let leftCount = 0;
+    let dirtyRooms = false;
+    let dirtyAuth = false;
+    let dirtyPush = false;
+    let dirtyFcm = false;
+    let dirtyDeleted = false;
+    let dirtyProfiles = false;
+
+    for (const [code, current] of [...rooms.entries()]) {
+      const auth = roomAuth.get(code);
+      const expected = auth?.members?.[creds.pid];
+      if (!expected || !safeEqualHex(secretHash, expected)) continue;
+
+      const pm = pushSubs.get(code);
+      if (pm && pm[creds.pid]) {
+        delete pm[creds.pid];
+        dirtyPush = true;
+      }
+      const fm = fcmSubs.get(code);
+      if (fm && fm[creds.pid]) {
+        delete fm[creds.pid];
+        dirtyFcm = true;
+      }
+      const pres = presenceState.get(code);
+      if (pres && pres[creds.pid]) {
+        delete pres[creds.pid];
+      }
+
+      const isGrp = normalizeMaxPlayers(current.maxPlayers, 2) > 2;
+      const remainingPlayers = Array.isArray(current.players)
+        ? current.players.filter((p) => p && p.id !== creds.pid)
+        : [];
+
+      if (remainingPlayers.length === 0 || (!isGrp && destroyDuos)) {
+        rooms.delete(code);
+        roomAuth.delete(code);
+        presenceState.delete(code);
+        pushSubs.delete(code);
+        fcmSubs.delete(code);
+        lastTouchSave.delete(code);
+        deletedRooms.set(code, { ts: Date.now(), reason: 'deleted' });
+        broadcast(code, { type: 'deleted', reason: 'deleted' });
+        dirtyRooms = dirtyAuth = dirtyPush = dirtyFcm = dirtyDeleted = true;
+        deletedCount++;
+      } else {
+        current.players = remainingPlayers;
+        if (current.profiles && typeof current.profiles === 'object') delete current.profiles[creds.pid];
+        if (current.limits && typeof current.limits === 'object') delete current.limits[creds.pid];
+        if (current.piquantConsent && typeof current.piquantConsent === 'object') delete current.piquantConsent[creds.pid];
+        if (auth?.members) {
+          delete auth.members[creds.pid];
+          dirtyAuth = true;
+        }
+        current.rev = (Number(current.rev) || 0) + 1;
+        rooms.set(code, current);
+        broadcast(code, { type: 'state', rev: current.rev });
+        dirtyRooms = true;
+        leftCount++;
+      }
+    }
+
+    for (const [tok, tInfo] of [...sseTickets.entries()]) {
+      if (tInfo && tInfo.pid === creds.pid) sseTickets.delete(tok);
+    }
+
+    if (/^[A-Z0-9]{6}$/.test(transferCode) && transferAuth) {
+      const entry = profiles.get(transferCode);
+      if (entry && entry.auth && safeEqualHex(sha256Hex(transferAuth), entry.auth)) {
+        profiles.delete(transferCode);
+        dirtyProfiles = true;
+      }
+    }
+
+    if (dirtyRooms) persistRooms();
+    if (dirtyAuth) persistAuth();
+    if (dirtyPush) persistPush();
+    if (dirtyFcm) persistFcm();
+    if (dirtyDeleted) persistDeleted();
+    if (dirtyProfiles) persistProfiles();
+
+    recordServerEvent('auth', 'account_delete', { pid: creds.pid, deletedCount, leftCount });
+    return res.json({ ok: true, deletedCount, leftCount });
+  });
+
   app.post('/api/rooms/:code/presence', rateLimit('presence', 240, 60000), (req, res) => {
     const code = String(req.params.code || '').toUpperCase();
     const { pid, status } = req.body || {};

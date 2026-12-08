@@ -65,6 +65,11 @@ class DuovaPrefs(context: Context) {
         sp.edit().putBoolean("notifications_enabled", enabled).apply()
     }
 
+    fun hasRequestedStartupPermissions(): Boolean = sp.getBoolean("startup_permissions_requested", false)
+    fun setStartupPermissionsRequested(requested: Boolean) {
+        sp.edit().putBoolean("startup_permissions_requested", requested).apply()
+    }
+
     fun isLiveServiceEnabled(): Boolean = sp.getBoolean("live_service_enabled", false)
     fun setLiveServiceEnabled(enabled: Boolean) {
         sp.edit().putBoolean("live_service_enabled", enabled).apply()
