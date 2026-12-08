@@ -252,4 +252,18 @@
     } catch {}
     return false;
   };
+
+  window.DUOVA_CONSUME_SHARED_MEDIA = function () {
+    try {
+      if (typeof native.consumePendingSharedMediaJson === 'function') {
+        var raw = native.consumePendingSharedMediaJson();
+        var parsed = safeJsonParse(raw, null);
+        if (parsed && typeof parsed.dataUrl === 'string' && parsed.dataUrl.indexOf('data:image/') === 0) {
+          return parsed;
+        }
+      }
+    } catch {}
+    return null;
+  };
 })();
+

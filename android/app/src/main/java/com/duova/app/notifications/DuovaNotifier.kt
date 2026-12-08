@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
 import com.duova.app.MainActivity
 import com.duova.app.R
@@ -31,6 +32,9 @@ object DuovaLiveState {
 object DuovaNotifier {
     const val CHANNEL_ID = "duova_messages"
     const val CHANNEL_SERVICE_ID = "duova_live_service"
+    const val ACTION_QUICK_REPLY = "com.duova.app.ACTION_QUICK_REPLY"
+    const val KEY_TEXT_REPLY = "duova_quick_reply"
+    const val EXTRA_ROOM_CODE = "room_code"
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -90,7 +94,7 @@ object DuovaNotifier {
 
         val cleanTitle = title.ifBlank { "DUOVA" }
         val cleanBody = body.ifBlank { "Nouveau message" }
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_duova)
             .setContentTitle(cleanTitle)
             .setContentText(cleanBody)
@@ -100,8 +104,63 @@ object DuovaNotifier {
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(pi)
-            .build()
 
+        val cleanRoom = roomCode.trim().uppercase()
+        if (Regex("^[A-Z0-9]{5}$").matches(cleanRoom)) {
+            val remoteInput = RemoteInput.Builder(KEY_TEXT_REPLY)
+                .setLabel(context.getString(R.string.notif_reply_hint))
+                .build()
+            val replyIntent = Intent(context, DuovaReplyReceiver::class.java).apply {
+                action = ACTION_QUICK_REPLY
+                putExtra(EXTRA_ROOM_CODE, cleanRoom)
+            }
+            val replyFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val replyPi = PendingIntent.getBroadcast(
+                context,
+                cleanRoom.hashCode() xor 0x51A7,
+                replyIntent,
+                replyFlags
+            )
+            val replyAction = NotificationCompat.Action.Builder(
+                0,
+                context.getString(R.string.notif_reply_label),
+                replyPi
+            )
+                .addRemoteInput(remoteInput)
+                .setAllowGeneratedReplies(true)
+                .build()
+            builder.addAction(replyAction)
+        }
+
+        NotificationManagerCompat.from(context).notify(roomCode.hashCode(), builder.build())
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showReplyStatusNotification(context: Context, roomCode: String, statusText: String) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannel(context)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_ROOM_CODE, roomCode)
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            roomCode.hashCode(),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notif_duova)
+            .setContentTitle("DUOVA")
+            .setContentText(statusText)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
         NotificationManagerCompat.from(context).notify(roomCode.hashCode(), notification)
     }
 

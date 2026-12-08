@@ -118,7 +118,7 @@ let MIRROR_ID=null,MIRROR_DRAFT={self:{},other:{}};
 let QUEST_ID=null,BET_PROOF_ID=null,BET_FORM=false,CAP_FORM=false,CAP_PRESET='1y';
 let FILM_OPEN=false,FILM_SLIDE=0,SIMUL_INT=null,BC_INT=null;
 let REPLY=null,PICK_REACT=null,REC=null,TIMER_INT=null,REC_INT=null,PRES_INT=null,TYPE_TO=null;
-let LAST_TAP={id:null,ts:0},DEL_ASK=null,DEL_SIDE='',DEL_CONFIRM=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='',QR_SHEET=null,QR_SCAN=null,DEL_ACCT_OPEN=false,DEL_ACCT_BUSY=false,DEL_ACCT_DRAFT='',INV_OPEN=false;
+let LAST_TAP={id:null,ts:0},DEL_ASK=null,DEL_SIDE='',DEL_CONFIRM=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='',QR_SHEET=null,QR_SCAN=null,DEL_ACCT_OPEN=false,DEL_ACCT_BUSY=false,DEL_ACCT_DRAFT='',INV_OPEN=false,BACKUP_SHEET=null,BACKUP_BUSY=false,BACKUP_FILE_NAME='',BACKUP_FILE_OBJ=null,ACCT_SECS={},SHARED_MEDIA=null;
 let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EPHEMERAL=null,GAL_TAB='all',STATS_TAB='overview',SHOW_SYNC=false,ONB_TAB='new',ONB_NAME_DRAFT='',INVITE_PREVIEW=null,INVITE_BUSY=false;
 let PENDING_OUTBOX=[];const MUT_CHAINS=new Map();let LAST_TYPING_AT=0,TYPING_LIVE=false,CACHED_VAPID_KEY='',LAST_PUSH_SIG='',RESYNC_TIMER=null;
 let WISH_TAB='todo',WISH_CAT='sortie';
@@ -1455,14 +1455,16 @@ function enter(c,g){
  room=c;G=ensureShape(g);applyRelAccent(G);
  if(window.DuovaNative?.setActiveRoom)try{window.DuovaNative.setActiveRoom(c)}catch{}
  VIEW='chat';SETUP=false;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2};
- LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
- UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
+ LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;INV_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
+ const incomingShared=SHARED_MEDIA;SHARED_MEDIA=null;
+ UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=incomingShared?{type:'img',src:incomingShared.src,once:false,cap:'',dur:0,fromCam:false}:null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
  const l=rooms();if(!l.includes(c))LS.setItem('aov_rooms',JSON.stringify([...l,c]));
  if(!G._compact)cacheSaveRoom(c,G).catch(()=>{});
  else cacheGetRoom(c).then(full=>{if(full&&!full._compact&&room===c)apply(full)});
  syncPushSubscriptions(true);
  if(history.state?.duovaRoom!==c){try{history.pushState({duovaRoom:c},'','/')}catch{}}
  subscribe();render();
+ if(incomingShared){requestAnimationFrame(()=>{renderMediaPreview();syncActionBtn();})}
  if(shouldPushMyProfile(G)){
   mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c,'','',true).catch(()=>{});
  }
@@ -3213,6 +3215,114 @@ const ACT={
  toggleinv(){
   INV_OPEN=!INV_OPEN;
   render();
+ },
+ toggleacctsec(k){
+  if(!k)return;
+  ACCT_SECS[k]=!ACCT_SECS[k];
+  render();
+ },
+ clearshared(){
+  SHARED_MEDIA=null;
+  render();
+ },
+ openbackup(mode){
+  BACKUP_SHEET=mode==='import'?'import':'export';
+  BACKUP_BUSY=false;
+  BACKUP_FILE_NAME='';
+  BACKUP_FILE_OBJ=null;
+  render();
+  if(BACKUP_SHEET==='export')requestAnimationFrame(()=>$('bk-pass')?.focus());
+ },
+ closebackup(){
+  if(BACKUP_BUSY)return;
+  BACKUP_SHEET=null;BACKUP_FILE_NAME='';BACKUP_FILE_OBJ=null;
+  render();
+ },
+ pickbackupfile(){
+  $('fbackup')?.click();
+ },
+ async doexportbackup(){
+  if(BACKUP_BUSY)return;
+  const p1=String($('bk-pass')?.value||'');
+  const p2=String($('bk-pass2')?.value||'');
+  if(p1.length<6)return toast('Minimum 6 caractères pour le mot de passe.');
+  if(p1!==p2)return toast('Les deux mots de passe ne correspondent pas.');
+  BACKUP_BUSY=true;render();
+  try{
+   const payload={
+    id:me,
+    name,
+    psec:PSEC,
+    rooms:rooms(),
+    rkeys:getRKeys(),
+    profile:MY_PROFILE,
+    homeOrder:HOME_ORDER,
+    prefs:{theme:THEME_MODE,design:DESIGN_MODE,discreet:DISCREET_PUSH,privBlur:PRIVACY_BLUR,bubble:BUBBLE_STYLE}
+   };
+   const encrypted=await encryptBackupFile(p1,payload);
+   const jsonStr=JSON.stringify(encrypted,null,2);
+   const blob=new Blob([jsonStr],{type:'application/json'});
+   const stamp=new Date().toISOString().slice(0,10);
+   const fname=`duova-sauvegarde-${stamp}.duova`;
+   let savedNative=false;
+   if(typeof window.DUOVA_NATIVE_DOWNLOAD==='function'){
+    savedNative=await window.DUOVA_NATIVE_DOWNLOAD(blob,fname);
+   }
+   if(!savedNative){
+    const u=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=u;a.download=fname;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),4000);
+   }
+   try{LS.setItem('aov_last_backup',String(Date.now()))}catch{}
+   BACKUP_BUSY=false;BACKUP_SHEET=null;
+   render();
+   toast('Sauvegarde chiffrée exportée');
+  }catch(e){
+   BACKUP_BUSY=false;render();
+   toast(e?.message||'Export impossible');
+  }
+ },
+ async doimportbackup(){
+  if(BACKUP_BUSY)return;
+  if(!BACKUP_FILE_OBJ)return toast('Choisis d’abord un fichier .duova.');
+  const pass=String($('bk-pass')?.value||'');
+  if(!pass)return toast('Entre le mot de passe de la sauvegarde.');
+  BACKUP_BUSY=true;render();
+  try{
+   const d=await decryptBackupFile(pass,BACKUP_FILE_OBJ);
+   if(!d||typeof d.id!=='string'||typeof d.name!=='string')throw new Error('Contenu de sauvegarde invalide.');
+   me=d.id;name=d.name;if(typeof d.psec==='string'&&d.psec.length>=16)PSEC=d.psec;
+   LS.setItem('aov_player_id',me);
+   LS.setItem('aov_name',name);
+   LS.setItem('aov_psec',PSEC);
+   const importedRooms=Array.isArray(d.rooms)?d.rooms.map(c=>String(c||'').trim().toUpperCase()).filter(c=>/^[A-Z0-9]{5}$/.test(c)):[];
+   const merged=[...new Set([...rooms(),...importedRooms])];
+   LS.setItem('aov_rooms',JSON.stringify(merged));
+   const impKeys=d.rkeys&&typeof d.rkeys==='object'?d.rkeys:{};
+   LS.setItem('aov_rkeys',JSON.stringify({...getRKeys(),...impKeys}));
+   if(d.profile&&typeof d.profile==='object'){
+    saveLocalProfile({...MY_PROFILE,...d.profile});
+   }
+   if(Array.isArray(d.homeOrder)){
+    HOME_ORDER=d.homeOrder.filter(x=>typeof x==='string');
+    LS.setItem('aov_room_order',JSON.stringify(HOME_ORDER));
+   }
+   if(d.prefs&&typeof d.prefs==='object'){
+    if(typeof d.prefs.theme==='string'&&['','light','dark'].includes(d.prefs.theme)){THEME_MODE=d.prefs.theme;LS.setItem('aov_theme',THEME_MODE);applyTheme()}
+    if(typeof d.prefs.discreet==='boolean'){DISCREET_PUSH=d.prefs.discreet;LS.setItem('aov_discreet_push',DISCREET_PUSH?'1':'0')}
+    if(typeof d.prefs.privBlur==='boolean'){PRIVACY_BLUR=d.prefs.privBlur;LS.setItem('aov_priv_blur',PRIVACY_BLUR?'1':'0')}
+    if(typeof d.prefs.bubble==='string'&&BUBBLE_STYLES[d.prefs.bubble]){BUBBLE_STYLE=d.prefs.bubble;LS.setItem('aov_bubble_style',BUBBLE_STYLE);applyBubbleStyle()}
+   }
+   BACKUP_BUSY=false;BACKUP_SHEET=null;BACKUP_FILE_NAME='';BACKUP_FILE_OBJ=null;
+   ACCT=false;ONB_TAB='new';ONB_NAME_DRAFT='';
+   clearInviteUrl();
+   toast('Compte, clés et salons restaurés');
+   loadHome();
+  }catch(e){
+   BACKUP_BUSY=false;render();
+   toast(e?.message||'Mot de passe incorrect ou fichier invalide');
+  }
  },
  opendeleteacct(){
   DEL_ACCT_OPEN=true;DEL_ACCT_BUSY=false;DEL_ACCT_DRAFT='';
@@ -4971,6 +5081,26 @@ const endProfDrag=e=>{
 document.addEventListener('pointerup',endProfDrag);
 document.addEventListener('pointercancel',endProfDrag);
 document.addEventListener('change',async e=>{
+ if(e.target.id==='fbackup'){
+  const f=e.target.files?.[0];
+  e.target.value='';
+  if(!f)return;
+  if(f.size>5*1024*1024)return toast('Fichier trop volumineux.');
+  try{
+   const txt=await f.text();
+   const parsed=JSON.parse(txt);
+   if(!parsed||parsed.app!=='duova-backup'||parsed.v!==1||!parsed.salt||!parsed.iv||!parsed.ct){
+    return toast('Ce fichier n’est pas une sauvegarde DUOVA valide.');
+   }
+   BACKUP_FILE_NAME=f.name||'sauvegarde.duova';
+   BACKUP_FILE_OBJ=parsed;
+   render();
+   requestAnimationFrame(()=>$('bk-pass')?.focus());
+  }catch{
+   toast('Fichier de sauvegarde illisible.');
+  }
+  return;
+ }
  if(e.target.id==='fi'||e.target.id==='fmedia'){PICKING_MEDIA=false;clearTimeout(PICK_TO);ACT.mediafile(e.target.files[0]);return}
  if(e.target.id==='fquest'||e.target.id==='fbet'){
   PICKING_MEDIA=false;clearTimeout(PICK_TO);
@@ -5204,6 +5334,19 @@ function account(){
  const acctBanMedia=renderBannerMedia(MY_PROFILE,'Ma bannière de profil');
  const svgBanEdit='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.4"/><path d="M21 16l-4.5-4.5L10 18"/></svg>';
 
+ const themeLbl=THEME_MODE==='dark'?'Sombre':THEME_MODE==='light'?'Clair':'Auto';
+ const lookSummary=`${themeLbl} · ${curBubLbl}`;
+ const notifSummary=np==='granted'?(DISCREET_PUSH?'Discrètes':'Actives'):np==='denied'?'Bloquées':'Désactivées';
+ const privSummary=PIN_HASH?(BIO_ID?'PIN · Biométrie':'PIN actif'):(PRIVACY_BLUR?'Flou actif':'Standard');
+ const lastBkTs=Number(LS.getItem('aov_last_backup')||0);
+ const lastBkTxt=lastBkTs?new Date(lastBkTs).toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):'';
+ const devSummary=lastBkTxt?`Sauv. ${lastBkTxt}`:'QR · Sauvegarde';
+ const svgKey='<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15L19 4M16 7l3 3M14 9l2 2"/></svg>';
+ const openLook=Boolean(ACCT_SECS.look);
+ const openNotif=Boolean(ACCT_SECS.notif);
+ const openPriv=Boolean(ACCT_SECS.priv);
+ const openDev=Boolean(ACCT_SECS.dev||SHOW_SYNC);
+
  set(navTop+offlineBanner()+`
  <section class="acct-hero has-banner" style="--pav-c:${myCol.hex};--pav-hi:${myCol.hi}">
   <div class="acct-banner${acctBanSrc?' has-img':''}">
@@ -5222,41 +5365,92 @@ function account(){
   </div>
  </section>
 
- <div class="gsec"><span class="glabel">Apparence</span><section class="glist acct-list">
-  <div class="row" style="gap:10px">${icoWrap(ICO.sun)}<span class="nm">Thème</span><div class="seg seg3 compact"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div></div>
-  ${IS_ANDROID_APK?'':`<div class="row" style="gap:10px">${icoWrap(svgLayers)}<span class="nm">Interface</span><div class="seg compact"><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Glass</button><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button></div></div>`}
-  <button class="row" data-a="openlook">${icoWrap(ICO.bubble)}<span class="nm">Style des bulles</span><span class="ar-val">${esc(curBubLbl)}</span><span class="chev">›</span></button>
- </section></div>
+ <div class="gsec"><section class="glist acct-list acct-acc">
+  <button type="button" class="row acct-acc-hd${openLook?' is-open':''}" data-a="toggleacctsec:look" aria-expanded="${openLook}">${icoWrap(ICO.sun)}<span class="nm">Apparence</span><span class="ar-val">${esc(lookSummary)}</span><span class="chev acc-chev">›</span></button>
+  ${openLook?`<div class="acct-acc-body">
+   <div class="row" style="gap:10px">${icoWrap(ICO.sun)}<span class="nm">Thème</span><div class="seg seg3 compact"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div></div>
+   ${IS_ANDROID_APK?'':`<div class="row" style="gap:10px">${icoWrap(svgLayers)}<span class="nm">Interface</span><div class="seg compact"><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Glass</button><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button></div></div>`}
+   <button class="row" data-a="openlook">${icoWrap(ICO.bubble)}<span class="nm">Style des bulles</span><span class="ar-val">${esc(curBubLbl)}</span><span class="chev">›</span></button>
+  </div>`:''}
 
- <div class="gsec"><span class="glabel">Notifications</span><section class="glist acct-list">
-  <div class="row">${icoWrap(svgBell)}<span class="nm">Notifications push<span class="pv">${notifSub}</span></span>${notifRight}</div>
-  <div class="row">${icoWrap(svgEye)}<span class="nm">Aperçu discret<span class="pv">Masquer sur l’écran verrouillé</span></span><button class="ios-sw${DISCREET_PUSH?' on':''}" data-a="togglediscreet" role="switch" aria-checked="${DISCREET_PUSH}" aria-label="Aperçu discret"><span></span></button></div>
- </section></div>
+  <button type="button" class="row acct-acc-hd${openNotif?' is-open':''}" data-a="toggleacctsec:notif" aria-expanded="${openNotif}">${icoWrap(svgBell)}<span class="nm">Notifications</span><span class="ar-val">${esc(notifSummary)}</span><span class="chev acc-chev">›</span></button>
+  ${openNotif?`<div class="acct-acc-body">
+   <div class="row">${icoWrap(svgBell)}<span class="nm">Notifications push<span class="pv">${notifSub}</span></span>${notifRight}</div>
+   <div class="row">${icoWrap(svgEye)}<span class="nm">Aperçu discret<span class="pv">Masquer sur l’écran verrouillé</span></span><button class="ios-sw${DISCREET_PUSH?' on':''}" data-a="togglediscreet" role="switch" aria-checked="${DISCREET_PUSH}" aria-label="Aperçu discret"><span></span></button></div>
+  </div>`:''}
 
- <div class="gsec"><span class="glabel">Confidentialité</span><section class="glist acct-list">
-  <div class="row">${icoWrap(svgBlur)}<span class="nm">Écran flouté<span class="pv">Masquer en arrière-plan</span></span><button class="ios-sw${PRIVACY_BLUR?' on':''}" data-a="toggleprivblur" role="switch" aria-checked="${PRIVACY_BLUR}" aria-label="Écran flouté"><span></span></button></div>
-  ${PIN_HASH?`<div class="row">${icoWrap(ICO.lock)}<span class="nm">Code PIN<span class="pv">Actif</span></span><div style="display:flex;gap:12px"><button class="row-act" data-a="locknow">Verrouiller</button><button class="row-act ko" data-a="clearpin">Retirer</button></div></div>`
-   :`<div class="row" style="gap:8px">${icoWrap(ICO.lock)}<span class="row-lbl">Code PIN</span><input id="pininp" class="row-inp" type="password" inputmode="numeric" maxlength="4" placeholder="4 chiffres"><button class="row-act" data-a="setpin">Activer</button></div>`}
-  ${PIN_HASH&&BIO_OK?`<div class="row">${icoWrap(svgBio)}<span class="nm">Face ID / Empreinte</span><button class="ios-sw${BIO_ID?' on':''}" data-a="togglebio" role="switch" aria-checked="${!!BIO_ID}" aria-label="Biométrie"><span></span></button></div>`:''}
-  ${PIN_HASH?`<div class="row">${icoWrap(svgWarn,'ko')}<span class="nm">Effacement d’urgence<span class="pv">Purger après 10 erreurs</span></span><button class="ios-sw${PANIC_WIPE?' on':''}" data-a="togglepanic" role="switch" aria-checked="${PANIC_WIPE}" aria-label="Effacement d’urgence"><span></span></button></div>`:''}
- </section></div>
+  <button type="button" class="row acct-acc-hd${openPriv?' is-open':''}" data-a="toggleacctsec:priv" aria-expanded="${openPriv}">${icoWrap(ICO.lock)}<span class="nm">Confidentialité</span><span class="ar-val">${esc(privSummary)}</span><span class="chev acc-chev">›</span></button>
+  ${openPriv?`<div class="acct-acc-body">
+   <div class="row">${icoWrap(svgBlur)}<span class="nm">Écran flouté<span class="pv">Masquer en arrière-plan</span></span><button class="ios-sw${PRIVACY_BLUR?' on':''}" data-a="toggleprivblur" role="switch" aria-checked="${PRIVACY_BLUR}" aria-label="Écran flouté"><span></span></button></div>
+   ${PIN_HASH?`<div class="row">${icoWrap(ICO.lock)}<span class="nm">Code PIN<span class="pv">Actif</span></span><div style="display:flex;gap:12px"><button class="row-act" data-a="locknow">Verrouiller</button><button class="row-act ko" data-a="clearpin">Retirer</button></div></div>`
+    :`<div class="row" style="gap:8px">${icoWrap(ICO.lock)}<span class="row-lbl">Code PIN</span><input id="pininp" class="row-inp" type="password" inputmode="numeric" maxlength="4" placeholder="4 chiffres"><button class="row-act" data-a="setpin">Activer</button></div>`}
+   ${PIN_HASH&&BIO_OK?`<div class="row">${icoWrap(svgBio)}<span class="nm">Face ID / Empreinte</span><button class="ios-sw${BIO_ID?' on':''}" data-a="togglebio" role="switch" aria-checked="${!!BIO_ID}" aria-label="Biométrie"><span></span></button></div>`:''}
+   ${PIN_HASH?`<div class="row">${icoWrap(svgWarn,'ko')}<span class="nm">Effacement d’urgence<span class="pv">Purger après 10 erreurs</span></span><button class="ios-sw${PANIC_WIPE?' on':''}" data-a="togglepanic" role="switch" aria-checked="${PANIC_WIPE}" aria-label="Effacement d’urgence"><span></span></button></div>`:''}
+  </div>`:''}
 
- <div class="gsec"><span class="glabel">Appareils</span><section class="glist acct-list">
-  <button class="row" data-a="togglesync">${icoWrap(svgPhone)}<span class="nm">Transférer mes duos<span class="pv">Clé chiffrée temporaire (24 h)</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
-  ${syncBody}
-  ${window.DuovaNative?.getServerUrl?`<div class="row" style="gap:8px;flex-wrap:wrap">${icoWrap(ICO.link)}<span class="nm" style="min-width:120px">Serveur DUOVA<span class="pv">Doit correspondre à la PWA/Web</span></span><div class="join-bar" style="width:100%"><input id="srvurl" maxlength="200" placeholder="https://duova.onrender.com" value="${esc(window.DuovaNative.getServerUrl()||location.origin)}"><button class="jbtn" data-a="setserverurl">Sauver</button></div></div>`:''}
-  ${IS_ANDROID_APK&&window.DuovaNative?.requestAllPermissions?`<button class="row" data-a="reqandroidperms">${icoWrap(ICO.shield)}<span class="nm">Autorisations Android<span class="pv">Caméra, micro, médias et notifications</span></span><span class="chev">›</span></button>`:''}
-  ${IS_ANDROID_APK&&NATIVE_APK_UPDATE?`<button class="row" data-a="openapkdl">${icoWrap(svgDl)}<span class="nm">Mise à jour Android v${esc(NATIVE_APK_UPDATE.versionName||'')} disponible<span class="pv">${esc(NATIVE_APK_UPDATE.sizeLabel||'Installer la dernière build APK')}</span></span><span class="chev">›</span></button>`:''}
-  ${!IS_ANDROID_APK?`<div class="row row-split"><a class="row-main-link" href="/download">${icoWrap(svgDl)}<span class="nm">Application Android (APK)<span class="pv">Télécharger &amp; mises à jour automatiques</span></span></a><button type="button" class="row-qr-btn" data-a="showqr:apk" aria-label="Afficher le QR code Android" title="QR code APK">${ICO.qr}<span>QR</span></button></div>`:''}
-  ${canInstall?`<button class="row" data-a="installapp">${icoWrap(svgDl)}<span class="nm">Installer l’application</span><span class="chev">›</span></button>`:''}
+  <button type="button" class="row acct-acc-hd${openDev?' is-open':''}" data-a="toggleacctsec:dev" aria-expanded="${openDev}">${icoWrap(svgPhone)}<span class="nm">Appareils &amp; sauvegarde</span><span class="ar-val">${esc(devSummary)}</span><span class="chev acc-chev">›</span></button>
+  ${openDev?`<div class="acct-acc-body">
+   <div class="row">${icoWrap(svgKey)}<span class="nm">Sauvegarde chiffrée<span class="pv">${lastBkTxt?`Dernière : ${esc(lastBkTxt)} · Fichier .duova`:'Fichier local protégé par mot de passe'}</span></span><div style="display:flex;gap:10px;flex:none"><button type="button" class="row-act" data-a="openbackup:import">Importer</button><button type="button" class="row-act" data-a="openbackup:export">Exporter</button></div></div>
+   <button class="row" data-a="togglesync">${icoWrap(svgPhone)}<span class="nm">Transférer par QR / code<span class="pv">Clé chiffrée temporaire (24 h)</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
+   ${syncBody}
+   ${window.DuovaNative?.getServerUrl?`<div class="row" style="gap:8px;flex-wrap:wrap">${icoWrap(ICO.link)}<span class="nm" style="min-width:120px">Serveur DUOVA</span><div class="join-bar" style="width:100%"><input id="srvurl" maxlength="200" placeholder="https://duova.onrender.com" value="${esc(window.DuovaNative.getServerUrl()||location.origin)}"><button class="jbtn" data-a="setserverurl">Sauver</button></div></div>`:''}
+   ${IS_ANDROID_APK&&window.DuovaNative?.requestAllPermissions?`<button class="row" data-a="reqandroidperms">${icoWrap(ICO.shield)}<span class="nm">Autorisations Android</span><span class="chev">›</span></button>`:''}
+   ${IS_ANDROID_APK&&NATIVE_APK_UPDATE?`<button class="row" data-a="openapkdl">${icoWrap(svgDl)}<span class="nm">Mise à jour v${esc(NATIVE_APK_UPDATE.versionName||'')}</span><span class="chev">›</span></button>`:''}
+   ${!IS_ANDROID_APK?`<div class="row row-split"><a class="row-main-link" href="/download">${icoWrap(svgDl)}<span class="nm">Application Android (APK)</span></a><button type="button" class="row-qr-btn" data-a="showqr:apk" aria-label="Afficher le QR code Android" title="QR code APK">${ICO.qr}<span>QR</span></button></div>`:''}
+   ${canInstall?`<button class="row" data-a="installapp">${icoWrap(svgDl)}<span class="nm">Installer l’application</span><span class="chev">›</span></button>`:''}
+  </div>`:''}
  </section></div>
 
  <div class="gsec"><section class="glist acct-list">
   <button class="row row-danger" data-a="opendeleteacct">${icoWrap(ICO.trash,'ko')}<span class="nm">Supprimer mon compte</span><span class="chev">›</span></button>
  </section></div>
 
- <footer class="acct-foot">${ICO.lock}<span>DUOVA · Chiffré de bout en bout · Sans compte · <a href="/_duova-studio-7k9x" style="color:inherit;text-decoration:underline">Console</a></span></footer>
- ${deleteAccountSheetHtml()}${iosModalHtml()}${lookSheetHtml()}${profileSheetHtml()}${profInfoSheetHtml()}${profCardSheetHtml()}${lightboxHtml()}`);
+ <footer class="acct-foot">${ICO.lock}<span>DUOVA · <a href="/_duova-studio-7k9x" style="color:inherit;text-decoration:underline">Console</a></span></footer>
+ ${backupSheetHtml()}${deleteAccountSheetHtml()}${iosModalHtml()}${lookSheetHtml()}${profileSheetHtml()}${profInfoSheetHtml()}${profCardSheetHtml()}${lightboxHtml()}`);
+}
+
+function backupSheetHtml(){
+ if(!BACKUP_SHEET)return'';
+ const isExp=BACKUP_SHEET==='export';
+ const svgKeyLg='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15L19 4M16 7l3 3M14 9l2 2"/></svg>';
+ if(isExp){
+  return `<div class="sheet-bg" data-sheet="backup" data-a="closebackup"><div class="sheet-card bk-sheet" data-stop="1">
+   <span class="sheet-handle" aria-hidden="true"></span>
+   <button type="button" class="qr-close" data-a="closebackup" aria-label="Fermer"${BACKUP_BUSY?' disabled':''}>${QR_CLOSE_SVG}</button>
+   <div class="bk-ico">${svgKeyLg}</div>
+   <div class="bk-hdr">
+    <h2>Sauvegarde chiffrée</h2>
+    <p>Protège ton profil, tes clés et tes salons dans un fichier <b>.duova</b> hors-ligne.</p>
+   </div>
+   <div class="bk-fields">
+    <input id="bk-pass" class="inp" type="password" placeholder="Mot de passe (6 car. min.)" autocomplete="new-password"${BACKUP_BUSY?' disabled':''}>
+    <input id="bk-pass2" class="inp" type="password" placeholder="Confirmer le mot de passe" autocomplete="new-password"${BACKUP_BUSY?' disabled':''}>
+   </div>
+   <p class="bk-note">Sans ce mot de passe, le fichier est impossible à ouvrir.</p>
+   <div class="bk-acts">
+    <button type="button" class="btn line qr-btn" data-a="closebackup"${BACKUP_BUSY?' disabled':''}>Annuler</button>
+    <button type="button" class="btn qr-btn" data-a="doexportbackup"${BACKUP_BUSY?' disabled':''}>${BACKUP_BUSY?'Chiffrement…':'Télécharger'}</button>
+   </div>
+  </div></div>`;
+ }
+ return `<div class="sheet-bg" data-sheet="backup" data-a="closebackup"><div class="sheet-card bk-sheet" data-stop="1">
+  <span class="sheet-handle" aria-hidden="true"></span>
+  <button type="button" class="qr-close" data-a="closebackup" aria-label="Fermer"${BACKUP_BUSY?' disabled':''}>${QR_CLOSE_SVG}</button>
+  <div class="bk-ico">${svgKeyLg}</div>
+  <div class="bk-hdr">
+   <h2>Restaurer une sauvegarde</h2>
+   <p>Sélectionne ton fichier <b>.duova</b> et entre son mot de passe.</p>
+  </div>
+  <input id="fbackup" type="file" accept=".duova,application/json,.json" hidden>
+  <div class="bk-fields">
+   <button type="button" class="bk-file-btn${BACKUP_FILE_OBJ?' has-file':''}" data-a="pickbackupfile"${BACKUP_BUSY?' disabled':''}>${BACKUP_FILE_OBJ?esc(BACKUP_FILE_NAME):'Choisir un fichier .duova'}</button>
+   <input id="bk-pass" class="inp" type="password" placeholder="Mot de passe de la sauvegarde" autocomplete="current-password"${BACKUP_BUSY?' disabled':''}>
+  </div>
+  <div class="bk-acts">
+   <button type="button" class="btn line qr-btn" data-a="closebackup"${BACKUP_BUSY?' disabled':''}>Annuler</button>
+   <button type="button" class="btn qr-btn" data-a="doimportbackup"${(!BACKUP_FILE_OBJ||BACKUP_BUSY)?' disabled':''}>${BACKUP_BUSY?'Déchiffrement…':'Restaurer'}</button>
+  </div>
+ </div></div>`;
 }
 
 function deleteAccountSheetHtml(){
@@ -5747,9 +5941,9 @@ function render(){
      </div>
      <button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Entrer'}</button>`;
   const quietLinks=ONB_TAB==='import'
-   ?`<div class="onb-links"><button type="button" class="onb-link" data-a="onbtab:new">Retour</button></div>`
+   ?`<div class="onb-links"><button type="button" class="onb-link" data-a="openbackup:import">Fichier .duova</button><span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="onbtab:new">Retour</button></div>`
    :`<div class="onb-links"><button type="button" class="onb-link" data-a="onbtab:import">Importer un compte</button>${!inv?`<span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="scanqr:join">Scanner un QR</button>`:''}${inv?`<span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="cancelinvite">Ignorer</button>`:''}</div>`;
-  return set(`<div class="onb-bg" aria-hidden="true"></div>`+topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel">${tabBody}</section>${quietLinks}${installCta}</div></div></div>${iosModalHtml()}${profileSheetHtml()}`);
+  return set(`<div class="onb-bg" aria-hidden="true"></div>`+topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel">${tabBody}</section>${quietLinks}${installCta}</div></div></div>${backupSheetHtml()}${iosModalHtml()}${profileSheetHtml()}`);
  }
  if(!room&&PENDING_JOIN&&!ACCT){resetRelAccent();disposeLudoBoard();disposePoolBoard();return inviteAcceptView()}
  if(!room){resetRelAccent();disposeLudoBoard();disposePoolBoard();resetChatViewport();return ACCT?account():home()}
@@ -6264,7 +6458,7 @@ function home(){
  if(entries===null){
   listHtml='<div class="duo-empty home-empty"><p class="home-empty-sub">Chargement…</p></div>';
  }else if(!entries.length){
-  listHtml=`<div class="duo-empty home-empty"><div class="home-empty-ico" aria-hidden="true">${ICO.bubble}</div><p class="home-empty-title">Aucun salon pour l’instant</p><p class="home-empty-sub">Crée un duo ou un groupe (jusqu’à 10), ou colle un lien secret en bas.</p></div>`;
+  listHtml=`<div class="duo-empty home-empty"><div class="home-empty-ico" aria-hidden="true">${ICO.bubble}</div><p class="home-empty-title">Aucun salon</p><p class="home-empty-sub">Crée un espace privé ou rejoins-en un.</p></div>`;
  }else{
   listHtml=`<section class="glist home-rooms">${entries.map(([c,g])=>{
    const grp=isGroupRoom(g),maxP=roomMaxPlayers(g),others=g.players.filter(p=>p.id!==me),o=others[0],s=sk(g),m=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','pool','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
@@ -6299,13 +6493,16 @@ function home(){
  const showTopJoin=hasRooms&&!barAtBottom&&(HOME_JOIN_OPEN||hasCode);
  const inlinePillHtml=`<div class="home-pill is-inline${showTopJoin?' is-open is-editing':''}${hasCode?' has-code':''}" id="home-pill"><button type="button" class="home-pill-trigger" data-a="togglehomejoin" aria-label="Rejoindre avec un code ou un lien" aria-expanded="${showTopJoin?'true':'false'}" title="Rejoindre">${ICO.link}</button><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"${showTopJoin?'':' tabindex="-1"'}><button type="button" class="home-pill-qr" data-a="scanqr:join" aria-label="Scanner un QR code" title="Scanner un QR">${ICO.qr}</button><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div>`;
  const bottomJoinHtml=`<div class="home-acts${barAtBottom?' is-movable':''}"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-qr" data-a="scanqr:join" aria-label="Scanner un QR code" title="Scanner un QR">${ICO.qr}</button><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div>`;
+ const sharedBarHtml=SHARED_MEDIA?`<div class="shared-bar"><img class="shared-thumb" src="${esc(SHARED_MEDIA.src)}" alt=""><span class="shared-txt"><b>Photo prête</b><small>Touche un salon pour l’envoyer</small></span><button type="button" class="ibtn" data-a="clearshared" aria-label="Annuler">✕</button></div>`:'';
+ const showEmptyJoin=!hasRooms&&(HOME_JOIN_OPEN||hasCode);
+ const emptyActsHtml=`<div class="home-empty-acts"><button type="button" class="btn onb-cta" data-a="create">Nouveau salon</button>${showEmptyJoin?`<div class="home-pill has-code is-open" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-qr" data-a="scanqr:join" aria-label="Scanner un QR code" title="Scanner un QR">${ICO.qr}</button><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-cta is-join" data-a="join"><span>OK</span></button></div>`:''}<div class="onb-links"><button type="button" class="onb-link" data-a="togglehomejoin">${showEmptyJoin?'Masquer le code':'Rejoindre avec un code'}</button><span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="scanqr:join">Scanner un QR</button></div></div>`;
  const heroHtml=hasRooms
   ?(barAtBottom
    ?`<section class="hero home-hero has-rooms is-bar-bottom"><div class="home-hero-txt"><h1>Tes salons</h1></div></section>`
    :`<section class="hero home-hero has-rooms${showTopJoin?' is-open':''}"><div class="home-hero-txt"><h1>Tes salons</h1></div><div class="home-hero-acts">${inlinePillHtml}<span class="home-hero-create-slot"><button type="button" class="home-pill-cta is-create home-hero-create" data-a="create">${ICO.plus}<span>Nouveau</span></button></span></div></section>`)
-  :`<section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section>`;
- const bottomActsHtml=(!hasRooms||barAtBottom)?bottomJoinHtml:'';
- set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell${hasRooms?' has-rooms':''}">${heroHtml}<div class="home-main">${listHtml}</div>${bottomActsHtml}</div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
+  :`<section class="hero home-hero"><h1>Tes salons</h1></section>`;
+ const bottomActsHtml=!hasRooms?emptyActsHtml:(barAtBottom?bottomJoinHtml:'');
+ set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell${hasRooms?' has-rooms':''}">${heroHtml}${sharedBarHtml}<div class="home-main">${listHtml}</div>${bottomActsHtml}</div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
  const ce=$('code');if(ce&&ce.value.trim())ce.closest('.home-pill')?.classList.add('has-code');
  syncChatViewport();
 }
@@ -7564,6 +7761,7 @@ window.__duovaAndroidBack=()=>{
  if(QUEST_ID){QUEST_ID=null;render();return 'handled'}
  if(FILM_OPEN){ACT.cancelfilm();return 'handled'}
  if(LOOK_OPEN){ACT.cancellook();return 'handled'}
+ if(BACKUP_SHEET){ACT.closebackup();return 'handled'}
  if(DEL_ACCT_OPEN){ACT.closedeleteacct();return 'handled'}
  if(QR_SHEET||QR_SCAN){ACT.closeqr();return 'handled'}
  if(PROF_OPEN){ACT.cancelprofile();return 'handled'}
@@ -7630,8 +7828,25 @@ window.__duovaOnOtaReady=build=>{
   toast('Mise à jour appliquée au prochain chargement');
  }
 };
+window.__duovaReceiveSharedMedia=payload=>{
+ if(!payload||typeof payload.dataUrl!=='string'||!payload.dataUrl.startsWith('data:image/'))return false;
+ if(!name||LOCKED){SHARED_MEDIA={src:payload.dataUrl,name:String(payload.name||'photo.jpg')};return true}
+ if(room&&G){
+  VIEW='chat';
+  PENDING_MEDIA={type:'img',src:payload.dataUrl,once:false,cap:'',dur:0,fromCam:false};
+  render();
+  requestAnimationFrame(()=>{renderMediaPreview();syncActionBtn();});
+  toast('Photo prête à envoyer');
+  return true;
+ }
+ SHARED_MEDIA={src:payload.dataUrl,name:String(payload.name||'photo.jpg')};
+ ACCT=false;
+ if(HOME===null)loadHome();else render();
+ toast('Choisis un salon pour envoyer la photo');
+ return true;
+};
 window.addEventListener('error',()=>hideSplash(true));
-(()=>{try{ready=true;renderLock();if(!LOCKED){const natRoom=window.DuovaNative?.consumePendingRoom?.();if(PENDING_TRANSFER){if(!name){ONB_TAB='import';render()}else{ACCT=true;SHOW_SYNC=true;render()}toast('QR de transfert prêt · Touche Importer pour restaurer')}else if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else if(natRoom)ACT.open(natRoom);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}if(IS_ANDROID_APK)setTimeout(checkNativeApkUpdate,1500)}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
+(()=>{try{ready=true;renderLock();if(!LOCKED){const natRoom=window.DuovaNative?.consumePendingRoom?.();const natShared=window.DUOVA_CONSUME_SHARED_MEDIA?.();if(natShared?.dataUrl)SHARED_MEDIA={src:natShared.dataUrl,name:String(natShared.name||'photo.jpg')};if(PENDING_TRANSFER){if(!name){ONB_TAB='import';render()}else{ACCT=true;SHOW_SYNC=true;render()}toast('QR de transfert prêt · Touche Importer pour restaurer')}else if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else if(natRoom)ACT.open(natRoom);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}if(IS_ANDROID_APK)setTimeout(checkNativeApkUpdate,1500)}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
 </script>
 </body>
 </html>

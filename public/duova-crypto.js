@@ -286,3 +286,92 @@ async function unwrapRoomKeyForCode(code, wrapped) {
   return typeof dec?.k === 'string' ? dec.k : '';
 }
 
+const BACKUP_KDF_ITER = 310000;
+
+async function encryptBackupFile(password, dataObj) {
+  const pass = String(password || '');
+  if (pass.length < 6) {
+    throw new Error('Choisis un mot de passe d’au moins 6 caractères.');
+  }
+  if (!window.crypto?.subtle) {
+    throw new Error('Chiffrement indisponible dans ce navigateur.');
+  }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const base = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode('duova-backup-v1:' + pass),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  const aes = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: BACKUP_KDF_ITER, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt']
+  );
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    aes,
+    new TextEncoder().encode(JSON.stringify(dataObj))
+  );
+  return {
+    app: 'duova-backup',
+    v: 1,
+    kdf: 'PBKDF2-SHA256',
+    iter: BACKUP_KDF_ITER,
+    createdAt: Date.now(),
+    salt: b64Enc(salt),
+    iv: b64Enc(iv),
+    ct: b64Enc(ct),
+  };
+}
+
+async function decryptBackupFile(password, fileObj) {
+  const pass = String(password || '');
+  if (!pass) {
+    throw new Error('Entre le mot de passe de la sauvegarde.');
+  }
+  if (!window.crypto?.subtle) {
+    throw new Error('Déchiffrement indisponible dans ce navigateur.');
+  }
+  if (
+    !fileObj ||
+    typeof fileObj !== 'object' ||
+    fileObj.app !== 'duova-backup' ||
+    fileObj.v !== 1 ||
+    typeof fileObj.salt !== 'string' ||
+    typeof fileObj.iv !== 'string' ||
+    typeof fileObj.ct !== 'string'
+  ) {
+    throw new Error('Fichier de sauvegarde DUOVA invalide.');
+  }
+  const rawIter = Number(fileObj.iter) || BACKUP_KDF_ITER;
+  const iterations = Math.min(1000000, Math.max(100000, Math.floor(rawIter)));
+  const base = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode('duova-backup-v1:' + pass),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  const aes = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: b64Dec(fileObj.salt), iterations, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt']
+  );
+  try {
+    const pt = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64Dec(fileObj.iv) },
+      aes,
+      b64Dec(fileObj.ct)
+    );
+    return JSON.parse(new TextDecoder().decode(pt));
+  } catch {
+    throw new Error('Mot de passe incorrect ou fichier endommagé.');
+  }
+}

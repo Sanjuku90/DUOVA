@@ -7,6 +7,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -49,6 +51,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -77,6 +80,8 @@ class MainActivity : ComponentActivity() {
     private var pendingWebPermissionRequest: PermissionRequest? = null
     @Volatile
     private var pendingOpenRoom: String? = null
+    @Volatile
+    private var pendingSharedMediaJson: String? = null
     private var lastSyncSignature: String = ""
 
     private val backCallback = object : OnBackPressedCallback(true) {
@@ -253,6 +258,7 @@ class MainActivity : ComponentActivity() {
 
         val initialUrl = resolveIntentUrl(intent) ?: "${prefs.getServerUrl()}/"
         extractPendingRoom(intent)?.let { pendingOpenRoom = it }
+        handleSharedImageIntent(intent, deliverImmediately = false)
         webView.loadUrl(initialUrl)
 
         requestAllPermissionsOnLaunchIfNeeded(force = false)
@@ -262,6 +268,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (handleSharedImageIntent(intent, deliverImmediately = true)) {
+            return
+        }
         val url = resolveIntentUrl(intent)
         val roomCode = extractPendingRoom(intent)
         if (!url.isNullOrBlank()) {
@@ -331,6 +340,81 @@ class MainActivity : ComponentActivity() {
     private fun extractPendingRoom(intent: Intent?): String? {
         val raw = intent?.getStringExtra("room_code")?.trim()?.uppercase().orEmpty()
         return if (Regex("^[A-Z0-9]{5}$").matches(raw)) raw else null
+    }
+
+    private fun extractSharedImageUri(intent: Intent?): Uri? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        val mime = intent.type.orEmpty()
+        if (!mime.startsWith("image/", ignoreCase = true)) return null
+        val fromExtra = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        return fromExtra ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+    }
+
+    private fun handleSharedImageIntent(intent: Intent?, deliverImmediately: Boolean): Boolean {
+        val uri = extractSharedImageUri(intent) ?: return false
+        ioScope.launch {
+            val payloadJson = readAndCompressSharedImage(uri) ?: return@launch
+            pendingSharedMediaJson = payloadJson
+            if (::webView.isInitialized) {
+                webView.post {
+                    webView.evaluateJavascript(
+                        "(function(){try{if(window.__duovaReceiveSharedMedia&&window.__duovaReceiveSharedMedia($payloadJson)){window.DuovaNative&&window.DuovaNative.consumePendingSharedMediaJson&&window.DuovaNative.consumePendingSharedMediaJson()}}catch(e){}})()",
+                        null
+                    )
+                }
+            }
+        }
+        return true
+    }
+
+    private fun readAndCompressSharedImage(uri: Uri): String? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            val srcW = bounds.outWidth
+            val srcH = bounds.outHeight
+            if (srcW <= 0 || srcH <= 0) return null
+
+            val maxDim = 1280
+            var sample = 1
+            while (srcW / sample > maxDim * 2 || srcH / sample > maxDim * 2) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val decoded = contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, decodeOpts)
+            } ?: return null
+
+            val scale = minOf(1f, maxDim.toFloat() / maxOf(decoded.width, decoded.height).toFloat())
+            val finalBmp = if (scale < 0.99f) {
+                val tw = (decoded.width * scale).toInt().coerceAtLeast(1)
+                val th = (decoded.height * scale).toInt().coerceAtLeast(1)
+                Bitmap.createScaledBitmap(decoded, tw, th, true).also {
+                    if (it !== decoded) decoded.recycle()
+                }
+            } else {
+                decoded
+            }
+
+            val out = ByteArrayOutputStream()
+            finalBmp.compress(Bitmap.CompressFormat.JPEG, 78, out)
+            finalBmp.recycle()
+            val bytes = out.toByteArray()
+            if (bytes.isEmpty() || bytes.size > 4 * 1024 * 1024) return null
+            val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+            JSONObject()
+                .put("dataUrl", dataUrl)
+                .put("mime", "image/jpeg")
+                .put("name", "photo.jpg")
+                .toString()
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun resolveIntentUrl(intent: Intent?): String? {
@@ -941,6 +1025,13 @@ class MainActivity : ComponentActivity() {
         @JavascriptInterface
         fun openUrl(url: String) {
             openExternalUrl(url)
+        }
+
+        @JavascriptInterface
+        fun consumePendingSharedMediaJson(): String {
+            val raw = pendingSharedMediaJson
+            pendingSharedMediaJson = null
+            return raw.orEmpty()
         }
     }
 
