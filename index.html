@@ -40,7 +40,11 @@
   <p class="splash-tag">À deux, en privé</p>
  </div>
 </div>
-<main id="app"></main>
+<div id="desk-shell" class="desk-shell">
+ <aside id="desk-rail" class="desk-rail" aria-label="Tes salons"></aside>
+ <main id="app"></main>
+</div>
+<div id="global-sheets"></div>
 <div id="vid-overlay" class="vid-overlay"></div>
 <div id="media-prev-overlay" class="mprev-overlay"></div>
 <div id="qr-overlay"></div>
@@ -84,6 +88,9 @@ const JOKERS_OPT=[1,2,3];
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const app=document.getElementById('app');
+const deskShell=document.getElementById('desk-shell');
+const deskRail=document.getElementById('desk-rail');
+const globalSheets=document.getElementById('global-sheets');
 const IN_FRAME=(()=>{try{return window.self!==window.top}catch{return true}})();
 const _MEM_LS=new Map();
 const _RAW_LS=(()=>{try{const s=window.localStorage,k='__duova_t';s.setItem(k,'1');s.removeItem(k);return s}catch{return null}})();
@@ -442,6 +449,8 @@ function renderLock(){
  if(!LOCKED||!PIN_HASH){el.className='lock-overlay';el.innerHTML='';return}
  cancelRec();cancelVid();resetChatViewport();
  app.innerHTML='';EPHEMERAL=null;LIGHTBOX=null;PENDING_MEDIA=null;renderMediaPreview();
+ if(typeof syncDeskRail==='function')syncDeskRail();
+ if(typeof syncGlobalSheets==='function')syncGlobalSheets();
  el.className='lock-overlay on';
  const waitSec=Math.max(0,Math.ceil((PIN_UNTIL-Date.now())/1000));
  const dots=[0,1,2,3].map(i=>`<span class="pin-dot${i<PIN_ENTRY.length?' on':''}"></span>`).join('');
@@ -1364,7 +1373,7 @@ function mut(fn,c=room,joinTok='',keyOverride='',silent=false){
    const g=ensureShape(structuredClone(cur)),rev=g.rev||0,r=fn(g);
    if(r===false)return null;if(typeof r==='string'){if(!silent)toast(r);return null}
    g.rev=rev+1;
-   if(await S.put(c,g,rev,joinTok)){if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;render()}else if(HOME&&HOME[c]){HOME[c]=g}return g}
+   if(await S.put(c,g,rev,joinTok)){if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;if(HOME)HOME[c]=g;render()}else if(HOME&&HOME[c]){HOME[c]=g}return g}
   }if(!silent)toast('Réseau chargé, réessaie.')}catch(e){
    if(e?.deleted){gone(c,Boolean(e.expired));return null}
    if(!silent)toast(e.message||'Synchronisation impossible')
@@ -1404,7 +1413,7 @@ function apply(s){
   if(lastM?.by&&lastM.by!==me&&(PRESENCE[lastM.by]?.status==='typing'||PRESENCE[lastM.by]?.status==='recording')){
    PRESENCE[lastM.by]={status:'online',ts:Date.now()};
   }
-  if(room)cacheSaveRoom(room,G).catch(()=>{});
+  if(room){if(HOME)HOME[room]=G;cacheSaveRoom(room,G).catch(()=>{});}
   if((G.streak?.n||0)>prevSk)celebrate();
   render();
  }
@@ -1451,9 +1460,17 @@ function detach(fromPop=false){
   loadHome();
 }
 function enter(c,g){
+ if(room&&room!==c){
+  sendPresence('offline');
+  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);clearInterval(SIMUL_INT);clearInterval(BC_INT);TIMER_INT=null;PRES_INT=null;SIMUL_INT=null;BC_INT=null};
+  cancelRec();cancelVid();stopAudio();
+ }
  disposeLudoBoard();
  disposePoolBoard();
  room=c;G=ensureShape(g);applyRelAccent(G);
+ if(!HOME)HOME={};
+ HOME[c]=G;
+ ACCT=false;PROF_INFO_OPEN=false;SHOW_SYNC=false;MENU=false;ROOM_SET_OPEN=false;
  if(window.DuovaNative?.setActiveRoom)try{window.DuovaNative.setActiveRoom(c)}catch{}
  VIEW='chat';SETUP=false;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2};
  LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;INV_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
@@ -1463,7 +1480,8 @@ function enter(c,g){
  if(!G._compact)cacheSaveRoom(c,G).catch(()=>{});
  else cacheGetRoom(c).then(full=>{if(full&&!full._compact&&room===c)apply(full)});
  syncPushSubscriptions(true);
- if(history.state?.duovaRoom!==c){try{history.pushState({duovaRoom:c},'','/')}catch{}}
+ if(history.state?.duovaRoom&&history.state.duovaRoom!==c){try{history.replaceState({duovaRoom:c},'','/')}catch{}}
+ else if(history.state?.duovaRoom!==c){try{history.pushState({duovaRoom:c},'','/')}catch{}}
  subscribe();render();
  if(incomingShared){requestAnimationFrame(()=>{renderMediaPreview();syncActionBtn();})}
  if(shouldPushMyProfile(G)){
@@ -1807,20 +1825,25 @@ function finish(g,ok,skip,choiceText,winnerPid=null){
 const $=id=>document.getElementById(id);
 const val=id=>($(id)?.value||'').trim();
 const rooms=()=>{try{return JSON.parse(LS.getItem('aov_rooms')||'[]')}catch{return[]}};
-let HOME=null;
-async function loadHome(){
+let HOME=null,DESK_HOME_LOADING=false;
+function hydrateHomeSyncCache(){
  const syncMap=readAllLocalCacheSync();
  const codeSet=new Set(rooms());
  Object.entries(syncMap).forEach(([c,s])=>{
   if(s?.players?.some(p=>p.id===me)&&getRoomKey(c))codeSet.add(c);
  });
- HOME={};
+ if(!HOME)HOME={};
  for(const c of codeSet){
   if(syncMap[c]?.players?.some(p=>p.id===me))HOME[c]=syncMap[c];
  }
- render();
+ return{syncMap,codeSet};
+}
+async function loadHome(){
+ const {codeSet}=hydrateHomeSyncCache();
+ if(!room)render();
+ else if(isDeskSplit())syncDeskRail();
  const cachedMap=await cacheGetAllRooms();
- if(room)return;
+ if(room&&!isDeskSplit())return;
  Object.entries(cachedMap).forEach(([c,s])=>{
   if(s?.players?.some(p=>p.id===me)&&getRoomKey(c)){
    codeSet.add(c);
@@ -1829,13 +1852,13 @@ async function loadHome(){
  });
  const allCodes=[...codeSet];
  if(allCodes.length!==rooms().length)LS.setItem('aov_rooms',JSON.stringify(allCodes));
- if(Object.keys(cachedMap).length)render();
+ if(Object.keys(cachedMap).length){if(!room)render();else if(isDeskSplit())syncDeskRail();}
  pruneOrphanCaches(codeSet).catch(()=>{});
  const restoreQueue=[];
  const queue=[...allCodes];
  const worker=async()=>{
   while(queue.length){
-   if(room||PAGE_UNLOADING)return;
+   if((room&&!isDeskSplit())||PAGE_UNLOADING)return;
    const c=queue.shift();
    try{
     const s=await S.get(c);
@@ -1857,7 +1880,7 @@ async function loadHome(){
  };
  await Promise.all(Array.from({length:Math.min(2,allCodes.length)},worker));
  for(const c of restoreQueue){
-  if(room||PAGE_UNLOADING)break;
+  if((room&&!isDeskSplit())||PAGE_UNLOADING)break;
   try{
    const rs=await S.restore(c,HOME[c]);
    if(rs)HOME[c]=rs;
@@ -1866,6 +1889,7 @@ async function loadHome(){
   }
  }
  if(!room)render();
+ else if(isDeskSplit())syncDeskRail();
 }
 
 function roomLastActivityTs(g){
@@ -2160,6 +2184,16 @@ const ACT={
  async open(c){
   if(DEL_ASK===c){closeRoomSwipe();return}
   DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;
+  if(room===c){
+   if(ACCT||VIEW!=='chat'){
+    ACCT=false;PROF_INFO_OPEN=false;SHOW_SYNC=false;VIEW='chat';
+    render();
+   }else{
+    syncRoom(c);
+    if(isDeskSplit())$('msg')?.focus();
+   }
+   return;
+  }
   const syncCached=HOME?.[c]||readLocalCacheSync(c);
   if(syncCached){
    enter(c,syncCached);
@@ -2195,11 +2229,12 @@ const ACT={
    if(sp)sp.textContent='Confirmer';
   }else render();
  },
- leaveroom(c){forgetRoom(c);DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;loadHome();toast('Salon retiré de ta liste')},
- async delroom(c){try{await S.del(c);DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;loadHome();toast('Salon supprimé')}catch(e){toast(e.message)}},
+ leaveroom(c){forgetRoom(c);if(HOME)delete HOME[c];DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;if(c===room)detach(true);else loadHome();toast('Salon retiré de ta liste')},
+ async delroom(c){try{await S.del(c);if(HOME)delete HOME[c];DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;if(c===room)detach(true);else loadHome();toast('Salon supprimé')}catch(e){toast(e.message)}},
  leave(){detach()},
  acct(){ACCT=true;PROF_INFO_OPEN=false;SHOW_SYNC=false;TRANSFER_CODE='';render()},
  back(){ACCT=false;PROF_INFO_OPEN=false;SHOW_SYNC=false;render()},
+ focusjoin(){if(!HOME_JOIN_OPEN)ACT.togglehomejoin();else $('code')?.focus()},
  view(v){
   const raw=v||'chat';
   if(['space','wishlist','dates','goals'].includes(raw)){
@@ -4669,12 +4704,13 @@ function endRoomSwipe(cancel=false){
  s.line.style.transform='';
 }
 document.addEventListener('pointerdown',e=>{
- if(room||!name||ACCT||CREATE_OPEN||PROF_OPEN||IOS_GUIDE||(e.button&&e.button!==0))return;
+ const split=isDeskSplit();
+ if((room&&!split)||!name||(!split&&ACCT)||CREATE_OPEN||PROF_OPEN||IOS_GUIDE||(e.button&&e.button!==0))return;
  const row=e.target.closest('.glist.home-rooms .row-wrap[data-room]');
  if(row&&!e.target.closest('.row-tray, .home-desk-acts, input, textarea')){
   const code=row.dataset.room;
   const line=row.querySelector('.row-line');
-  if(line){
+  if(line&&(e.pointerType!=='mouse'||!split)){
    const leftW=row.querySelector('.row-tray-l')?.offsetWidth||82;
    const rightW=row.querySelector('.row-tray-r')?.offsetWidth||82;
    const startOffset=DEL_ASK===code?(DEL_SIDE==='left'?leftW:(DEL_SIDE==='right'?-rightW:0)):0;
@@ -5313,7 +5349,7 @@ function account(){
  const canInstall=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS);
  const duoCount=rooms().length;
  const svgCardEye='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>';
- const navTop=`<header class="top acct-top"><button class="nav-back" data-a="back">‹ Duos</button><span class="top-title">Profil</span><button class="ibtn acct-prev-btn" data-a="viewprof:${esc(me)}" aria-label="Voir ma fiche profil" title="Voir ce que voit mon duo">${svgCardEye}</button></header>`;
+ const navTop=`<header class="top acct-top"><button class="nav-back" data-a="back">${room?'‹ Retour':'‹ Duos'}</button><span class="top-title">Profil</span><button class="ibtn acct-prev-btn" data-a="viewprof:${esc(me)}" aria-label="Voir ma fiche profil" title="Voir ce que voit mon duo">${svgCardEye}</button></header>`;
  const syncBody=SHOW_SYNC?`<div class="row-wrap"><div class="acct-sync-body">
   ${TRANSFER_CODE?`<div class="acct-code-box"><button type="button" class="qr-mini-btn" data-a="showqr:transfer" aria-label="Agrandir le QR code de transfert" title="Agrandir le QR code">${qrSvgHtml(transferUrl(TRANSFER_CODE),'QR code de transfert DUOVA','qr-svg qr-svg-mini')}</button><span class="acct-code-lbl">Scanne ce QR ou saisis le code · Valable 24 h</span><p class="acct-code-val">${esc(TRANSFER_CODE)}</p><div class="acct-code-acts"><button class="btn line sm" data-a="copytransfer">Copier le code</button><button class="btn line sm" data-a="showqr:transfer">Agrandir le QR</button></div></div>`:`<button class="btn line sm" data-a="gentransfer">Générer un QR / code de transfert</button>`}
   <div class="join-bar"><input id="tcode" maxlength="16" placeholder="Code reçu (12 car.)" value="${esc(PENDING_TRANSFER)}" style="text-transform:uppercase"><button class="jbtn-ico" type="button" data-a="scanqr:transfer" aria-label="Scanner un QR de transfert" title="Scanner un QR">${ICO.qr}</button><button class="jbtn" data-a="usetransfer">Importer</button></div>
@@ -5709,7 +5745,7 @@ function mountOverlaySlot(slot,nextHtml){
  }
 }
 let LAST_PAGE_KEY='',PAGE_ANIM_TO=0;
-function currentPageKey(){return `${room||''}:${room?VIEW:(ACCT?'acct':(name?(PENDING_JOIN?'inv':'home'):'onb'))}`}
+function currentPageKey(){return `${room||''}:${ACCT?'acct':(room?VIEW:(name?(PENDING_JOIN?'inv':'home'):'onb'))}`}
 function set(html){
  const pk=currentPageKey(),changed=pk!==LAST_PAGE_KEY;
  LAST_PAGE_KEY=pk;
@@ -5866,7 +5902,12 @@ if(window.visualViewport){
  window.visualViewport.addEventListener('resize',syncChatViewport);
  window.visualViewport.addEventListener('scroll',syncChatViewport);
 }
-window.addEventListener('resize',syncChatViewport);
+let WAS_DESK_SPLIT=window.innerWidth>=860;
+window.addEventListener('resize',()=>{
+ syncChatViewport();
+ const nowSplit=isDeskSplit();
+ if(nowSplit!==WAS_DESK_SPLIT){WAS_DESK_SPLIT=nowSplit;render()}
+});
 window.addEventListener('orientationchange',()=>{FULL_VH=0;scheduleViewportSync()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleViewportSync()});
 window.addEventListener('pageshow',()=>scheduleViewportSync());
@@ -5913,66 +5954,105 @@ function inviteAcceptView(){
  return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel"><div class="onb-acts"><button class="btn onb-cta" data-a="acceptinvite"${INVITE_BUSY?' disabled':''}>${INVITE_BUSY?'Connexion…':'Accepter et rejoindre'}</button><button class="btn line onb-cta" data-a="cancelinvite"${INVITE_BUSY?' disabled':''}>Plus tard</button></div></section></div></div></div>${iosModalHtml()}`);
 }
 
+let LAST_DESK_RAIL_HTML='';
+function isDeskSplit(){
+ return window.innerWidth>=860&&Boolean(ready&&!LOCKED&&name&&!ACCESS_DENIED)&&!(PENDING_JOIN&&!room&&!ACCT);
+}
+function syncGlobalSheets(){
+ if(!globalSheets)return;
+ const extra=(room&&!ACCT&&VIEW!=='chat')?(profileSheetHtml()||profInfoSheetHtml()||profCardSheetHtml()||iosModalHtml()):'';
+ mountOverlaySlot(globalSheets,createSheetHtml()||extra);
+}
+function syncDeskRail(){
+ if(!deskShell||!deskRail)return;
+ const split=isDeskSplit();
+ deskShell.classList.toggle('is-split',split);
+ if(!split){
+  if(deskRail.innerHTML!=='')deskRail.innerHTML='';
+  LAST_DESK_RAIL_HTML='';
+  return;
+ }
+ const built=buildHomeSidebarContent(room||'',true);
+ const html=`${built.headerHtml}${built.shellHtml}`;
+ if(html===LAST_DESK_RAIL_HTML)return;
+ LAST_DESK_RAIL_HTML=html;
+ const st=captureFieldState(deskRail);
+ const mainEl=deskRail.querySelector('.home-main');
+ const prevScroll=mainEl?mainEl.scrollTop:0;
+ deskRail.innerHTML=html;
+ const nextMain=deskRail.querySelector('.home-main');
+ if(nextMain&&prevScroll)nextMain.scrollTop=prevScroll;
+ restoreFieldState(deskRail,st);
+ const ce=deskRail.querySelector('#code');
+ if(ce&&ce.value.trim())ce.closest('.home-pill')?.classList.add('has-code');
+}
+
 function render(){
  if(ROOM_DRAG?.active||BAR_DRAG?.active){DRAG_RENDER_DEFERRED=true;return}
  if(!ready||LOCKED)return;
- if(ACCESS_DENIED){
-  resetChatViewport();
-  app.className='onb-page';
-  return set(`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker" style="color:var(--ko)">Accès restreint</p><h1 class="onb-title">Connexion bloquée</h1><p class="onb-lead">${esc(ACCESS_DENIED)}</p></div></div></div>`);
- }
- if(!name){
-  resetChatViewport();
-  app.className='onb-page';
-  const inv=PENDING_JOIN,pv=INVITE_PREVIEW;
-  const draft=ONB_NAME_DRAFT.trim();
-  const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="onb-install" data-a="installapp">Installer sur l’écran d’accueil</button>`:'';
-  const topBar=inviteHeaderBar();
-  if(inv&&pv&&!pv.loading&&['full','expired','deleted','not_found','key_required'].includes(pv.status)){
-   const u=inviteUnavailableCopy(pv.status,false,pv);
-   return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><div class="onb-side"><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section>${installCta}</div></div></div>${iosModalHtml()}`);
+ try{
+  if(ACCESS_DENIED){
+   resetChatViewport();
+   app.className='onb-page';
+   return set(`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker" style="color:var(--ko)">Accès restreint</p><h1 class="onb-title">Connexion bloquée</h1><p class="onb-lead">${esc(ACCESS_DENIED)}</p></div></div></div>`);
   }
-  const hostName=inv?(pv?.inviterName||''):'';
-  const grpTag=inv&&pv?.isGroup?` · ${pv.memberCount||1}/${pv.maxPlayers||10}`:'';
-  const kicker=inv
-   ?(hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> · ${esc(inv)}${grpTag}</span></div>`:`<p class="onb-kicker">${ICO.lock}<span>${esc(inv)}${grpTag}</span></p>`)
-   :'';
-  const titleHtml=inv
-   ?(hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Rejoins<br><em>le salon.</em>')
-   :'Votre espace,<br><em>rien qu’à vous.</em>';
-  const leadTxt=inv
-   ?'Choisis ton prénom pour entrer.'
-   :'Chiffré de bout en bout, sans compte.';
-  const tabBody=ONB_TAB==='import'
-   ?`<p class="onb-panel-sub">Entre le code généré sur ton autre appareil.</p>
-     <input id="tcode" class="inp onb-code-inp" maxlength="16" placeholder="XXXXXX-YYYYYY" value="${esc(PENDING_TRANSFER)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
-     <button class="btn onb-cta" data-a="usetransfer">Restaurer</button>
-     <button type="button" class="onb-scan-link" data-a="scanqr:transfer">${ICO.qr}<span>Scanner un QR</span></button>`
-   :`<div class="onb-field">
-      <button type="button" class="onb-av-pick" data-a="openprofile" aria-label="Choisir une photo de profil" title="Photo de profil">
-       ${renderAvatar(MY_PROFILE,draft||'?',{size:'md',id:'nm-av',cls:draft.length>=2?'on':''})}
-       <span class="onb-av-badge" aria-hidden="true">${ICO.cam}</span>
-      </button>
-      <input id="nm" class="inp onb-name-inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(ONB_NAME_DRAFT)}" autocomplete="given-name">
-     </div>
-     <button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Entrer'}</button>`;
-  const quietLinks=ONB_TAB==='import'
-   ?`<div class="onb-links"><button type="button" class="onb-link" data-a="openbackup:import">Fichier .duova</button><span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="onbtab:new">Retour</button></div>`
-   :`<div class="onb-links"><button type="button" class="onb-link" data-a="onbtab:import">Importer un compte</button>${!inv?`<span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="scanqr:join">Scanner un QR</button>`:''}${inv?`<span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="cancelinvite">Ignorer</button>`:''}</div>`;
-  return set(`<div class="onb-bg" aria-hidden="true"></div>`+topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel">${tabBody}</section>${quietLinks}${installCta}</div></div></div>${backupSheetHtml()}${iosModalHtml()}${profileSheetHtml()}`);
+  if(!name){
+   resetChatViewport();
+   app.className='onb-page';
+   const inv=PENDING_JOIN,pv=INVITE_PREVIEW;
+   const draft=ONB_NAME_DRAFT.trim();
+   const installCta=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS)?`<button class="onb-install" data-a="installapp">Installer sur l’écran d’accueil</button>`:'';
+   const topBar=inviteHeaderBar();
+   if(inv&&pv&&!pv.loading&&['full','expired','deleted','not_found','key_required'].includes(pv.status)){
+    const u=inviteUnavailableCopy(pv.status,false,pv);
+    return set(topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero"><p class="onb-kicker">Code ${esc(inv)}</p><h1 class="onb-title">${u.title}</h1><p class="onb-lead">${u.lead}</p></div><div class="onb-side"><section class="onb-panel"><button class="btn onb-cta" data-a="cancelinvite">${u.btn}</button></section>${installCta}</div></div></div>${iosModalHtml()}`);
+   }
+   const hostName=inv?(pv?.inviterName||''):'';
+   const grpTag=inv&&pv?.isGroup?` · ${pv.memberCount||1}/${pv.maxPlayers||10}`:'';
+   const kicker=inv
+    ?(hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> · ${esc(inv)}${grpTag}</span></div>`:`<p class="onb-kicker">${ICO.lock}<span>${esc(inv)}${grpTag}</span></p>`)
+    :'';
+   const titleHtml=inv
+    ?(hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Rejoins<br><em>le salon.</em>')
+    :'Votre espace,<br><em>rien qu’à vous.</em>';
+   const leadTxt=inv
+    ?'Choisis ton prénom pour entrer.'
+    :'Chiffré de bout en bout, sans compte.';
+   const tabBody=ONB_TAB==='import'
+    ?`<p class="onb-panel-sub">Entre le code généré sur ton autre appareil.</p>
+      <input id="tcode" class="inp onb-code-inp" maxlength="16" placeholder="XXXXXX-YYYYYY" value="${esc(PENDING_TRANSFER)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+      <button class="btn onb-cta" data-a="usetransfer">Restaurer</button>
+      <button type="button" class="onb-scan-link" data-a="scanqr:transfer">${ICO.qr}<span>Scanner un QR</span></button>`
+    :`<div class="onb-field">
+       <button type="button" class="onb-av-pick" data-a="openprofile" aria-label="Choisir une photo de profil" title="Photo de profil">
+        ${renderAvatar(MY_PROFILE,draft||'?',{size:'md',id:'nm-av',cls:draft.length>=2?'on':''})}
+        <span class="onb-av-badge" aria-hidden="true">${ICO.cam}</span>
+       </button>
+       <input id="nm" class="inp onb-name-inp" maxlength="20" placeholder="Ton prénom ou pseudo" value="${esc(ONB_NAME_DRAFT)}" autocomplete="given-name">
+      </div>
+      <button id="nm-btn" class="btn onb-cta" data-a="setname"${draft.length<2?' disabled':''}>${inv?(hostName?'Rejoindre '+esc(hostName):'Rejoindre'):'Entrer'}</button>`;
+   const quietLinks=ONB_TAB==='import'
+    ?`<div class="onb-links"><button type="button" class="onb-link" data-a="openbackup:import">Fichier .duova</button><span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="onbtab:new">Retour</button></div>`
+    :`<div class="onb-links"><button type="button" class="onb-link" data-a="onbtab:import">Importer un compte</button>${!inv?`<span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="scanqr:join">Scanner un QR</button>`:''}${inv?`<span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="cancelinvite">Ignorer</button>`:''}</div>`;
+   return set(`<div class="onb-bg" aria-hidden="true"></div>`+topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel">${tabBody}</section>${quietLinks}${installCta}</div></div></div>${backupSheetHtml()}${iosModalHtml()}${profileSheetHtml()}`);
+  }
+  if(!room&&PENDING_JOIN&&!ACCT){resetRelAccent();disposeLudoBoard();disposePoolBoard();return inviteAcceptView()}
+  if(ACCT){resetRelAccent();disposeLudoBoard();disposePoolBoard();resetChatViewport();return account()}
+  if(!room){resetRelAccent();disposeLudoBoard();disposePoolBoard();resetChatViewport();return home()}
+  if(G)applyRelAccent(G);
+  if(VIEW!=='ludo')disposeLudoBoard();
+  if(VIEW!=='pool')disposePoolBoard();
+  if(VIEW==='ludo')return ludoView();
+  if(VIEW==='pool')return poolView();
+  if(VIEW==='cards'){resetChatViewport();return cardsView()}
+  if(VIEW==='stats'){resetChatViewport();return statsView()}
+  if(VIEW==='gallery'){resetChatViewport();return galleryView()}
+  if(['space','wishlist','dates','goals','bets','capsules'].includes(VIEW)){resetChatViewport();return spaceView()}
+  chat()
+ }finally{
+  syncDeskRail();
+  syncGlobalSheets();
  }
- if(!room&&PENDING_JOIN&&!ACCT){resetRelAccent();disposeLudoBoard();disposePoolBoard();return inviteAcceptView()}
- if(!room){resetRelAccent();disposeLudoBoard();disposePoolBoard();resetChatViewport();return ACCT?account():home()}
- if(G)applyRelAccent(G);
- if(VIEW!=='ludo')disposeLudoBoard();
- if(VIEW!=='pool')disposePoolBoard();
- if(VIEW==='ludo')return ludoView();
- if(VIEW==='pool')return poolView();
- if(VIEW==='cards'){resetChatViewport();return cardsView()}
- if(VIEW==='stats'){resetChatViewport();return statsView()}
- if(VIEW==='gallery'){resetChatViewport();return galleryView()}
- if(['space','wishlist','dates','goals','bets','capsules'].includes(VIEW)){resetChatViewport();return spaceView()}
- chat()
 }
 
 let LUDO_BOARD=null,LUDO_HOST=null,LUDO_LAST_SEQ=-1,LUDO_LOCAL_SEQ=-1,LUDO_BUSY=false,LUDO_ROLLING=false,LUDO_SPINNING=false,LUDO_ROLL_FACE=null,LUDO_ROLL_TIMER=0,LUDO_ROLL_END_TIMER=0,LUDO_PENDING_ANIM=null,LUDO_RESET_ASK=false,LUDO_OPTIMISTIC_GAME=null,LUDO_MUT_PENDING=false,LUDO_ANIM_PENDING=false;
@@ -6450,8 +6530,7 @@ function poolView(){
  }
 }
 
-function home(){
- resetRelAccent();
+function buildHomeSidebarContent(activeCode='',forceTopBar=false){
  const byRecent=(a,b)=>(roomLastActivityTs(b[1])-roomLastActivityTs(a[1]))||((b[1]?.rev||0)-(a[1]?.rev||0));
  let entries=null;
  if(HOME!==null){
@@ -6468,8 +6547,7 @@ function home(){
   }
  }
  const hasRooms=Boolean(entries&&entries.length);
- const barAtBottom=hasRooms&&HOME_BAR_POS==='bottom';
- app.className=hasRooms?(barAtBottom?'home-page has-rooms bar-bottom':'home-page has-rooms'):'home-page';
+ const barAtBottom=hasRooms&&!forceTopBar&&HOME_BAR_POS==='bottom';
  let listHtml='';
  if(entries===null){
   listHtml='<div class="duo-empty home-empty"><p class="home-empty-sub">Chargement…</p></div>';
@@ -6485,6 +6563,7 @@ function home(){
    const openSide=DEL_ASK===c?DEL_SIDE:'';
    const isL=openSide==='left',isR=openSide==='right';
    const isConfirmDel=DEL_CONFIRM===c;
+   const isActive=activeCode&&activeCode===c;
    const trayLW=82,trayRW=82;
    const trayLHtml=`<div class="row-tray row-tray-l" aria-hidden="${isL?'false':'true'}"><button type="button" class="row-act-tile is-copy" data-a="copy:${c}" tabindex="${isL?0:-1}"><span class="row-act-circ">${ICO.link}</span><span class="row-act-lbl">Copier</span></button></div>`;
    const trayRHtml=`<div class="row-tray row-tray-r" aria-hidden="${isR?'false':'true'}"><button type="button" class="row-act-tile is-del${isConfirmDel?' is-confirm':''}" data-a="${isConfirmDel?`delroom:${c}`:`armdelroom:${c}`}" tabindex="${isR?0:-1}"><span class="row-act-circ">${ICO.trash}</span><span class="row-act-lbl">${isConfirmDel?'Confirmer':'Supprimer'}</span></button></div>`;
@@ -6501,7 +6580,7 @@ function home(){
    const avHtml=grp
     ?`<span class="gstack-home">${(others.length?others:g.players).slice(0,2).map(pl=>renderAvatar(playerProfile(g,pl.id),pl.name,{size:'xs'})).join('')}</span>`
     :renderAvatar(o?playerProfile(g,o.id):null,g.duoName||o?.name,{size:'md'});
-   return `<div class="row-wrap${isL?' is-open-left-tray':''}${isR?' is-open-right-tray':''}" data-room="${c}" style="--tray-l:${trayLW}px;--tray-r:${trayRW}px">${trayLHtml}${trayRHtml}<div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${metaHtml}</button><div class="home-desk-acts" aria-label="Actions du salon"><button type="button" class="home-desk-btn" data-a="copy:${c}" title="Copier le lien d’invitation" aria-label="Copier le lien">${ICO.link}</button><button type="button" class="home-desk-btn is-del" data-a="armdelroom:${c}" title="Supprimer le salon" aria-label="Supprimer le salon">${ICO.trash}</button></div></div></div>`;
+   return `<div class="row-wrap${isActive?' is-active':''}${isL?' is-open-left-tray':''}${isR?' is-open-right-tray':''}" data-room="${c}" style="--tray-l:${trayLW}px;--tray-r:${trayRW}px">${trayLHtml}${trayRHtml}<div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${metaHtml}</button><div class="home-desk-acts" aria-label="Actions du salon"><button type="button" class="home-desk-btn" data-a="copy:${c}" title="Copier le lien d’invitation" aria-label="Copier le lien">${ICO.link}</button><button type="button" class="home-desk-btn is-del" data-a="armdelroom:${c}" title="Supprimer le salon" aria-label="Supprimer le salon">${ICO.trash}</button></div></div></div>`;
   }).join('')}</section>${HOME_ORDER.length&&entries.length>1?'<div class="home-list-foot"><button type="button" class="home-reset-order" data-a="resetroomorder">Réorganiser par récent</button></div>':''}`;
  }
  const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;
@@ -6516,7 +6595,21 @@ function home(){
    :`<section class="hero home-hero has-rooms${showTopJoin?' is-open':''}"><div class="home-hero-txt"><h1>Tes salons</h1></div><div class="home-hero-acts">${inlinePillHtml}<span class="home-hero-create-slot"><button type="button" class="home-pill-cta is-create home-hero-create" data-a="create">${ICO.plus}<span>Nouveau</span></button></span></div></section>`)
   :`<section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section>`;
  const bottomActsHtml=(!hasRooms||barAtBottom)?bottomJoinHtml:'';
- set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell${hasRooms?' has-rooms':''}">${heroHtml}${sharedBarHtml}<div class="home-main">${listHtml}</div>${bottomActsHtml}</div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
+ return{hasRooms,barAtBottom,headerHtml:hdr('',true,topRight),shellHtml:`<div class="home-shell${hasRooms?' has-rooms':''}">${heroHtml}${sharedBarHtml}<div class="home-main">${listHtml}</div>${bottomActsHtml}</div>`};
+}
+
+function home(){
+ resetRelAccent();
+ if(isDeskSplit()){
+  const hasRooms=Boolean(HOME&&Object.keys(HOME).length);
+  app.className='desk-empty-pane';
+  set(offlineBanner()+`<div class="desk-empty-wrap"><div class="desk-empty-card"><div class="desk-empty-mark">${LOGO}</div><h1 class="desk-empty-title">${hasRooms?'Choisis un salon':'Aucun salon pour l’instant'}</h1><p class="desk-empty-sub">${hasRooms?'Sélectionne une conversation à gauche pour discuter ou lancer une partie.':'Crée un duo ou un groupe chiffré de bout en bout, ou rejoins avec un lien secret.'}</p><div class="desk-empty-acts"><button type="button" class="btn" data-a="create">${ICO.plus} <span>Nouveau salon</span></button>${hasRooms?'<button type="button" class="btn line" data-a="focusjoin">Rejoindre avec un code</button>':''}</div></div></div>${iosModalHtml()}${profileSheetHtml()}`);
+  syncChatViewport();
+  return;
+ }
+ const built=buildHomeSidebarContent('',false);
+ app.className=built.hasRooms?(built.barAtBottom?'home-page has-rooms bar-bottom':'home-page has-rooms'):'home-page';
+ set(built.headerHtml+offlineBanner()+built.shellHtml+iosModalHtml()+profileSheetHtml());
  const ce=$('code');if(ce&&ce.value.trim())ce.closest('.home-pill')?.classList.add('has-code');
  syncChatViewport();
 }
