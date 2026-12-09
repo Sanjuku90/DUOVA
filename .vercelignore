@@ -1,0 +1,13 @@
+.git
+.github
+.agents
+agent
+data
+docs
+test
+walkthrough.md
+skills-lock.json
+android/app/src
+android/build
+android/.gradle
+public/assets/aistudio

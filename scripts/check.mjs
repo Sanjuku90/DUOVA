@@ -30,7 +30,7 @@ if (/\son(click|change|input|submit|load)=/i.test(html)) {
 }
 
 // 2. Cartes, télémétrie, console, serveur et modules serveur
-const jsTargets = ['server.js', 'public/cards.js', 'public/duova-qr.js', 'public/duova-telemetry.js', 'public/duova-native.js', 'public/duova-export.js', 'public/apk-dl/download.js', 'console/admin.js'];
+const jsTargets = ['server.js', 'api/index.js', 'public/cards.js', 'public/duova-qr.js', 'public/duova-telemetry.js', 'public/duova-native.js', 'public/duova-export.js', 'public/apk-dl/download.js', 'console/admin.js'];
 const serverDir = path.join(root, 'server');
 if (fs.existsSync(serverDir)) {
   for (const name of fs.readdirSync(serverDir)) {
@@ -42,12 +42,15 @@ for (const rel of jsTargets) {
   if (res.status !== 0) fail(`${rel} : ${(res.stderr || res.stdout || 'erreur de syntaxe').trim()}`);
 }
 
-// 3. Service worker et manifeste
+// 3. Service worker, manifeste et vercel.json
 try { new vm.Script(read('public/sw.js'), { filename: 'sw.js' }); } catch (e) { fail(`sw.js : ${e.message}`); }
 let manifest = {};
 try { manifest = JSON.parse(read('public/manifest.webmanifest')); } catch (e) { fail(`manifest : ${e.message}`); }
 for (const icon of manifest.icons || []) {
   if (!fs.existsSync(path.join(root, 'public', icon.src))) fail(`Icône du manifeste introuvable : ${icon.src}`);
+}
+if (fs.existsSync(path.join(root, 'vercel.json'))) {
+  try { JSON.parse(read('vercel.json')); } catch (e) { fail(`vercel.json : ${e.message}`); }
 }
 const shell = read('public/sw.js').match(/SHELL_ASSETS\s*=\s*\[([\s\S]*?)\]/);
 for (const [, p] of (shell?.[1] || '').matchAll(/'([^']+)'/g)) {
