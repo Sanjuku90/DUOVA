@@ -5921,13 +5921,16 @@ function render(){
   const grpTag=inv&&pv?.isGroup?` · ${pv.memberCount||1}/${pv.maxPlayers||10}`:'';
   const kicker=inv
    ?(hostName?`<div class="onb-inviter"><span class="av">${ini(hostName)}</span><span><b>${esc(hostName)}</b> · ${esc(inv)}${grpTag}</span></div>`:`<p class="onb-kicker">${ICO.lock}<span>${esc(inv)}${grpTag}</span></p>`)
-   :'';
+   :`<p class="onb-kicker">${ICO.lock}<span>Salon privé · Chiffrement E2EE</span></p>`;
   const titleHtml=inv
    ?(hostName?`${esc(hostName)} t’attend<br><em>en privé.</em>`:'Rejoins<br><em>le salon.</em>')
    :'Votre espace,<br><em>rien qu’à vous.</em>';
   const leadTxt=inv
    ?'Choisis ton prénom pour entrer.'
    :'Chiffré de bout en bout, sans compte.';
+  const pillarsHtml=!inv
+   ?`<div class="onb-pillars"><div class="onb-pillar"><span class="onb-p-ico" aria-hidden="true">${ICO.shield}</span><span><b>Zéro trace</b><small>Chiffré de bout en bout</small></span></div><div class="onb-pillar"><span class="onb-p-ico" aria-hidden="true">${ICO.cards}</span><span><b>Jeux &amp; défis</b><small>Cartes, Ludo &amp; Billard</small></span></div><div class="onb-pillar"><span class="onb-p-ico" aria-hidden="true">${ICO.lock}</span><span><b>Sans compte</b><small>Lien secret à partager</small></span></div></div>`
+   :'';
   const tabBody=ONB_TAB==='import'
    ?`<p class="onb-panel-sub">Entre le code généré sur ton autre appareil.</p>
      <input id="tcode" class="inp onb-code-inp" maxlength="16" placeholder="XXXXXX-YYYYYY" value="${esc(PENDING_TRANSFER)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
@@ -5944,7 +5947,7 @@ function render(){
   const quietLinks=ONB_TAB==='import'
    ?`<div class="onb-links"><button type="button" class="onb-link" data-a="openbackup:import">Fichier .duova</button><span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="onbtab:new">Retour</button></div>`
    :`<div class="onb-links"><button type="button" class="onb-link" data-a="onbtab:import">Importer un compte</button>${!inv?`<span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="scanqr:join">Scanner un QR</button>`:''}${inv?`<span class="onb-dot" aria-hidden="true">·</span><button type="button" class="onb-link" data-a="cancelinvite">Ignorer</button>`:''}</div>`;
-  return set(`<div class="onb-bg" aria-hidden="true"></div>`+topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p></div><div class="onb-side"><section class="onb-panel">${tabBody}</section>${quietLinks}${installCta}</div></div></div>${backupSheetHtml()}${iosModalHtml()}${profileSheetHtml()}`);
+  return set(`<div class="onb-bg" aria-hidden="true"></div>`+topBar+offlineBanner()+`<div class="onb-wrap"><div class="onb-shell"><div class="onb-hero">${kicker}<h1 class="onb-title">${titleHtml}</h1><p class="onb-lead">${leadTxt}</p>${pillarsHtml}</div><div class="onb-side"><section class="onb-panel">${tabBody}</section>${quietLinks}${installCta}</div></div></div>${backupSheetHtml()}${iosModalHtml()}${profileSheetHtml()}`);
  }
  if(!room&&PENDING_JOIN&&!ACCT){resetRelAccent();disposeLudoBoard();disposePoolBoard();return inviteAcceptView()}
  if(!room){resetRelAccent();disposeLudoBoard();disposePoolBoard();resetChatViewport();return ACCT?account():home()}
