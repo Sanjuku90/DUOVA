@@ -84,8 +84,10 @@ const savedName = (() => {
   try { return (localStorage.getItem('aov_name') || '').trim(); } catch { return ''; }
 })();
 const IS_ANDROID_APK = Boolean(window.DuovaNative);
+const IS_IOS = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+const ALLOW_CLASSIC = IS_IOS && !IS_ANDROID_APK;
 const savedDesign = (() => {
-  if (IS_ANDROID_APK) return 'glass';
+  if (!ALLOW_CLASSIC) return 'glass';
   try { return localStorage.getItem('aov_design') === 'classic' ? 'classic' : 'glass'; } catch { return 'glass'; }
 })();
 document.documentElement.dataset.design = savedDesign;

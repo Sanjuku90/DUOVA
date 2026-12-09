@@ -128,8 +128,10 @@ let UNREAD_BELOW=0,LAST_MSG_COUNT=0,PULSE_UNTIL=0,LAST_PULSE_SENT=0;
 let PRIVACY_BLUR=LS.getItem('aov_priv_blur')!=='0';
 let THEME_MODE=LS.getItem('aov_theme')||'';
 const IS_ANDROID_APK=Boolean(window.DuovaNative);
+const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'');
+const ALLOW_CLASSIC=IS_IOS&&!IS_ANDROID_APK;
 if(LS.getItem('aov_design_v')!=='2'){LS.removeItem('aov_design');LS.setItem('aov_design_v','2')}
-let DESIGN_MODE=IS_ANDROID_APK?'glass':(LS.getItem('aov_design')==='classic'?'classic':'glass');
+let DESIGN_MODE=!ALLOW_CLASSIC?'glass':(LS.getItem('aov_design')==='classic'?'classic':'glass');
 const BUBBLE_STYLES={
  classic:{label:'Épuré'},
  virgule:{label:'Virgule'},
@@ -410,7 +412,6 @@ let LOCKED=!!PIN_HASH,PIN_ENTRY='',PIN_ERR=false,HIDDEN_AT=0,BIO_BUSY=false,PICK
 let PRESENCE={};
 let AUD={id:null,el:null,playing:false,cur:0,dur:0,seekRatio:null,rate:1};
 let PWA_PROMPT=null,PWA_INSTALLED=Boolean(window.DuovaNative||window.matchMedia?.('(display-mode: standalone)')?.matches||window.navigator?.standalone===true);
-const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'');
 if(window.isSecureContext&&window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable){
  PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(ok=>{BIO_OK=!!ok;if(ready){renderLock();if(ACCT&&!room)render()}}).catch(()=>{});
 }
@@ -421,7 +422,7 @@ function syncMetaThemeColor(){
  if(window.DuovaNative?.setSystemTheme)try{window.DuovaNative.setSystemTheme(isDark,col)}catch{}
 }
 function applyDesign(mode){
- DESIGN_MODE=IS_ANDROID_APK?'glass':(mode==='classic'?'classic':'glass');
+ DESIGN_MODE=!ALLOW_CLASSIC?'glass':(mode==='classic'?'classic':'glass');
  LS.setItem('aov_design',DESIGN_MODE);
  document.documentElement.dataset.design=DESIGN_MODE;
  syncMetaThemeColor();
@@ -2185,6 +2186,7 @@ const ACT={
  },
  armdelroom(c){
   DEL_ASK=c;DEL_SIDE='right';DEL_CONFIRM=c;
+  syncRoomSwipeDom();
   const btn=document.querySelector(`.row-wrap[data-room="${c}"] .row-act-tile.is-del`);
   if(btn){
    btn.classList.add('is-confirm');
@@ -2726,7 +2728,7 @@ const ACT={
  },
  togglesync(){SHOW_SYNC=!SHOW_SYNC;render()},
  setui(t){applyTheme(t);window.DUOVA_TELEMETRY?.track('theme_change',{theme:THEME_MODE||'auto'},'ui','info');render()},
- setdesign(d){if(IS_ANDROID_APK)return;applyDesign(d);window.DUOVA_TELEMETRY?.track('design_change',{design:DESIGN_MODE},'ui','info');render()},
+ setdesign(d){if(!ALLOW_CLASSIC)return;applyDesign(d);window.DUOVA_TELEMETRY?.track('design_change',{design:DESIGN_MODE},'ui','info');render()},
  openlook(){MENU=false;ROOM_SET_OPEN=false;LOOK_DRAFT=room&&G?getBubbleStyle(G):BUBBLE_STYLE;LOOK_OPEN=true;render()},
  cancellook(){LOOK_OPEN=false;if(room&&VIEW==='chat')renderChatSheets();else render()},
  setlookbubble(b){
@@ -4669,7 +4671,7 @@ function endRoomSwipe(cancel=false){
 document.addEventListener('pointerdown',e=>{
  if(room||!name||ACCT||CREATE_OPEN||PROF_OPEN||IOS_GUIDE||(e.button&&e.button!==0))return;
  const row=e.target.closest('.glist.home-rooms .row-wrap[data-room]');
- if(row&&!e.target.closest('.row-tray, input, textarea')){
+ if(row&&!e.target.closest('.row-tray, .home-desk-acts, input, textarea')){
   const code=row.dataset.room;
   const line=row.querySelector('.row-line');
   if(line){
@@ -5306,6 +5308,7 @@ function profInfoSheetHtml(){
 }
 
 function account(){
+ app.className='acct-page';
  const np='Notification' in window?Notification.permission:'x';
  const canInstall=!PWA_INSTALLED&&(PWA_PROMPT||IS_IOS);
  const duoCount=rooms().length;
@@ -5348,64 +5351,70 @@ function account(){
  const openDev=Boolean(ACCT_SECS.dev||SHOW_SYNC);
 
  set(navTop+offlineBanner()+`
- <section class="acct-hero has-banner" style="--pav-c:${myCol.hex};--pav-hi:${myCol.hi}">
-  <div class="acct-banner${acctBanSrc?' has-img':''}">
-   ${acctBanMedia}
-   <button type="button" class="acct-ban-btn" data-a="openprofile:banner" aria-label="Modifier la bannière">${svgBanEdit}<span>${acctBanSrc?'Bannière':'+ Bannière'}</span></button>
+ <div class="acct-layout">
+  <div class="acct-col-hero">
+   <section class="acct-hero has-banner" style="--pav-c:${myCol.hex};--pav-hi:${myCol.hi}">
+    <div class="acct-banner${acctBanSrc?' has-img':''}">
+     ${acctBanMedia}
+     <button type="button" class="acct-ban-btn" data-a="openprofile:banner" aria-label="Modifier la bannière">${svgBanEdit}<span>${acctBanSrc?'Bannière':'+ Bannière'}</span></button>
+    </div>
+    <button type="button" class="acct-av-btn" data-a="openprofile" aria-label="Modifier la photo de profil">
+     ${renderAvatar(MY_PROFILE,name||'?',{size:'acct',online:true})}
+     <span class="acct-av-edit" aria-hidden="true">${ICO.cam}</span>
+    </button>
+    <h1 class="acct-name">${esc(name||'Ton profil')}</h1>
+    <p class="acct-sub">${heroSub}</p>
+    <div class="acct-hero-acts">
+     <button type="button" class="acct-pill" data-a="openprofile">Modifier le profil</button>
+     <button type="button" class="acct-pill ghost" data-a="openprofinfo">Nom &amp; statut</button>
+    </div>
+   </section>
   </div>
-  <button type="button" class="acct-av-btn" data-a="openprofile" aria-label="Modifier la photo de profil">
-   ${renderAvatar(MY_PROFILE,name||'?',{size:'acct',online:true})}
-   <span class="acct-av-edit" aria-hidden="true">${ICO.cam}</span>
-  </button>
-  <h1 class="acct-name">${esc(name||'Ton profil')}</h1>
-  <p class="acct-sub">${heroSub}</p>
-  <div class="acct-hero-acts">
-   <button type="button" class="acct-pill" data-a="openprofile">Modifier le profil</button>
-   <button type="button" class="acct-pill ghost" data-a="openprofinfo">Nom &amp; statut</button>
+
+  <div class="acct-col-sets">
+   <div class="gsec"><section class="glist acct-list acct-acc">
+    <button type="button" class="row acct-acc-hd${openLook?' is-open':''}" data-a="toggleacctsec:look" aria-expanded="${openLook}">${icoWrap(ICO.sun)}<span class="nm">Apparence</span><span class="ar-val">${esc(lookSummary)}</span><span class="chev acc-chev">›</span></button>
+    ${openLook?`<div class="acct-acc-body">
+     <div class="row" style="gap:10px">${icoWrap(ICO.sun)}<span class="nm">Thème</span><div class="seg seg3 compact"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div></div>
+     ${ALLOW_CLASSIC?`<div class="row" style="gap:10px">${icoWrap(svgLayers)}<span class="nm">Interface</span><div class="seg compact"><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Glass</button><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button></div></div>`:''}
+     <button class="row" data-a="openlook">${icoWrap(ICO.bubble)}<span class="nm">Style des bulles</span><span class="ar-val">${esc(curBubLbl)}</span><span class="chev">›</span></button>
+    </div>`:''}
+
+    <button type="button" class="row acct-acc-hd${openNotif?' is-open':''}" data-a="toggleacctsec:notif" aria-expanded="${openNotif}">${icoWrap(svgBell)}<span class="nm">Notifications</span><span class="ar-val">${esc(notifSummary)}</span><span class="chev acc-chev">›</span></button>
+    ${openNotif?`<div class="acct-acc-body">
+     <div class="row">${icoWrap(svgBell)}<span class="nm">Notifications push<span class="pv">${notifSub}</span></span>${notifRight}</div>
+     <div class="row">${icoWrap(svgEye)}<span class="nm">Aperçu discret<span class="pv">Masquer sur l’écran verrouillé</span></span><button class="ios-sw${DISCREET_PUSH?' on':''}" data-a="togglediscreet" role="switch" aria-checked="${DISCREET_PUSH}" aria-label="Aperçu discret"><span></span></button></div>
+    </div>`:''}
+
+    <button type="button" class="row acct-acc-hd${openPriv?' is-open':''}" data-a="toggleacctsec:priv" aria-expanded="${openPriv}">${icoWrap(ICO.lock)}<span class="nm">Confidentialité</span><span class="ar-val">${esc(privSummary)}</span><span class="chev acc-chev">›</span></button>
+    ${openPriv?`<div class="acct-acc-body">
+     <div class="row">${icoWrap(svgBlur)}<span class="nm">Écran flouté<span class="pv">Masquer en arrière-plan</span></span><button class="ios-sw${PRIVACY_BLUR?' on':''}" data-a="toggleprivblur" role="switch" aria-checked="${PRIVACY_BLUR}" aria-label="Écran flouté"><span></span></button></div>
+     ${PIN_HASH?`<div class="row">${icoWrap(ICO.lock)}<span class="nm">Code PIN<span class="pv">Actif</span></span><div style="display:flex;gap:12px"><button class="row-act" data-a="locknow">Verrouiller</button><button class="row-act ko" data-a="clearpin">Retirer</button></div></div>`
+      :`<div class="row" style="gap:8px">${icoWrap(ICO.lock)}<span class="row-lbl">Code PIN</span><input id="pininp" class="row-inp" type="password" inputmode="numeric" maxlength="4" placeholder="4 chiffres"><button class="row-act" data-a="setpin">Activer</button></div>`}
+     ${PIN_HASH&&BIO_OK?`<div class="row">${icoWrap(svgBio)}<span class="nm">Face ID / Empreinte</span><button class="ios-sw${BIO_ID?' on':''}" data-a="togglebio" role="switch" aria-checked="${!!BIO_ID}" aria-label="Biométrie"><span></span></button></div>`:''}
+     ${PIN_HASH?`<div class="row">${icoWrap(svgWarn,'ko')}<span class="nm">Effacement d’urgence<span class="pv">Purger après 10 erreurs</span></span><button class="ios-sw${PANIC_WIPE?' on':''}" data-a="togglepanic" role="switch" aria-checked="${PANIC_WIPE}" aria-label="Effacement d’urgence"><span></span></button></div>`:''}
+    </div>`:''}
+
+    <button type="button" class="row acct-acc-hd${openDev?' is-open':''}" data-a="toggleacctsec:dev" aria-expanded="${openDev}">${icoWrap(svgPhone)}<span class="nm">Appareils &amp; sauvegarde</span><span class="ar-val">${esc(devSummary)}</span><span class="chev acc-chev">›</span></button>
+    ${openDev?`<div class="acct-acc-body">
+     <div class="row">${icoWrap(svgKey)}<span class="nm">Sauvegarde chiffrée<span class="pv">${lastBkTxt?`Dernière : ${esc(lastBkTxt)} · Fichier .duova`:'Fichier local protégé par mot de passe'}</span></span><div style="display:flex;gap:10px;flex:none"><button type="button" class="row-act" data-a="openbackup:import">Importer</button><button type="button" class="row-act" data-a="openbackup:export">Exporter</button></div></div>
+     <button class="row" data-a="togglesync">${icoWrap(svgPhone)}<span class="nm">Transférer par QR / code<span class="pv">Clé chiffrée temporaire (24 h)</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
+     ${syncBody}
+     ${window.DuovaNative?.getServerUrl?`<div class="row" style="gap:8px;flex-wrap:wrap">${icoWrap(ICO.link)}<span class="nm" style="min-width:120px">Serveur DUOVA</span><div class="join-bar" style="width:100%"><input id="srvurl" maxlength="200" placeholder="https://duova.onrender.com" value="${esc(window.DuovaNative.getServerUrl()||location.origin)}"><button class="jbtn" data-a="setserverurl">Sauver</button></div></div>`:''}
+     ${IS_ANDROID_APK&&window.DuovaNative?.requestAllPermissions?`<button class="row" data-a="reqandroidperms">${icoWrap(ICO.shield)}<span class="nm">Autorisations Android</span><span class="chev">›</span></button>`:''}
+     ${IS_ANDROID_APK&&NATIVE_APK_UPDATE?`<button class="row" data-a="openapkdl">${icoWrap(svgDl)}<span class="nm">Mise à jour v${esc(NATIVE_APK_UPDATE.versionName||'')}</span><span class="chev">›</span></button>`:''}
+     ${!IS_ANDROID_APK?`<div class="row row-split"><a class="row-main-link" href="/download">${icoWrap(svgDl)}<span class="nm">Application Android (APK)</span></a><button type="button" class="row-qr-btn" data-a="showqr:apk" aria-label="Afficher le QR code Android" title="QR code APK">${ICO.qr}<span>QR</span></button></div>`:''}
+     ${canInstall?`<button class="row" data-a="installapp">${icoWrap(svgDl)}<span class="nm">Installer l’application</span><span class="chev">›</span></button>`:''}
+    </div>`:''}
+   </section></div>
+
+   <div class="gsec"><section class="glist acct-list">
+    <button class="row row-danger" data-a="opendeleteacct">${icoWrap(ICO.trash,'ko')}<span class="nm">Supprimer mon compte</span><span class="chev">›</span></button>
+   </section></div>
+
+   <footer class="acct-foot">${ICO.lock}<span>DUOVA · <a href="/_duova-studio-7k9x" style="color:inherit;text-decoration:underline">Console</a></span></footer>
   </div>
- </section>
-
- <div class="gsec"><section class="glist acct-list acct-acc">
-  <button type="button" class="row acct-acc-hd${openLook?' is-open':''}" data-a="toggleacctsec:look" aria-expanded="${openLook}">${icoWrap(ICO.sun)}<span class="nm">Apparence</span><span class="ar-val">${esc(lookSummary)}</span><span class="chev acc-chev">›</span></button>
-  ${openLook?`<div class="acct-acc-body">
-   <div class="row" style="gap:10px">${icoWrap(ICO.sun)}<span class="nm">Thème</span><div class="seg seg3 compact"><button class="${THEME_MODE===''?'on':''}" data-a="setui:">Auto</button><button class="${THEME_MODE==='light'?'on':''}" data-a="setui:light">Clair</button><button class="${THEME_MODE==='dark'?'on':''}" data-a="setui:dark">Sombre</button></div></div>
-   ${IS_ANDROID_APK?'':`<div class="row" style="gap:10px">${icoWrap(svgLayers)}<span class="nm">Interface</span><div class="seg compact"><button class="${DESIGN_MODE==='glass'?'on':''}" data-a="setdesign:glass">Glass</button><button class="${DESIGN_MODE==='classic'?'on':''}" data-a="setdesign:classic">Classique</button></div></div>`}
-   <button class="row" data-a="openlook">${icoWrap(ICO.bubble)}<span class="nm">Style des bulles</span><span class="ar-val">${esc(curBubLbl)}</span><span class="chev">›</span></button>
-  </div>`:''}
-
-  <button type="button" class="row acct-acc-hd${openNotif?' is-open':''}" data-a="toggleacctsec:notif" aria-expanded="${openNotif}">${icoWrap(svgBell)}<span class="nm">Notifications</span><span class="ar-val">${esc(notifSummary)}</span><span class="chev acc-chev">›</span></button>
-  ${openNotif?`<div class="acct-acc-body">
-   <div class="row">${icoWrap(svgBell)}<span class="nm">Notifications push<span class="pv">${notifSub}</span></span>${notifRight}</div>
-   <div class="row">${icoWrap(svgEye)}<span class="nm">Aperçu discret<span class="pv">Masquer sur l’écran verrouillé</span></span><button class="ios-sw${DISCREET_PUSH?' on':''}" data-a="togglediscreet" role="switch" aria-checked="${DISCREET_PUSH}" aria-label="Aperçu discret"><span></span></button></div>
-  </div>`:''}
-
-  <button type="button" class="row acct-acc-hd${openPriv?' is-open':''}" data-a="toggleacctsec:priv" aria-expanded="${openPriv}">${icoWrap(ICO.lock)}<span class="nm">Confidentialité</span><span class="ar-val">${esc(privSummary)}</span><span class="chev acc-chev">›</span></button>
-  ${openPriv?`<div class="acct-acc-body">
-   <div class="row">${icoWrap(svgBlur)}<span class="nm">Écran flouté<span class="pv">Masquer en arrière-plan</span></span><button class="ios-sw${PRIVACY_BLUR?' on':''}" data-a="toggleprivblur" role="switch" aria-checked="${PRIVACY_BLUR}" aria-label="Écran flouté"><span></span></button></div>
-   ${PIN_HASH?`<div class="row">${icoWrap(ICO.lock)}<span class="nm">Code PIN<span class="pv">Actif</span></span><div style="display:flex;gap:12px"><button class="row-act" data-a="locknow">Verrouiller</button><button class="row-act ko" data-a="clearpin">Retirer</button></div></div>`
-    :`<div class="row" style="gap:8px">${icoWrap(ICO.lock)}<span class="row-lbl">Code PIN</span><input id="pininp" class="row-inp" type="password" inputmode="numeric" maxlength="4" placeholder="4 chiffres"><button class="row-act" data-a="setpin">Activer</button></div>`}
-   ${PIN_HASH&&BIO_OK?`<div class="row">${icoWrap(svgBio)}<span class="nm">Face ID / Empreinte</span><button class="ios-sw${BIO_ID?' on':''}" data-a="togglebio" role="switch" aria-checked="${!!BIO_ID}" aria-label="Biométrie"><span></span></button></div>`:''}
-   ${PIN_HASH?`<div class="row">${icoWrap(svgWarn,'ko')}<span class="nm">Effacement d’urgence<span class="pv">Purger après 10 erreurs</span></span><button class="ios-sw${PANIC_WIPE?' on':''}" data-a="togglepanic" role="switch" aria-checked="${PANIC_WIPE}" aria-label="Effacement d’urgence"><span></span></button></div>`:''}
-  </div>`:''}
-
-  <button type="button" class="row acct-acc-hd${openDev?' is-open':''}" data-a="toggleacctsec:dev" aria-expanded="${openDev}">${icoWrap(svgPhone)}<span class="nm">Appareils &amp; sauvegarde</span><span class="ar-val">${esc(devSummary)}</span><span class="chev acc-chev">›</span></button>
-  ${openDev?`<div class="acct-acc-body">
-   <div class="row">${icoWrap(svgKey)}<span class="nm">Sauvegarde chiffrée<span class="pv">${lastBkTxt?`Dernière : ${esc(lastBkTxt)} · Fichier .duova`:'Fichier local protégé par mot de passe'}</span></span><div style="display:flex;gap:10px;flex:none"><button type="button" class="row-act" data-a="openbackup:import">Importer</button><button type="button" class="row-act" data-a="openbackup:export">Exporter</button></div></div>
-   <button class="row" data-a="togglesync">${icoWrap(svgPhone)}<span class="nm">Transférer par QR / code<span class="pv">Clé chiffrée temporaire (24 h)</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
-   ${syncBody}
-   ${window.DuovaNative?.getServerUrl?`<div class="row" style="gap:8px;flex-wrap:wrap">${icoWrap(ICO.link)}<span class="nm" style="min-width:120px">Serveur DUOVA</span><div class="join-bar" style="width:100%"><input id="srvurl" maxlength="200" placeholder="https://duova.onrender.com" value="${esc(window.DuovaNative.getServerUrl()||location.origin)}"><button class="jbtn" data-a="setserverurl">Sauver</button></div></div>`:''}
-   ${IS_ANDROID_APK&&window.DuovaNative?.requestAllPermissions?`<button class="row" data-a="reqandroidperms">${icoWrap(ICO.shield)}<span class="nm">Autorisations Android</span><span class="chev">›</span></button>`:''}
-   ${IS_ANDROID_APK&&NATIVE_APK_UPDATE?`<button class="row" data-a="openapkdl">${icoWrap(svgDl)}<span class="nm">Mise à jour v${esc(NATIVE_APK_UPDATE.versionName||'')}</span><span class="chev">›</span></button>`:''}
-   ${!IS_ANDROID_APK?`<div class="row row-split"><a class="row-main-link" href="/download">${icoWrap(svgDl)}<span class="nm">Application Android (APK)</span></a><button type="button" class="row-qr-btn" data-a="showqr:apk" aria-label="Afficher le QR code Android" title="QR code APK">${ICO.qr}<span>QR</span></button></div>`:''}
-   ${canInstall?`<button class="row" data-a="installapp">${icoWrap(svgDl)}<span class="nm">Installer l’application</span><span class="chev">›</span></button>`:''}
-  </div>`:''}
- </section></div>
-
- <div class="gsec"><section class="glist acct-list">
-  <button class="row row-danger" data-a="opendeleteacct">${icoWrap(ICO.trash,'ko')}<span class="nm">Supprimer mon compte</span><span class="chev">›</span></button>
- </section></div>
-
- <footer class="acct-foot">${ICO.lock}<span>DUOVA · <a href="/_duova-studio-7k9x" style="color:inherit;text-decoration:underline">Console</a></span></footer>
+ </div>
  ${backupSheetHtml()}${deleteAccountSheetHtml()}${iosModalHtml()}${lookSheetHtml()}${profileSheetHtml()}${profInfoSheetHtml()}${profCardSheetHtml()}${lightboxHtml()}`);
 }
 
@@ -5799,6 +5808,13 @@ function syncChatViewport(){
   return;
  }
  if(!room||VIEW!=='chat'||!app.classList.contains('chat'))return;
+ if(window.innerWidth>=860&&!TOUCH_KB){
+  if(app.classList.contains('kb')||app.style.height||app.style.top||app.style.bottom){
+   app.classList.remove('kb');
+   app.style.bottom='';app.style.height='';app.style.maxHeight='';app.style.top='';
+  }
+  return;
+ }
  const vv=window.visualViewport;
  const editing=isChatEditing();
  const winH=window.innerHeight||0;
@@ -6485,7 +6501,7 @@ function home(){
    const avHtml=grp
     ?`<span class="gstack-home">${(others.length?others:g.players).slice(0,2).map(pl=>renderAvatar(playerProfile(g,pl.id),pl.name,{size:'xs'})).join('')}</span>`
     :renderAvatar(o?playerProfile(g,o.id):null,g.duoName||o?.name,{size:'md'});
-   return `<div class="row-wrap${isL?' is-open-left-tray':''}${isR?' is-open-right-tray':''}" data-room="${c}" style="--tray-l:${trayLW}px;--tray-r:${trayRW}px">${trayLHtml}${trayRHtml}<div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${metaHtml}</button></div></div>`;
+   return `<div class="row-wrap${isL?' is-open-left-tray':''}${isR?' is-open-right-tray':''}" data-room="${c}" style="--tray-l:${trayLW}px;--tray-r:${trayRW}px">${trayLHtml}${trayRHtml}<div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${metaHtml}</button><div class="home-desk-acts" aria-label="Actions du salon"><button type="button" class="home-desk-btn" data-a="copy:${c}" title="Copier le lien d’invitation" aria-label="Copier le lien">${ICO.link}</button><button type="button" class="home-desk-btn is-del" data-a="armdelroom:${c}" title="Supprimer le salon" aria-label="Supprimer le salon">${ICO.trash}</button></div></div></div>`;
   }).join('')}</section>${HOME_ORDER.length&&entries.length>1?'<div class="home-list-foot"><button type="button" class="home-reset-order" data-a="resetroomorder">Réorganiser par récent</button></div>':''}`;
  }
  const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;

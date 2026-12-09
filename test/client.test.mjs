@@ -184,25 +184,29 @@ test('parseInviteInput accepte tous les formats APK, Web et PWA (#CODE.KEY, ?joi
   );
 });
 
-test('Android APK : design Classique complètement retiré (Glass forcé) tout en gardant Classique pour la PWA', () => {
+test('iPhone uniquement : design Classique retiré sur PC et Android (Glass forcé)', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const nativeJs = fs.readFileSync(path.join(root, 'public/duova-native.js'), 'utf8');
   const ludoJs = fs.readFileSync(path.join(root, 'public/ludo/main.js'), 'utf8');
   const poolJs = fs.readFileSync(path.join(root, 'public/pool/main.js'), 'utf8');
   const telJs = fs.readFileSync(path.join(root, 'public/duova-telemetry.js'), 'utf8');
 
-  // index.html : IS_ANDROID_APK force glass dans init, applyDesign, setdesign et masque le choix Classique dans le compte
+  // index.html : ALLOW_CLASSIC = IS_IOS && !IS_ANDROID_APK force glass sur PC & Android et masque le choix Classique
   assert.ok(html.includes('const IS_ANDROID_APK=Boolean(window.DuovaNative);'));
-  assert.ok(html.includes("let DESIGN_MODE=IS_ANDROID_APK?'glass':(LS.getItem('aov_design')==='classic'?'classic':'glass');"));
-  assert.ok(html.includes("DESIGN_MODE=IS_ANDROID_APK?'glass':(mode==='classic'?'classic':'glass');"));
-  assert.ok(html.includes('setdesign(d){if(IS_ANDROID_APK)return;'));
-  assert.ok(html.includes("${IS_ANDROID_APK?'':`<div class=\"row\" style=\"gap:10px\">${icoWrap(svgLayers)}<span class=\"nm\">Interface</span>"));
+  assert.ok(html.includes("const IS_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent||'');"));
+  assert.ok(html.includes('const ALLOW_CLASSIC=IS_IOS&&!IS_ANDROID_APK;'));
+  assert.ok(html.includes("let DESIGN_MODE=!ALLOW_CLASSIC?'glass':(LS.getItem('aov_design')==='classic'?'classic':'glass');"));
+  assert.ok(html.includes("DESIGN_MODE=!ALLOW_CLASSIC?'glass':(mode==='classic'?'classic':'glass');"));
+  assert.ok(html.includes('setdesign(d){if(!ALLOW_CLASSIC)return;'));
+  assert.ok(html.includes("${ALLOW_CLASSIC?`<div class=\"row\" style=\"gap:10px\">${icoWrap(svgLayers)}<span class=\"nm\">Interface</span>"));
 
-  // Ludo & Pool : Glass forcé uniquement en APK, Classique conservé pour PWA
+  // Ludo & Pool : Classique uniquement sur iPhone/iOS web (Glass forcé sur PC & APK)
   assert.ok(ludoJs.includes('const IS_ANDROID_APK = Boolean(window.DuovaNative);'));
-  assert.ok(ludoJs.includes("if (IS_ANDROID_APK) return 'glass';"));
+  assert.ok(ludoJs.includes('const ALLOW_CLASSIC = IS_IOS && !IS_ANDROID_APK;'));
+  assert.ok(ludoJs.includes("if (!ALLOW_CLASSIC) return 'glass';"));
   assert.ok(poolJs.includes('const IS_ANDROID_APK = Boolean(window.DuovaNative);'));
-  assert.ok(poolJs.includes("if (IS_ANDROID_APK) return 'glass';"));
+  assert.ok(poolJs.includes('const ALLOW_CLASSIC = IS_IOS && !IS_ANDROID_APK;'));
+  assert.ok(poolJs.includes("if (!ALLOW_CLASSIC) return 'glass';"));
   assert.ok(telJs.includes("window.DuovaNative ? 'apk'"));
   assert.ok(telJs.includes("window.DuovaNative ? 'glass'"));
 
@@ -238,7 +242,7 @@ test('Android APK : design Classique complètement retiré (Glass forcé) tout e
   assert.equal(apkStorage.getItem('aov_design'), 'glass');
   assert.equal(apkDoc.documentElement.dataset.design, 'glass');
 
-  // En mode PWA (sans DuovaNative), aov_design='classic' reste intact
+  // Hors APK (iOS PWA), duova-native.js ne force pas la réécriture
   const pwaStorage = makeStorage({ aov_design: 'classic' });
   const pwaDoc = { documentElement: { dataset: {} } };
   const pwaWin = { localStorage: pwaStorage };

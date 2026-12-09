@@ -9886,3 +9886,271 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   color:var(--muted);
 }
 
+/* ==========================================================================
+   Rendu Bureau / PC & Bannières vides raffinées
+   ========================================================================== */
+.acct-banner:not(.has-img),
+.pcard-banner:not(.has-img),
+.pst-ban-cover:not(.has-img){
+  background:
+    radial-gradient(120% 130% at 14% 0%,color-mix(in srgb,var(--pav-c,var(--gold)) 24%,transparent),transparent 62%),
+    radial-gradient(90% 110% at 92% 100%,color-mix(in srgb,var(--pav-hi,var(--gold)) 18%,transparent),transparent 64%),
+    linear-gradient(145deg,color-mix(in srgb,var(--gold) 8%,var(--card-bg-2)),var(--surface-2));
+}
+
+.acct-layout,
+.acct-col-hero,
+.acct-col-sets{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:16px;
+  min-width:0;
+  align-content:start;
+}
+
+.home-desk-acts{
+  display:none;
+}
+
+@media (min-width:860px){
+  :root:not([data-design="classic"]) body{
+    background-color:color-mix(in srgb,var(--bg) 96%,var(--text));
+    background-image:
+      radial-gradient(960px 620px at 14% -8%,color-mix(in srgb,var(--gold) 11%,transparent),transparent 62%),
+      radial-gradient(840px 560px at 88% 108%,color-mix(in srgb,var(--gold) 7%,transparent),transparent 60%),
+      radial-gradient(720px 520px at 50% 48%,color-mix(in srgb,var(--text) 3%,transparent),transparent 70%);
+    background-attachment:fixed;
+  }
+
+  main{
+    max-width:860px;
+  }
+
+  main.home-page{
+    max-width:960px;
+  }
+
+  .home-shell.has-rooms{
+    max-width:840px;
+    width:100%;
+    margin:0 auto;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:auto auto minmax(0,1fr);
+    grid-template-areas:"hero" "list" "acts";
+    gap:18px;
+  }
+
+  .home-hero.has-rooms{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    min-height:52px;
+  }
+
+  .home-hero.has-rooms>.home-hero-txt,
+  .home-hero.has-rooms>.home-hero-acts{
+    grid-area:auto;
+  }
+
+  .home-hero.has-rooms>.home-hero-txt{
+    padding-right:0;
+    flex:none;
+  }
+
+  .home-hero.has-rooms.is-open>.home-hero-txt{
+    opacity:1;
+    transform:none;
+    filter:none;
+    pointer-events:auto;
+  }
+
+  .home-hero.has-rooms>.home-hero-acts{
+    flex:1;
+    min-width:0;
+    justify-content:flex-end;
+  }
+
+  .home-pill.is-inline.is-open{
+    max-width:360px;
+  }
+
+  main.acct-page{
+    max-width:980px;
+  }
+
+  .acct-layout{
+    grid-template-columns:minmax(290px,340px) minmax(0,1fr);
+    gap:24px;
+    align-items:start;
+  }
+
+  .acct-col-hero{
+    position:sticky;
+    top:calc(74px + env(safe-area-inset-top,0px));
+  }
+
+  .acct-col-hero .acct-hero{
+    background:var(--card-bg);
+    border:1px solid var(--border);
+    border-radius:26px;
+    padding:14px 18px 20px;
+    box-shadow:var(--lift-sm);
+  }
+
+  .acct-col-hero .acct-hero.has-banner .acct-av-btn{
+    background:var(--card-bg);
+    --pav-cut:var(--card-bg);
+  }
+
+  .acct-col-hero .acct-av-edit{
+    border-color:var(--card-bg);
+  }
+
+  main.chat{
+    top:18px;
+    bottom:18px;
+    height:auto;
+    max-height:calc(100dvh - 36px);
+    max-width:min(920px,calc(100vw - 48px));
+    padding:16px 20px 14px;
+    gap:10px;
+    border-radius:28px;
+    border:1px solid var(--border);
+    background:color-mix(in srgb,var(--bg-elev) 78%,var(--bg));
+    box-shadow:var(--spec-top),var(--lift);
+  }
+
+  main.chat #thread{
+    padding-inline:18px;
+  }
+
+  main.chat .msgw{
+    max-width:min(68%,540px);
+  }
+
+  main.chat .b:has(.mwrap){
+    width:min(320px,56vw);
+  }
+
+  main.chat .cardw,
+  main.chat .inv-card,
+  main.chat .inv-strip,
+  main.chat .urg-bar{
+    max-width:620px;
+    width:100%;
+    margin-inline:auto;
+  }
+
+  main.chat .cmp-wrap,
+  main.chat #panel{
+    max-width:760px;
+    width:100%;
+    margin-inline:auto;
+  }
+
+  main.chat .scroll-down{
+    right:18px;
+  }
+
+  main.ludo-duo{
+    top:18px;
+    bottom:18px;
+    height:auto;
+    max-height:calc(100dvh - 36px);
+    max-width:min(760px,calc(100vw - 48px));
+    padding:16px 20px 18px;
+    border-radius:28px;
+    border:1px solid var(--border);
+    background:color-mix(in srgb,var(--bg-elev) 82%,var(--bg));
+    box-shadow:var(--spec-top),var(--lift);
+  }
+
+  .ludo-stage{
+    width:min(100%,calc(100dvh - 288px),520px);
+  }
+
+  main.pool-duo{
+    top:18px;
+    bottom:18px;
+    height:auto;
+    max-height:calc(100dvh - 36px);
+    max-width:min(1040px,calc(100vw - 48px));
+    padding:16px 20px 16px;
+    border-radius:28px;
+    border:1px solid var(--border);
+    box-shadow:var(--spec-top),var(--lift);
+  }
+}
+
+@media (min-width:860px) and (hover:hover) and (pointer:fine){
+  .glist.home-rooms>.row-wrap{
+    transition:border-color .18s ease,box-shadow .2s ease;
+  }
+
+  .glist.home-rooms>.row-wrap:hover{
+    border-color:color-mix(in srgb,var(--gold) 30%,var(--border));
+    box-shadow:var(--lift);
+  }
+
+  .home-desk-acts{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    padding-right:14px;
+    flex:none;
+    opacity:0;
+    transform:translateX(4px);
+    pointer-events:none;
+    transition:opacity .16s ease,transform .16s var(--ease-out);
+  }
+
+  .glist.home-rooms>.row-wrap>.row-line:hover .home-desk-acts,
+  .glist.home-rooms>.row-wrap>.row-line:focus-within .home-desk-acts{
+    opacity:1;
+    transform:translateX(0);
+    pointer-events:auto;
+  }
+
+  .home-desk-btn{
+    width:34px;
+    height:34px;
+    border-radius:11px;
+    border:1px solid var(--border);
+    background:var(--surface-2);
+    color:var(--muted);
+    display:grid;
+    place-items:center;
+    cursor:pointer;
+    flex:none;
+    transition:background-color .15s ease,border-color .15s ease,color .15s ease,transform .14s var(--ease-out);
+  }
+
+  .home-desk-btn svg{
+    width:15px;
+    height:15px;
+  }
+
+  .home-desk-btn:hover{
+    color:var(--text);
+    background:var(--card-bg-2);
+    border-color:color-mix(in srgb,var(--gold) 40%,var(--border));
+  }
+
+  .home-desk-btn.is-del:hover{
+    color:var(--ko);
+    background:color-mix(in srgb,var(--ko) 14%,var(--card-bg));
+    border-color:color-mix(in srgb,var(--ko) 36%,var(--border));
+  }
+
+  .home-desk-btn:active{
+    transform:scale(.92);
+  }
+}
+
+@media (min-width:1040px){
+  .gal-grid{
+    grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:12px;
+  }
+}
