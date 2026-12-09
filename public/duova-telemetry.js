@@ -505,10 +505,15 @@
     }, opts.severity === 'fatal' || opts.crashKind === 'error' || opts.crashKind === 'rejection' || opts.crashKind === 'crypto');
   }
 
+  function isExtensionUrl(u) {
+    return /^(chrome|moz|safari|safari-web|edge)-extension:\/\//i.test(String(u || ''));
+  }
+
   window.addEventListener('error', function (ev) {
     if (ev && ev.target && ev.target !== window && ev.target.tagName) {
       var tag = String(ev.target.tagName || '').toLowerCase();
       var src = ev.target.src || ev.target.href || '';
+      if (isExtensionUrl(src)) return;
       if (src && src.indexOf('/api/telemetry') === -1) {
         captureError(new Error('Ressource introuvable (' + tag + '): ' + clip(src, 120)), {
           crashKind: 'resource',
@@ -516,6 +521,9 @@
           source: clip(src, 140)
         });
       }
+      return;
+    }
+    if (isExtensionUrl(ev && ev.filename) || isExtensionUrl(ev && ev.error && ev.error.stack && (String(ev.error.stack).match(/(?:chrome|moz|safari|safari-web|edge)-extension:\/\/[^\s)]+/i) || [])[0])) {
       return;
     }
     var srcLoc = (ev.filename ? clip(ev.filename, 120) : '') + (ev.lineno ? ':' + ev.lineno + (ev.colno ? ':' + ev.colno : '') : '');
@@ -528,6 +536,9 @@
 
   window.addEventListener('unhandledrejection', function (ev) {
     var reason = ev ? ev.reason : 'Unhandled rejection';
+    if (reason && reason.stack && /(?:chrome|moz|safari|safari-web|edge)-extension:\/\//i.test(String(reason.stack))) {
+      return;
+    }
     captureError(reason, {
       crashKind: 'rejection',
       severity: 'fatal'
