@@ -12,6 +12,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@vercel/speed-insights": "^2.1.1",
     "express": "^4.21.2",
     "web-push": "^4.0.0"
   },
