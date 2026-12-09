@@ -1,5 +1,4 @@
 import fs from 'fs';
-import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
@@ -7,9 +6,7 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
 export const PORT = Number(process.env.PORT) || 3000;
-const IS_VERCEL = Boolean(process.env.VERCEL);
-const DEFAULT_DATA_DIR = IS_VERCEL ? path.join(os.tmpdir(), 'duova-data') : path.join(ROOT_DIR, 'data');
-export const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : DEFAULT_DATA_DIR;
+export const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT_DIR, 'data');
 
 export const INDEX_HTML_PATH = path.join(ROOT_DIR, 'index.html');
 export const LUDO_HTML_PATH = path.join(ROOT_DIR, 'ludo.html');
@@ -112,11 +109,7 @@ export const SAFE_AUD_RE = /^data:audio\/(mp4|webm|mpeg|ogg|wav|aac|x-m4a)(?:;[a
 export const B64_RE = /^[A-Za-z0-9+/=]+$/;
 export const ID_RE = /^[A-Za-z0-9_-]{3,64}$/;
 
-try {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-} catch {
-  // Ignore if filesystem is read-only
-}
+fs.mkdirSync(DATA_DIR, { recursive: true });
 
 export function loadJsonMap(filePath, targetMap) {
   try {
@@ -164,17 +157,6 @@ async function flushAsyncWrite(filePath) {
 }
 
 export function scheduleAtomicWrite(filePath, getPayload, delayMs = 180) {
-  if (IS_VERCEL) {
-    try {
-      const body = getPayload();
-      const tmp = `${filePath}.${process.pid}.tmp`;
-      fs.writeFileSync(tmp, body, { mode: 0o600 });
-      fs.renameSync(tmp, filePath);
-    } catch {
-      // Ignore ephemeral filesystem errors
-    }
-    return;
-  }
   let st = asyncWriteStates.get(filePath);
   if (!st) {
     st = { timer: null, running: false, dirty: false, getPayload };
