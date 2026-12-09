@@ -958,3 +958,40 @@ a:focus-visible {
     -webkit-backdrop-filter: none !important;
   }
 }
+
+@media (min-width: 900px) {
+  body {
+    background:
+      radial-gradient(ellipse 78% 52% at 50% 42%, rgba(216, 184, 120, 0.085) 0%, rgba(56, 86, 138, 0.06) 46%, transparent 76%),
+      #08090c;
+  }
+
+  :root[data-studio="alabaster"] body {
+    background:
+      radial-gradient(ellipse 78% 52% at 50% 42%, rgba(166, 124, 55, 0.075) 0%, rgba(140, 152, 174, 0.06) 46%, transparent 76%),
+      #f3f1ec;
+  }
+
+  :root[data-design="classic"] body {
+    background:
+      radial-gradient(ellipse 74% 50% at 50% 42%, rgba(215, 181, 116, 0.06) 0%, transparent 72%),
+      var(--bg);
+  }
+
+  .studio-shell {
+    max-width: 1020px;
+    padding: 20px 28px 22px;
+    gap: 14px;
+  }
+
+  .players-bar,
+  .bottom-dock {
+    width: min(720px, 100%);
+    margin: 0 auto;
+  }
+
+  .board-stage {
+    width: min(100%, calc(100dvh - 260px), 560px);
+  }
+}
+

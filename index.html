@@ -2191,6 +2191,7 @@ const ACT={
    btn.dataset.a=`delroom:${c}`;
    const sp=btn.querySelector('.row-act-lbl');
    if(sp)sp.textContent='Confirmer';
+   if(!document.querySelector(`.row-wrap[data-room="${c}"]`)?.classList.contains('is-open-right-tray'))syncRoomSwipeDom();
   }else render();
  },
  leaveroom(c){forgetRoom(c);DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;loadHome();toast('Salon retiré de ta liste')},
@@ -4669,7 +4670,7 @@ function endRoomSwipe(cancel=false){
 document.addEventListener('pointerdown',e=>{
  if(room||!name||ACCT||CREATE_OPEN||PROF_OPEN||IOS_GUIDE||(e.button&&e.button!==0))return;
  const row=e.target.closest('.glist.home-rooms .row-wrap[data-room]');
- if(row&&!e.target.closest('.row-tray, input, textarea')){
+ if(row&&!e.target.closest('.row-tray, .home-row-qacts, input, textarea')){
   const code=row.dataset.room;
   const line=row.querySelector('.row-line');
   if(line){
@@ -6485,7 +6486,8 @@ function home(){
    const avHtml=grp
     ?`<span class="gstack-home">${(others.length?others:g.players).slice(0,2).map(pl=>renderAvatar(playerProfile(g,pl.id),pl.name,{size:'xs'})).join('')}</span>`
     :renderAvatar(o?playerProfile(g,o.id):null,g.duoName||o?.name,{size:'md'});
-   return `<div class="row-wrap${isL?' is-open-left-tray':''}${isR?' is-open-right-tray':''}" data-room="${c}" style="--tray-l:${trayLW}px;--tray-r:${trayRW}px">${trayLHtml}${trayRHtml}<div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${metaHtml}</button></div></div>`;
+   const qactsHtml=`<div class="home-row-qacts"><button type="button" class="home-row-qbtn" data-a="copy:${c}" aria-label="Copier le lien" title="Copier le lien">${ICO.link}</button><button type="button" class="home-row-qbtn is-del" data-a="armdelroom:${c}" aria-label="Supprimer le salon" title="Supprimer le salon">${ICO.trash}</button></div>`;
+   return `<div class="row-wrap${isL?' is-open-left-tray':''}${isR?' is-open-right-tray':''}" data-room="${c}" style="--tray-l:${trayLW}px;--tray-r:${trayRW}px">${trayLHtml}${trayRHtml}<div class="row-line"><button class="row" data-a="open:${c}">${avHtml}<span class="nm">${esc(titleTxt)}<span class="pv">${pvText}</span></span>${metaHtml}</button>${qactsHtml}</div></div>`;
   }).join('')}</section>${HOME_ORDER.length&&entries.length>1?'<div class="home-list-foot"><button type="button" class="home-reset-order" data-a="resetroomorder">Réorganiser par récent</button></div>':''}`;
  }
  const topRight=`<div class="top-acts home-top-acts"><button class="prof-top-btn" data-a="openprofile" aria-label="Mon cercle de profil" title="Mon cercle de profil">${renderAvatar(MY_PROFILE,name||'?',{size:'sm',online:true})}</button><button class="ico-btn" data-a="acct" aria-label="Préférences" title="Préférences">${ICO.gear}</button></div>`;
@@ -6494,10 +6496,11 @@ function home(){
  const inlinePillHtml=`<div class="home-pill is-inline${showTopJoin?' is-open is-editing':''}${hasCode?' has-code':''}" id="home-pill"><button type="button" class="home-pill-trigger" data-a="togglehomejoin" aria-label="Rejoindre avec un code ou un lien" aria-expanded="${showTopJoin?'true':'false'}" title="Rejoindre">${ICO.link}</button><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"${showTopJoin?'':' tabindex="-1"'}><button type="button" class="home-pill-qr" data-a="scanqr:join" aria-label="Scanner un QR code" title="Scanner un QR">${ICO.qr}</button><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div>`;
  const bottomJoinHtml=`<div class="home-acts${barAtBottom?' is-movable':''}"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-qr" data-a="scanqr:join" aria-label="Scanner un QR code" title="Scanner un QR">${ICO.qr}</button><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div>`;
  const sharedBarHtml=SHARED_MEDIA?`<div class="shared-bar"><img class="shared-thumb" src="${esc(SHARED_MEDIA.src)}" alt=""><span class="shared-txt"><b>Photo prête</b><small>Touche un salon pour l’envoyer</small></span><button type="button" class="ibtn" data-a="clearshared" aria-label="Annuler">✕</button></div>`:'';
+ const heroSubHtml=`<p class="home-hero-sub">${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p>`;
  const heroHtml=hasRooms
   ?(barAtBottom
-   ?`<section class="hero home-hero has-rooms is-bar-bottom"><div class="home-hero-txt"><h1>Tes salons</h1></div></section>`
-   :`<section class="hero home-hero has-rooms${showTopJoin?' is-open':''}"><div class="home-hero-txt"><h1>Tes salons</h1></div><div class="home-hero-acts">${inlinePillHtml}<span class="home-hero-create-slot"><button type="button" class="home-pill-cta is-create home-hero-create" data-a="create">${ICO.plus}<span>Nouveau</span></button></span></div></section>`)
+   ?`<section class="hero home-hero has-rooms is-bar-bottom"><div class="home-hero-txt"><h1>Tes salons</h1>${heroSubHtml}</div></section>`
+   :`<section class="hero home-hero has-rooms${showTopJoin?' is-open':''}"><div class="home-hero-txt"><h1>Tes salons</h1>${heroSubHtml}</div><div class="home-hero-acts">${inlinePillHtml}<span class="home-hero-create-slot"><button type="button" class="home-pill-cta is-create home-hero-create" data-a="create">${ICO.plus}<span>Nouveau</span></button></span></div></section>`)
   :`<section class="hero home-hero"><h1>Tes salons</h1><p>${ICO.lock}<span>Chiffré de bout en bout · Duos &amp; Groupes</span></p></section>`;
  const bottomActsHtml=(!hasRooms||barAtBottom)?bottomJoinHtml:'';
  set(hdr('',true,topRight)+offlineBanner()+`<div class="home-shell${hasRooms?' has-rooms':''}">${heroHtml}${sharedBarHtml}<div class="home-main">${listHtml}</div>${bottomActsHtml}</div>${iosModalHtml()}${createSheetHtml()}${profileSheetHtml()}`);
