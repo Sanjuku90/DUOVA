@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
@@ -6,7 +7,33 @@ import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT_DIR = path.resolve(__dirname, '..');
 export const PORT = Number(process.env.PORT) || 3000;
-export const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT_DIR, 'data');
+
+function resolveWritableDataDir() {
+  if (process.env.DATA_DIR) {
+    const explicit = path.resolve(process.env.DATA_DIR);
+    try {
+      fs.mkdirSync(explicit, { recursive: true });
+      return explicit;
+    } catch {
+      // Fall back to tmpdir if explicit DATA_DIR is not writable
+    }
+  }
+  const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.NOW_REGION);
+  const candidates = isServerless
+    ? [path.join(os.tmpdir(), 'duova-data')]
+    : [path.join(ROOT_DIR, 'data'), path.join(os.tmpdir(), 'duova-data')];
+  for (const dir of candidates) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      return dir;
+    } catch {
+      // Try next candidate
+    }
+  }
+  return path.join(os.tmpdir(), 'duova-data');
+}
+
+export const DATA_DIR = resolveWritableDataDir();
 
 export const INDEX_HTML_PATH = path.join(ROOT_DIR, 'index.html');
 export const LUDO_HTML_PATH = path.join(ROOT_DIR, 'ludo.html');
@@ -109,7 +136,7 @@ export const SAFE_AUD_RE = /^data:audio\/(mp4|webm|mpeg|ogg|wav|aac|x-m4a)(?:;[a
 export const B64_RE = /^[A-Za-z0-9+/=]+$/;
 export const ID_RE = /^[A-Za-z0-9_-]{3,64}$/;
 
-fs.mkdirSync(DATA_DIR, { recursive: true });
+// DATA_DIR is created safely in resolveWritableDataDir()
 
 export function loadJsonMap(filePath, targetMap) {
   try {

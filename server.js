@@ -201,51 +201,56 @@ app.get('/apk/', serveDownload);
 app.get('/', serveApp);
 app.use(serveApp);
 
-setInterval(() => {
-  roomsStore.purgeExpiredRooms();
-  roomsStore.pruneRoomRuntimeCaches();
-  security.persistIpBans();
-  security.persistSecurityNow();
-  security.pruneRateBuckets();
-  telemetry.pruneTelemetryRuntime();
-}, 5 * 60 * 1000).unref();
+let server = null;
+if (!process.env.VERCEL) {
+  setInterval(() => {
+    roomsStore.purgeExpiredRooms();
+    roomsStore.pruneRoomRuntimeCaches();
+    security.persistIpBans();
+    security.persistSecurityNow();
+    security.pruneRateBuckets();
+    telemetry.pruneTelemetryRuntime();
+  }, 5 * 60 * 1000).unref();
 
-setInterval(() => {
-  roomsStore.runRitualPushTick().catch(() => {});
-}, 60 * 1000).unref();
+  setInterval(() => {
+    roomsStore.runRitualPushTick().catch(() => {});
+  }, 60 * 1000).unref();
 
-const server = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server running on http://0.0.0.0:${PORT}`);
-  telemetry.recordServerEvent('system', 'server_boot', {
-    port: PORT,
-    node: process.version,
-    rooms: roomsStore.rooms.size,
+  server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on http://0.0.0.0:${PORT}`);
+    telemetry.recordServerEvent('system', 'server_boot', {
+      port: PORT,
+      node: process.version,
+      rooms: roomsStore.rooms.size,
+    });
   });
-});
-server.keepAliveTimeout = 65000;
-server.headersTimeout = 66000;
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
 
-function shutdown() {
-  roomsStore.persistRooms();
-  roomsStore.persistAuth();
-  roomsStore.persistProfiles();
-  roomsStore.persistPush();
-  roomsStore.persistFcm();
-  roomsStore.persistDeleted();
-  security.persistIpBans();
-  security.persistSecurityNow();
-  telemetry.persistTelemetryNow();
-  for (const res of telemetry.adminListeners) {
-    try { res.end(); } catch {}
-  }
-  for (const subs of roomsStore.listeners.values()) {
-    for (const res of subs) {
+  function shutdown() {
+    roomsStore.persistRooms();
+    roomsStore.persistAuth();
+    roomsStore.persistProfiles();
+    roomsStore.persistPush();
+    roomsStore.persistFcm();
+    roomsStore.persistDeleted();
+    security.persistIpBans();
+    security.persistSecurityNow();
+    telemetry.persistTelemetryNow();
+    for (const res of telemetry.adminListeners) {
       try { res.end(); } catch {}
     }
+    for (const subs of roomsStore.listeners.values()) {
+      for (const res of subs) {
+        try { res.end(); } catch {}
+      }
+    }
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 3000).unref();
   }
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 3000).unref();
+
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
 }
 
-process.on('SIGTERM', shutdown);
-process.on('SIGINT', shutdown);
+export default app;
