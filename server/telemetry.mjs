@@ -1152,7 +1152,7 @@ export function registerAdminRoutes(app, deps) {
     pushSubs.delete(code);
     lastTouchSave.delete(code);
     deletedRooms.set(code, { ts: Date.now(), reason: 'deleted' });
-    persistRooms();
+    persistRooms(code);
     persistAuth();
     persistPush();
     persistDeleted();

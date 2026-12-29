@@ -1,8 +1,11 @@
 import fs from 'fs';
+import path from 'path';
 import crypto from 'crypto';
 import * as webpush from 'web-push';
 import {
   ROOMS_FILE,
+  ROOMS_DIR,
+  BLOBS_DIR,
   AUTH_FILE,
   PROFILES_FILE,
   PUSH_FILE,
@@ -51,7 +54,230 @@ export const presenceState = new Map();
 export const sseTickets = new Map();
 export const lastTouchSave = new Map();
 
-loadJsonMap(ROOMS_FILE, rooms);
+const ROOM_CODE_RE = /^[A-Z0-9]{5}$/;
+const BLOB_PREFIX = '__BLOB__:';
+const MEDIA_BLOB_MIN_BYTES = 4096;
+const dirtyRoomCodes = new Set();
+const roomWriteTimers = new Map();
+
+function ensureRoomDirs() {
+  try { fs.mkdirSync(ROOMS_DIR, { recursive: true }); } catch {}
+  try { fs.mkdirSync(BLOBS_DIR, { recursive: true }); } catch {}
+}
+
+function safeRoomFile(dir, code, suffix) {
+  const c = String(code || '').toUpperCase();
+  if (!ROOM_CODE_RE.test(c)) return null;
+  const base = path.resolve(dir);
+  const target = path.resolve(base, `${c}${suffix}`);
+  if (!target.startsWith(base + path.sep)) return null;
+  return target;
+}
+
+function atomicWriteStr(filePath, content) {
+  const tmp = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, content, { mode: 0o600 });
+  fs.renameSync(tmp, filePath);
+}
+
+function unlinkQuiet(filePath) {
+  try {
+    if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  } catch {}
+}
+
+function splitRoomForDisk(code, state) {
+  const meta = { ...state };
+  let ctBlob = null;
+  if (state.cipher && typeof state.cipher === 'object' && typeof state.cipher.ct === 'string' && state.cipher.ct.length > 0) {
+    ctBlob = state.cipher.ct;
+    meta.cipher = { ...state.cipher, ct: '', _blob: true };
+  }
+
+  const mediaBlobs = {};
+  let hasMedia = false;
+  let seq = 0;
+  const ext = (val) => {
+    if (typeof val === 'string' && val.length >= MEDIA_BLOB_MIN_BYTES) {
+      const k = `b${++seq}`;
+      mediaBlobs[k] = val;
+      hasMedia = true;
+      return `${BLOB_PREFIX}${k}`;
+    }
+    return val;
+  };
+
+  if (Array.isArray(state.msgs) && state.msgs.length > 0) {
+    let copied = false;
+    const msgs = state.msgs.map((m) => {
+      if (!m || typeof m !== 'object') return m;
+      const needImg = typeof m.img === 'string' && m.img.length >= MEDIA_BLOB_MIN_BYTES;
+      const needVid = typeof m.video === 'string' && m.video.length >= MEDIA_BLOB_MIN_BYTES;
+      const needAud = typeof m.audio === 'string' && m.audio.length >= MEDIA_BLOB_MIN_BYTES;
+      if (!needImg && !needVid && !needAud) return m;
+      copied = true;
+      return {
+        ...m,
+        ...(needImg ? { img: ext(m.img) } : {}),
+        ...(needVid ? { video: ext(m.video) } : {}),
+        ...(needAud ? { audio: ext(m.audio) } : {}),
+      };
+    });
+    if (copied) meta.msgs = msgs;
+  }
+
+  if (state.profiles && typeof state.profiles === 'object') {
+    let copiedProf = false;
+    const profilesObj = { ...state.profiles };
+    for (const [pid, pr] of Object.entries(profilesObj)) {
+      if (!pr || typeof pr !== 'object') continue;
+      const needImg = typeof pr.img === 'string' && pr.img.length >= MEDIA_BLOB_MIN_BYTES;
+      const needBanner = typeof pr.banner === 'string' && pr.banner.length >= MEDIA_BLOB_MIN_BYTES;
+      if (!needImg && !needBanner) continue;
+      copiedProf = true;
+      profilesObj[pid] = {
+        ...pr,
+        ...(needImg ? { img: ext(pr.img) } : {}),
+        ...(needBanner ? { banner: ext(pr.banner) } : {}),
+      };
+    }
+    if (copiedProf) meta.profiles = profilesObj;
+  }
+
+  return { meta, ctBlob, mediaBlobs: hasMedia ? mediaBlobs : null };
+}
+
+function restoreRoomFromDisk(code, meta) {
+  if (!meta || typeof meta !== 'object') return null;
+  const restored = { ...meta };
+  if (meta.cipher && meta.cipher._blob) {
+    const ctPath = safeRoomFile(BLOBS_DIR, code, '.ct');
+    if (ctPath && fs.existsSync(ctPath)) {
+      const { _blob, ...restCipher } = meta.cipher;
+      restored.cipher = { ...restCipher, ct: fs.readFileSync(ctPath, 'utf8') };
+    } else {
+      return null;
+    }
+  }
+  const mediaPath = safeRoomFile(BLOBS_DIR, code, '-media.json');
+  if (mediaPath && fs.existsSync(mediaPath)) {
+    try {
+      const blobs = JSON.parse(fs.readFileSync(mediaPath, 'utf8'));
+      const lookup = (v) =>
+        typeof v === 'string' && v.startsWith(BLOB_PREFIX)
+          ? (blobs[v.slice(BLOB_PREFIX.length)] ?? '')
+          : v;
+      if (Array.isArray(restored.msgs)) {
+        restored.msgs = restored.msgs.map((m) => {
+          if (!m || typeof m !== 'object') return m;
+          const img = lookup(m.img);
+          const video = lookup(m.video);
+          const audio = lookup(m.audio);
+          if (img === m.img && video === m.video && audio === m.audio) return m;
+          return { ...m, ...(m.img !== undefined ? { img } : {}), ...(m.video !== undefined ? { video } : {}), ...(m.audio !== undefined ? { audio } : {}) };
+        });
+      }
+      if (restored.profiles && typeof restored.profiles === 'object') {
+        const nextProfiles = { ...restored.profiles };
+        for (const [pid, pr] of Object.entries(nextProfiles)) {
+          if (!pr || typeof pr !== 'object') continue;
+          const img = lookup(pr.img);
+          const banner = lookup(pr.banner);
+          if (img !== pr.img || banner !== pr.banner) {
+            nextProfiles[pid] = { ...pr, ...(pr.img !== undefined ? { img } : {}), ...(pr.banner !== undefined ? { banner } : {}) };
+          }
+        }
+        restored.profiles = nextProfiles;
+      }
+    } catch {
+      // Leave room without missing legacy blobs
+    }
+  }
+  return restored;
+}
+
+function writeRoomToDisk(code) {
+  const metaPath = safeRoomFile(ROOMS_DIR, code, '.json');
+  const ctPath = safeRoomFile(BLOBS_DIR, code, '.ct');
+  const mediaPath = safeRoomFile(BLOBS_DIR, code, '-media.json');
+  if (!metaPath || !ctPath || !mediaPath) return;
+
+  const state = rooms.get(code);
+  if (!state) {
+    unlinkQuiet(metaPath);
+    unlinkQuiet(ctPath);
+    unlinkQuiet(mediaPath);
+    return;
+  }
+
+  try {
+    ensureRoomDirs();
+    const { meta, ctBlob, mediaBlobs } = splitRoomForDisk(code, state);
+    if (ctBlob !== null) {
+      atomicWriteStr(ctPath, ctBlob);
+    } else {
+      unlinkQuiet(ctPath);
+    }
+    if (mediaBlobs) {
+      atomicWriteStr(mediaPath, JSON.stringify(mediaBlobs));
+    } else {
+      unlinkQuiet(mediaPath);
+    }
+    atomicWriteStr(metaPath, JSON.stringify(meta));
+    return true;
+  } catch {
+    // Ignore ephemeral filesystem errors
+    return false;
+  }
+}
+
+function loadRoomsFromDisk() {
+  ensureRoomDirs();
+  // 1. Migrate legacy monolithic duova-rooms.json (plain object written by Object.fromEntries)
+  if (fs.existsSync(ROOMS_FILE)) {
+    try {
+      const legacy = JSON.parse(fs.readFileSync(ROOMS_FILE, 'utf8'));
+      if (legacy && typeof legacy === 'object' && !Array.isArray(legacy)) {
+        let migratedAll = true;
+        for (const [code, state] of Object.entries(legacy)) {
+          const upper = String(code || '').toUpperCase();
+          if (!ROOM_CODE_RE.test(upper) || !state || typeof state !== 'object') continue;
+          rooms.set(upper, state);
+          if (!writeRoomToDisk(upper)) {
+            migratedAll = false;
+          }
+        }
+        if (migratedAll) {
+          unlinkQuiet(ROOMS_FILE);
+        }
+      }
+    } catch {
+      // Ignore corrupted legacy file on boot
+    }
+  }
+  // 2. Load per-room metadata + attached blobs
+  try {
+    const entries = fs.readdirSync(ROOMS_DIR);
+    for (const file of entries) {
+      if (!file.endsWith('.json')) continue;
+      const code = file.slice(0, -5).toUpperCase();
+      if (!ROOM_CODE_RE.test(code)) continue;
+      const fp = safeRoomFile(ROOMS_DIR, code, '.json');
+      if (!fp) continue;
+      try {
+        const meta = JSON.parse(fs.readFileSync(fp, 'utf8'));
+        const restored = restoreRoomFromDisk(code, meta);
+        if (restored) rooms.set(code, restored);
+      } catch {
+        // Skip unreadable room file
+      }
+    }
+  } catch {
+    // Ignore empty/unreadable rooms directory
+  }
+}
+
+loadRoomsFromDisk();
 loadJsonMap(AUTH_FILE, roomAuth);
 loadJsonMap(PROFILES_FILE, profiles);
 loadJsonMap(PUSH_FILE, pushSubs);
@@ -77,12 +303,44 @@ export function getVapidReady() {
   return Boolean(vapidKeys);
 }
 
-export function persistRooms() {
-  atomicWrite(ROOMS_FILE, rooms);
+export function persistRooms(onlyCode = '') {
+  if (onlyCode) {
+    const c = String(onlyCode).toUpperCase();
+    const timer = roomWriteTimers.get(c);
+    if (timer) {
+      clearTimeout(timer);
+      roomWriteTimers.delete(c);
+    }
+    dirtyRoomCodes.delete(c);
+    writeRoomToDisk(c);
+    return;
+  }
+  for (const [c, timer] of roomWriteTimers.entries()) {
+    clearTimeout(timer);
+    roomWriteTimers.delete(c);
+    dirtyRoomCodes.add(c);
+  }
+  for (const c of [...dirtyRoomCodes]) {
+    dirtyRoomCodes.delete(c);
+    writeRoomToDisk(c);
+  }
 }
 
-export function persistRoomsAsync() {
-  scheduleAtomicWrite(ROOMS_FILE, () => JSON.stringify(Object.fromEntries(rooms)));
+export function persistRoomsAsync(onlyCode = '') {
+  const targets = onlyCode ? [String(onlyCode).toUpperCase()] : [...dirtyRoomCodes];
+  for (const c of targets) {
+    if (!ROOM_CODE_RE.test(c)) continue;
+    dirtyRoomCodes.add(c);
+    if (roomWriteTimers.has(c)) continue;
+    const t = setTimeout(() => {
+      roomWriteTimers.delete(c);
+      if (dirtyRoomCodes.delete(c)) {
+        writeRoomToDisk(c);
+      }
+    }, 120);
+    t.unref?.();
+    roomWriteTimers.set(c, t);
+  }
 }
 
 export function persistAuth() {
@@ -269,7 +527,7 @@ export function expireRoom(code) {
   fcmSubs.delete(code);
   lastTouchSave.delete(code);
   deletedRooms.set(code, { ts: Date.now(), reason: 'expired' });
-  persistRooms();
+  persistRooms(code);
   persistAuth();
   persistPush();
   persistFcm();
@@ -370,12 +628,18 @@ export async function runRitualPushTick() {
       body: normalBody,
       url: `/?join=${code}`,
       tag: `duova-ritual-${code}`,
+      room: code,
+      kind: 'ritual',
+      discreet: false,
     });
     const discreetPayload = JSON.stringify({
       title: 'DUOVA',
       body: 'Nouveau message',
       url: `/?join=${code}`,
       tag: `duova-ritual-${code}`,
+      room: code,
+      kind: 'ritual',
+      discreet: true,
     });
 
     const roomMap = vapidKeys ? pushSubs.get(code) : null;
@@ -614,12 +878,18 @@ async function notifyPush(code, prevState, nextState) {
       body: normalBody,
       url: `/?join=${code}`,
       tag: `duova-${code}`,
+      room: code,
+      kind: msgKind,
+      discreet: false,
     });
     const discreetPayload = JSON.stringify({
       title: 'DUOVA',
       body: 'Nouveau message',
       url: `/?join=${code}`,
       tag: `duova-${code}`,
+      room: code,
+      kind: msgKind,
+      discreet: true,
     });
 
     const deliveries = [];
@@ -1186,7 +1456,7 @@ export function registerRoomRoutes(app) {
     });
     rooms.set(code, state);
     persistAuthAsync();
-    persistRoomsAsync();
+    persistRoomsAsync(code);
     persistDeleted();
     touchVisitor(req, req.duovaGeo, { pid: creds.pid, name: state.players[0]?.name || '', roomCode: code });
     recordServerEvent('room', 'room_create', { roomCode: code, pid: creds.pid, ciphered: Boolean(state.cipher) });
@@ -1221,7 +1491,7 @@ export function registerRoomRoutes(app) {
       touchRoomActivity(code, { save: false, async: true });
       if ((state.rev || 0) > (existing.rev || 0)) {
         rooms.set(code, state);
-        persistRoomsAsync();
+        persistRoomsAsync(code);
         broadcast(code, { type: 'state', state });
         return res.json({ state, expiration: getRoomExpiration(code) });
       }
@@ -1235,7 +1505,7 @@ export function registerRoomRoutes(app) {
     });
     rooms.set(code, state);
     persistAuthAsync();
-    persistRoomsAsync();
+    persistRoomsAsync(code);
     return res.status(201).json({ state, expiration: getRoomExpiration(code) });
   });
 
@@ -1316,7 +1586,7 @@ export function registerRoomRoutes(app) {
     const expiration = getRoomExpiration(code);
     broadcast(code, { type: 'state', state });
     notifyPush(code, current, state).catch(() => {});
-    persistRoomsAsync();
+    persistRoomsAsync(code);
     const callerPlayer = state.players.find((p) => p.id === creds.pid);
     touchVisitor(req, req.duovaGeo, { pid: creds.pid, name: callerPlayer?.name || '', roomCode: code });
     if (!isMember) {
@@ -1421,7 +1691,7 @@ export function registerRoomRoutes(app) {
     fcmSubs.delete(code);
     lastTouchSave.delete(code);
     deletedRooms.set(code, { ts: Date.now(), reason: 'deleted' });
-    persistRooms();
+    persistRooms(code);
     persistAuth();
     persistPush();
     persistFcm();
@@ -1486,6 +1756,7 @@ export function registerRoomRoutes(app) {
         fcmSubs.delete(code);
         lastTouchSave.delete(code);
         deletedRooms.set(code, { ts: Date.now(), reason: 'deleted' });
+        dirtyRoomCodes.add(code);
         broadcast(code, { type: 'deleted', reason: 'deleted' });
         dirtyRooms = dirtyAuth = dirtyPush = dirtyFcm = dirtyDeleted = true;
         deletedCount++;
@@ -1500,6 +1771,7 @@ export function registerRoomRoutes(app) {
         }
         current.rev = (Number(current.rev) || 0) + 1;
         rooms.set(code, current);
+        dirtyRoomCodes.add(code);
         broadcast(code, { type: 'state', rev: current.rev });
         dirtyRooms = true;
         leftCount++;

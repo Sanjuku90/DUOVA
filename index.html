@@ -125,7 +125,7 @@ let MIRROR_ID=null,MIRROR_DRAFT={self:{},other:{}};
 let QUEST_ID=null,BET_PROOF_ID=null,BET_FORM=false,CAP_FORM=false,CAP_PRESET='1y';
 let FILM_OPEN=false,FILM_SLIDE=0,SIMUL_INT=null,BC_INT=null;
 let REPLY=null,PICK_REACT=null,REC=null,TIMER_INT=null,REC_INT=null,PRES_INT=null,TYPE_TO=null;
-let LAST_TAP={id:null,ts:0},DEL_ASK=null,DEL_SIDE='',DEL_CONFIRM=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='',QR_SHEET=null,QR_SCAN=null,DEL_ACCT_OPEN=false,DEL_ACCT_BUSY=false,DEL_ACCT_DRAFT='',INV_OPEN=false,BACKUP_SHEET=null,BACKUP_BUSY=false,BACKUP_FILE_NAME='',BACKUP_FILE_OBJ=null,ACCT_SECS={},SHARED_MEDIA=null;
+let LAST_TAP={id:null,ts:0},DEL_ASK=null,DEL_SIDE='',DEL_CONFIRM=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='',QR_SHEET=null,QR_SCAN=null,DEL_ACCT_OPEN=false,DEL_ACCT_BUSY=false,DEL_ACCT_DRAFT='',INV_OPEN=false,BACKUP_SHEET=null,BACKUP_BUSY=false,BACKUP_FILE_NAME='',BACKUP_FILE_OBJ=null,ACCT_SECS={},SHARED_MEDIA=null,SHARED_TEXT='',PENDING_QUICK_REPLY='',PENDING_ACTION='';
 let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EPHEMERAL=null,GAL_TAB='all',STATS_TAB='overview',SHOW_SYNC=false,ONB_TAB='new',ONB_NAME_DRAFT='',INVITE_PREVIEW=null,INVITE_BUSY=false;
 let PENDING_OUTBOX=[];const MUT_CHAINS=new Map();let LAST_TYPING_AT=0,TYPING_LIVE=false,CACHED_VAPID_KEY='',LAST_PUSH_SIG='',RESYNC_TIMER=null;
 let WISH_TAB='todo',WISH_CAT='sortie';
@@ -811,6 +811,20 @@ window.addEventListener('offline',()=>{if(ready)render()});
   sw.addEventListener?.('message',e=>{
    if(e?.data?.type==='duova-sw-updated'&&!swReloading&&(!hadCtrl||IS_PREVIEW)){
     runAutoNotifTest('sw_activate');
+   }else if(e?.data?.type==='duova-notif-read'){
+    if(e.data.room&&room===e.data.room){UNREAD_BELOW=0;render()}
+   }else if(e?.data?.type==='duova-notif-reply'){
+    const rc=String(e.data.room||'').toUpperCase();
+    const txt=String(e.data.text||'').trim().slice(0,500);
+    if(/^[A-Z0-9]{5}$/.test(rc)&&txt&&!LOCKED&&name){
+     PENDING_QUICK_REPLY=txt;
+     if(room===rc){
+      const inp=$('msg');
+      if(inp){inp.value=txt;syncActionBtn();PENDING_QUICK_REPLY='';ACT.send()}
+     }else{
+      ACT.open(rc).then(()=>{const inp=$('msg');if(inp&&PENDING_QUICK_REPLY){inp.value=PENDING_QUICK_REPLY;PENDING_QUICK_REPLY='';syncActionBtn();ACT.send()}});
+     }
+    }
    }
   });
   sw.register?.('/sw.js',{updateViaCache:'none'}).then(r=>{
@@ -1475,6 +1489,7 @@ function enter(c,g){
  VIEW='chat';SETUP=false;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2};
  LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;INV_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  const incomingShared=SHARED_MEDIA;SHARED_MEDIA=null;
+ const incomingText=PENDING_QUICK_REPLY||SHARED_TEXT||'';PENDING_QUICK_REPLY='';SHARED_TEXT='';
  UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=incomingShared?{type:'img',src:incomingShared.src,once:false,cap:'',dur:0,fromCam:false}:null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
  const l=rooms();if(!l.includes(c))LS.setItem('aov_rooms',JSON.stringify([...l,c]));
  if(!G._compact)cacheSaveRoom(c,G).catch(()=>{});
@@ -1484,6 +1499,7 @@ function enter(c,g){
  else if(history.state?.duovaRoom!==c){try{history.pushState({duovaRoom:c},'','/')}catch{}}
  subscribe();render();
  if(incomingShared){requestAnimationFrame(()=>{renderMediaPreview();syncActionBtn();})}
+ if(incomingText){requestAnimationFrame(()=>{const inp=$('msg');if(inp&&!inp.value){inp.value=incomingText;syncActionBtn();inp.focus()}})}
  if(shouldPushMyProfile(G)){
   mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c,'','',true).catch(()=>{});
  }
@@ -3259,7 +3275,7 @@ const ACT={
   render();
  },
  clearshared(){
-  SHARED_MEDIA=null;
+  SHARED_MEDIA=null;SHARED_TEXT='';
   render();
  },
  openbackup(mode){
@@ -5448,7 +5464,7 @@ function account(){
     <button class="row row-danger" data-a="opendeleteacct">${icoWrap(ICO.trash,'ko')}<span class="nm">Supprimer mon compte</span><span class="chev">›</span></button>
    </section></div>
 
-   <footer class="acct-foot">${ICO.lock}<span>DUOVA · <a href="/_duova-studio-7k9x" style="color:inherit;text-decoration:underline">Console</a></span></footer>
+   <footer class="acct-foot">${ICO.lock}<span>DUOVA</span></footer>
   </div>
  </div>
  ${backupSheetHtml()}${deleteAccountSheetHtml()}${iosModalHtml()}${lookSheetHtml()}${profileSheetHtml()}${profInfoSheetHtml()}${profCardSheetHtml()}${lightboxHtml()}`);
@@ -6588,7 +6604,7 @@ function buildHomeSidebarContent(activeCode='',forceTopBar=false){
  const showTopJoin=hasRooms&&!barAtBottom&&(HOME_JOIN_OPEN||hasCode);
  const inlinePillHtml=`<div class="home-pill is-inline${showTopJoin?' is-open is-editing':''}${hasCode?' has-code':''}" id="home-pill"><button type="button" class="home-pill-trigger" data-a="togglehomejoin" aria-label="Rejoindre avec un code ou un lien" aria-expanded="${showTopJoin?'true':'false'}" title="Rejoindre">${ICO.link}</button><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"${showTopJoin?'':' tabindex="-1"'}><button type="button" class="home-pill-qr" data-a="scanqr:join" aria-label="Scanner un QR code" title="Scanner un QR">${ICO.qr}</button><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div>`;
  const bottomJoinHtml=`<div class="home-acts${barAtBottom?' is-movable':''}"><div class="home-pill${hasCode?' has-code':''}" id="home-pill"><span class="home-pill-ico" aria-hidden="true">${ICO.link}</span><input id="code" maxlength="512" placeholder="Code ou lien secret" value="${esc(PENDING_JOIN)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"><button type="button" class="home-pill-qr" data-a="scanqr:join" aria-label="Scanner un QR code" title="Scanner un QR">${ICO.qr}</button><button type="button" class="home-pill-paste" data-a="pastecode">Coller</button><button type="button" class="home-pill-clr" data-a="clearcode" aria-label="Fermer ou effacer">✕</button><span class="home-pill-sep" aria-hidden="true"></span><button type="button" class="home-pill-cta is-create" data-a="create">${ICO.plus}<span>Nouveau salon</span></button><button type="button" class="home-pill-cta is-join" data-a="join"><span>Rejoindre</span></button></div></div>`;
- const sharedBarHtml=SHARED_MEDIA?`<div class="shared-bar"><img class="shared-thumb" src="${esc(SHARED_MEDIA.src)}" alt=""><span class="shared-txt"><b>Photo prête</b><small>Touche un salon pour l’envoyer</small></span><button type="button" class="ibtn" data-a="clearshared" aria-label="Annuler">✕</button></div>`:'';
+ const sharedBarHtml=SHARED_MEDIA?`<div class="shared-bar"><img class="shared-thumb" src="${esc(SHARED_MEDIA.src)}" alt=""><span class="shared-txt"><b>Photo prête</b><small>Touche un salon pour l’envoyer</small></span><button type="button" class="ibtn" data-a="clearshared" aria-label="Annuler">✕</button></div>`:(SHARED_TEXT?`<div class="shared-bar"><span class="shared-txt"><b>Message partagé prêt</b><small>${esc(SHARED_TEXT.slice(0,80))}</small></span><button type="button" class="ibtn" data-a="clearshared" aria-label="Annuler">✕</button></div>`:'');
  const heroHtml=hasRooms
   ?(barAtBottom
    ?`<section class="hero home-hero has-rooms is-bar-bottom"><div class="home-hero-txt"><h1>Tes salons</h1></div></section>`
@@ -7952,8 +7968,39 @@ window.__duovaReceiveSharedMedia=payload=>{
  toast('Choisis un salon pour envoyer la photo');
  return true;
 };
+async function consumeWebShareTarget(){
+ try{
+  if(!('caches' in window))return false;
+  const cache=await caches.open('duova-share-v1');
+  const res=await cache.match('/__duova_shared_pending__');
+  if(!res)return false;
+  const payload=await res.json().catch(()=>null);
+  await cache.delete('/__duova_shared_pending__').catch(()=>{});
+  if(!payload||typeof payload!=='object')return false;
+  let handled=false;
+  const parts=[payload.title,payload.text,payload.url].map(x=>String(x||'').trim()).filter(Boolean);
+  if(parts.length){
+   SHARED_TEXT=[...new Set(parts)].join(' — ').slice(0,500);
+   handled=true;
+  }
+  if(typeof payload.dataUrl==='string'&&payload.dataUrl.startsWith('data:image/')){
+   window.__duovaReceiveSharedMedia({dataUrl:payload.dataUrl,name:String(payload.fileName||'photo.jpg')});
+   handled=true;
+  }else if(handled){
+   if(room&&G){
+    VIEW='chat';
+    requestAnimationFrame(()=>{const inp=$('msg');if(inp){inp.value=SHARED_TEXT;SHARED_TEXT='';syncActionBtn();inp.focus()}});
+   }else{
+    ACCT=false;
+    if(HOME===null)loadHome();else render();
+   }
+   toast('Contenu partagé prêt · Choisis un salon');
+  }
+  return handled;
+ }catch{return false}
+}
 window.addEventListener('error',()=>hideSplash(true));
-(()=>{try{ready=true;renderLock();if(!LOCKED){const natRoom=window.DuovaNative?.consumePendingRoom?.();const natShared=window.DUOVA_CONSUME_SHARED_MEDIA?.();if(natShared?.dataUrl)SHARED_MEDIA={src:natShared.dataUrl,name:String(natShared.name||'photo.jpg')};if(PENDING_TRANSFER){if(!name){ONB_TAB='import';render()}else{ACCT=true;SHOW_SYNC=true;render()}toast('QR de transfert prêt · Touche Importer pour restaurer')}else if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else if(natRoom)ACT.open(natRoom);else loadHome()}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}}if(IS_ANDROID_APK)setTimeout(checkNativeApkUpdate,1500)}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
+(()=>{try{const initUrl=new URL(location.href);const initAction=initUrl.searchParams.get('action')||'';const initShared=initUrl.searchParams.get('shared')==='1';const initReply=(initUrl.searchParams.get('quick_reply')||'').trim().slice(0,500);if(initAction==='create')PENDING_ACTION='create';if(initReply)PENDING_QUICK_REPLY=initReply;if(initAction||initShared||initReply){initUrl.searchParams.delete('action');initUrl.searchParams.delete('shared');initUrl.searchParams.delete('quick_reply');const cleanPath=initUrl.pathname+(initUrl.searchParams.toString()?'?'+initUrl.searchParams.toString():'')+initUrl.hash;try{history.replaceState(null,'',cleanPath||'/')}catch{}}ready=true;renderLock();if(!LOCKED){const natRoom=window.DuovaNative?.consumePendingRoom?.();const natShared=window.DUOVA_CONSUME_SHARED_MEDIA?.();if(natShared?.dataUrl)SHARED_MEDIA={src:natShared.dataUrl,name:String(natShared.name||'photo.jpg')};if(PENDING_TRANSFER){if(!name){ONB_TAB='import';render()}else{ACCT=true;SHOW_SYNC=true;render()}toast('QR de transfert prêt · Touche Importer pour restaurer')}else if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else if(natRoom)ACT.open(natRoom);else{loadHome();if(PENDING_ACTION==='create'){PENDING_ACTION='';ACT.create()}}}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}if(initShared)setTimeout(()=>consumeWebShareTarget(),120)}if(IS_ANDROID_APK)setTimeout(checkNativeApkUpdate,1500)}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
 </script>
 </body>
 </html>

@@ -4,8 +4,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,7 +27,7 @@ async function waitUp() {
 test.before(async () => {
   if (!hasDeps) return;
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'duova-'));
-  proc = spawn(process.execPath, ['server.js'], { cwd: root, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir }, stdio: 'ignore' });
+  proc = spawn(process.execPath, ['server.js'], { cwd: root, env: { ...process.env, PORT: String(PORT), DATA_DIR: dataDir, ADMIN_PATH: '/_duova-test-console' }, stdio: 'ignore' });
   await waitUp();
 });
 test.after(async () => {
@@ -135,7 +137,7 @@ test('rituel quotidien : création de salon et mise à jour de l\'horaire', { sk
 });
 
 test('console privée & Crashlytics : chemins /admin masqués, ingestion télémétrie, modèle de téléphone et auth', { skip: !hasDeps }, async () => {
-  const adminPath = '/_duova-studio-7k9x';
+  const adminPath = '/_duova-test-console';
   const adminApi = `/api${adminPath}`;
 
   // Les routes évidentes /admin et /api/admin/* ne doivent pas exposer la console
@@ -602,13 +604,14 @@ test('pare-feu GeoIP, ban utilisateur, filtrage/ban pays, anti-VPN et anti-conto
   const secBase = `http://127.0.0.1:${secPort}`;
   const secDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'duova-sec-'));
   const adminPass = 'admin-sec-control-2026';
-  const adminApi = '/api/_duova-studio-7k9x';
+  const adminApi = '/api/_duova-test-sec';
   const secProc = spawn(process.execPath, ['server.js'], {
     cwd: root,
     env: {
       ...process.env,
       PORT: String(secPort),
       DATA_DIR: secDataDir,
+      ADMIN_PATH: '/_duova-test-sec',
       ADMIN_PASSCODE: adminPass,
       DUOVA_ALLOW_TEST_GEO: '1',
     },
@@ -703,7 +706,7 @@ test('pare-feu GeoIP, ban utilisateur, filtrage/ban pays, anti-VPN et anti-conto
     assert.equal(brBlocked.status, 403);
 
     // La console admin reste accessible même depuis un pays banni (anti-lockout)
-    const adminSafe = await fetch(`${secBase}/_duova-studio-7k9x`, {
+    const adminSafe = await fetch(`${secBase}/_duova-test-sec`, {
       headers: { 'x-test-ip': '177.10.20.31', 'x-test-country': 'BR' },
     });
     assert.equal(adminSafe.status, 200);
@@ -1003,4 +1006,166 @@ test('rejoindre par code seul : codeWrap à la création, backfill code-wrap, cl
   assert.deepEqual((await claimLegacy.json()).codeWrap, wrap1);
 });
 
+test('PWA : raccourcis, share_target, badge monochrome et console désactivée en production sans ADMIN_PATH', { skip: !hasDeps }, async () => {
+  const mRes = await fetch(`${base}/manifest.webmanifest`);
+  assert.equal(mRes.status, 200);
+  const manifest = await mRes.json();
+  assert.ok(Array.isArray(manifest.shortcuts) && manifest.shortcuts.length >= 3);
+  assert.ok(manifest.shortcuts.some((s) => s.url === '/ludo'));
+  assert.ok(manifest.shortcuts.some((s) => s.url === '/pool'));
+  assert.equal(manifest.share_target?.action, '/share-target');
+  assert.equal(manifest.share_target?.method, 'POST');
 
+  const badgeRes = await fetch(`${base}/notif-badge.png`);
+  assert.equal(badgeRes.status, 200);
+
+  const prodPort = 3950 + Math.floor(Math.random() * 200);
+  const prodBase = `http://127.0.0.1:${prodPort}`;
+  const prodData = fs.mkdtempSync(path.join(os.tmpdir(), 'duova-prod-'));
+  const prodProc = spawn(process.execPath, ['server.js'], {
+    cwd: root,
+    env: { ...process.env, PORT: String(prodPort), DATA_DIR: prodData, NODE_ENV: 'production', ADMIN_PATH: '' },
+    stdio: 'ignore',
+  });
+  try {
+    for (let i = 0; i < 50; i++) {
+      try { if ((await fetch(`${prodBase}/healthz`)).ok) break; } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal((await fetch(`${prodBase}/api/console/status`)).status, 404);
+    assert.equal((await fetch(`${prodBase}/api/_duova-studio-7k9x/status`)).status, 404);
+    const oldSlugHtml = await fetch(`${prodBase}/_duova-studio-7k9x`).then((r) => r.text());
+    assert.ok(!oldSlugHtml.includes('duova-console'));
+    const consoleHtml = await fetch(`${prodBase}/console`).then((r) => r.text());
+    assert.ok(!consoleHtml.includes('duova-console'));
+  } finally {
+    if (prodProc.exitCode === null) {
+      await new Promise((resolve) => {
+        prodProc.once('exit', resolve);
+        prodProc.kill('SIGTERM');
+        setTimeout(resolve, 4000).unref();
+      });
+    }
+    fs.rmSync(prodData, { recursive: true, force: true });
+  }
+});
+
+function rawGet(port, reqPath, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ hostname: '127.0.0.1', port, path: reqPath, headers }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('compression HTTP Brotli et Gzip sur index.html et styles.css', { skip: !hasDeps }, async () => {
+  for (const p of ['/', '/styles.css', '/sw.js']) {
+    const raw = await rawGet(PORT, p, { 'Accept-Encoding': 'identity' });
+    assert.equal(raw.status, 200);
+    assert.equal(raw.headers['content-encoding'], undefined);
+
+    const br = await rawGet(PORT, p, { 'Accept-Encoding': 'br, gzip' });
+    assert.equal(br.status, 200);
+    assert.equal(br.headers['content-encoding'], 'br');
+    assert.match(String(br.headers['vary'] || ''), /accept-encoding/i);
+    assert.ok(br.body.length < raw.body.length, `${p} br (${br.body.length}) doit être plus petit que brut (${raw.body.length})`);
+    const brOut = zlib.brotliDecompressSync(br.body);
+    assert.ok(brOut.length > 0);
+    if (p !== '/') assert.deepEqual(brOut, raw.body);
+
+    const gz = await rawGet(PORT, p, { 'Accept-Encoding': 'gzip' });
+    assert.equal(gz.status, 200);
+    assert.equal(gz.headers['content-encoding'], 'gzip');
+    assert.ok(gz.body.length < raw.body.length, `${p} gzip (${gz.body.length}) doit être plus petit que brut (${raw.body.length})`);
+    const gzOut = zlib.gunzipSync(gz.body);
+    assert.ok(gzOut.length > 0);
+    if (p !== '/') assert.deepEqual(gzOut, raw.body);
+  }
+});
+
+test('persistance par salon (rooms/ et blobs/) et migration auto de duova-rooms.json', { skip: !hasDeps }, async () => {
+  const code = 'SPLT1';
+  const pid = 'splt-player-1';
+  const sec = 'splt-secret-1-abcdef1234567890';
+  const joinTok = 'splt-join-token-abcdef1234567890';
+  const bigCt = 'C'.repeat(6000);
+
+  const createRes = await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-duova-pid': pid,
+      'x-duova-secret': sec,
+      'x-duova-join': joinTok,
+    },
+    body: JSON.stringify({
+      code,
+      state: { rev: 1, players: [{ id: pid, name: 'A' }], maxPlayers: 2, host: pid, cipher: { v: 1, iv: 'abcdefghijklmnop', ct: bigCt } },
+    }),
+  });
+  assert.equal(createRes.status, 201);
+  await new Promise((r) => setTimeout(r, 300));
+
+  const metaPath = path.join(dataDir, 'rooms', `${code}.json`);
+  const blobPath = path.join(dataDir, 'blobs', `${code}.ct`);
+  assert.ok(fs.existsSync(metaPath), 'meta salon créé');
+  assert.ok(fs.existsSync(blobPath), 'blob chiffré séparé créé');
+  assert.equal(fs.existsSync(path.join(dataDir, 'duova-rooms.json')), false, 'pas de fichier monolithique');
+  const metaJson = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+  assert.equal(metaJson.cipher._blob, true);
+  assert.equal(metaJson.cipher.ct, '');
+  assert.equal(fs.readFileSync(blobPath, 'utf8'), bigCt);
+
+  const delRes = await fetch(`${base}/api/rooms/${code}`, {
+    method: 'DELETE',
+    headers: { 'x-duova-pid': pid, 'x-duova-secret': sec },
+  });
+  assert.equal(delRes.status, 200);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(fs.existsSync(metaPath), false, 'meta supprimé');
+  assert.equal(fs.existsSync(blobPath), false, 'blob supprimé');
+
+  // Migration automatique depuis un ancien duova-rooms.json
+  const migPort = 4150 + Math.floor(Math.random() * 200);
+  const migBase = `http://127.0.0.1:${migPort}`;
+  const migData = fs.mkdtempSync(path.join(os.tmpdir(), 'duova-mig-'));
+  const bigImg = 'data:image/jpeg;base64,' + 'A'.repeat(6000);
+  const legacyRooms = {
+    MIG1A: { rev: 2, players: [{ id: 'm1', name: 'M' }], maxPlayers: 2, host: 'm1', cipher: { v: 1, iv: '1234567890abcdef', ct: 'Z'.repeat(5000) } },
+    MIG2B: { rev: 3, players: [{ id: 'm2', name: 'N' }], maxPlayers: 2, host: 'm2', msgs: [{ id: 'msg1', img: bigImg }] },
+  };
+  fs.writeFileSync(path.join(migData, 'duova-rooms.json'), JSON.stringify(legacyRooms));
+  const migProc = spawn(process.execPath, ['server.js'], {
+    cwd: root,
+    env: { ...process.env, PORT: String(migPort), DATA_DIR: migData, ADMIN_PATH: '' },
+    stdio: 'ignore',
+  });
+  try {
+    for (let i = 0; i < 50; i++) {
+      try { if ((await fetch(`${migBase}/healthz`)).ok) break; } catch {}
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(fs.existsSync(path.join(migData, 'duova-rooms.json')), false, 'ancien JSON supprimé après migration');
+    assert.ok(fs.existsSync(path.join(migData, 'rooms', 'MIG1A.json')));
+    assert.ok(fs.existsSync(path.join(migData, 'blobs', 'MIG1A.ct')));
+    const mig2MetaRaw = fs.readFileSync(path.join(migData, 'rooms', 'MIG2B.json'), 'utf8');
+    assert.ok(!mig2MetaRaw.includes(bigImg), 'image base64 extraite des métadonnées');
+    assert.ok(fs.existsSync(path.join(migData, 'blobs', 'MIG2B-media.json')));
+    const mig1Meta = JSON.parse(fs.readFileSync(path.join(migData, 'rooms', 'MIG1A.json'), 'utf8'));
+    assert.equal(mig1Meta.cipher._blob, true);
+    assert.equal(fs.readFileSync(path.join(migData, 'blobs', 'MIG1A.ct'), 'utf8'), 'Z'.repeat(5000));
+  } finally {
+    if (migProc.exitCode === null) {
+      await new Promise((resolve) => {
+        migProc.once('exit', resolve);
+        migProc.kill('SIGTERM');
+        setTimeout(resolve, 4000).unref();
+      });
+    }
+    fs.rmSync(migData, { recursive: true, force: true });
+  }
+});

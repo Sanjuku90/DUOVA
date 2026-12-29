@@ -979,8 +979,8 @@ function sendAccessDenied(req, res, { kind, message, detail = '', countryCode = 
 function isProtectedPath(rawPath) {
   const p = String(rawPath || '/').split('?')[0];
   if (p === '/healthz' || p === '/api/version') return false;
-  if (p === ADMIN_PATH || p.startsWith(`${ADMIN_PATH}/`)) return false;
-  if (p === ADMIN_API_BASE || p.startsWith(`${ADMIN_API_BASE}/`)) return false;
+  if (ADMIN_PATH && (p === ADMIN_PATH || p.startsWith(`${ADMIN_PATH}/`))) return false;
+  if (ADMIN_API_BASE && (p === ADMIN_API_BASE || p.startsWith(`${ADMIN_API_BASE}/`))) return false;
   if (p.startsWith('/api/')) return true;
   if (p === '/' || p === '/ludo' || p === '/ludo/' || p === '/pool' || p === '/pool/' || p === '/download' || p === '/download/' || p === '/apk' || p === '/apk/') return true;
   // Extensionless paths fall back to serveApp in server.js

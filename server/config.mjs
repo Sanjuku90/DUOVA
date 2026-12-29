@@ -46,19 +46,26 @@ export const CONSOLE_HTML_PATH = path.join(CONSOLE_DIR, 'index.html');
 export const CONSOLE_CSS_PATH = path.join(CONSOLE_DIR, 'admin.css');
 export const CONSOLE_JS_PATH = path.join(CONSOLE_DIR, 'admin.js');
 
-const RAW_ADMIN_SLUG = String(process.env.ADMIN_PATH || '/_duova-studio-7k9x')
+export const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
+const RESERVED_ADMIN_SLUGS = new Set(['api', 'ludo', 'pool', 'download', 'apk', 'admin', 'healthz', 'share-target']);
+const RAW_ADMIN_SLUG = String(process.env.ADMIN_PATH || '')
   .trim()
   .replace(/^\/+|\/+$/g, '')
   .replace(/[^A-Za-z0-9_-]/g, '');
 const SAFE_ADMIN_SLUG =
-  RAW_ADMIN_SLUG && !['api', 'ludo', 'pool', 'download', 'apk', 'admin', 'healthz'].includes(RAW_ADMIN_SLUG.toLowerCase())
+  RAW_ADMIN_SLUG && !RESERVED_ADMIN_SLUGS.has(RAW_ADMIN_SLUG.toLowerCase())
     ? RAW_ADMIN_SLUG
-    : '_duova-studio-7k9x';
+    : '';
 
-export const ADMIN_PATH = `/${SAFE_ADMIN_SLUG}`;
-export const ADMIN_API_BASE = `/api${ADMIN_PATH}`;
+export const ADMIN_ENABLED = Boolean(SAFE_ADMIN_SLUG) || !IS_PRODUCTION;
+export const ADMIN_PATH = SAFE_ADMIN_SLUG ? `/${SAFE_ADMIN_SLUG}` : (IS_PRODUCTION ? '' : '/console');
+export const ADMIN_API_BASE = ADMIN_PATH ? `/api${ADMIN_PATH}` : '';
+export const ADMIN_SECRET_FROM_ENV = Boolean(String(process.env.ADMIN_SESSION_SECRET || '').trim());
 
 export const ROOMS_FILE = path.join(DATA_DIR, 'duova-rooms.json');
+export const ROOMS_DIR = path.join(DATA_DIR, 'rooms');
+export const BLOBS_DIR = path.join(DATA_DIR, 'blobs');
 export const AUTH_FILE = path.join(DATA_DIR, 'duova-auth.json');
 export const PROFILES_FILE = path.join(DATA_DIR, 'duova-profiles.json');
 export const PUSH_FILE = path.join(DATA_DIR, 'duova-push.json');
@@ -221,6 +228,25 @@ export function atomicWriteObj(filePath, obj) {
   }
 }
 
+function getDirStorageStats(dirPath) {
+  let bytes = 0;
+  let mtime = 0;
+  try {
+    if (!fs.existsSync(dirPath)) return { bytes: 0, mtime: 0 };
+    for (const name of fs.readdirSync(dirPath)) {
+      const fp = path.join(dirPath, name);
+      try {
+        const st = fs.statSync(fp);
+        if (st.isFile()) {
+          bytes += st.size || 0;
+          if (st.mtimeMs > mtime) mtime = st.mtimeMs;
+        }
+      } catch {}
+    }
+  } catch {}
+  return { bytes, mtime };
+}
+
 export function getDiskStorageStats() {
   const files = [
     ['duova-rooms.json', ROOMS_FILE],
@@ -248,5 +274,12 @@ export function getDiskStorageStats() {
     totalBytes += bytes;
     return { name, bytes, mtime };
   });
+  for (const [label, dir] of [['rooms/', ROOMS_DIR], ['blobs/', BLOBS_DIR]]) {
+    const st = getDirStorageStats(dir);
+    if (st.bytes > 0) {
+      totalBytes += st.bytes;
+      list.push({ name: label, bytes: st.bytes, mtime: st.mtime });
+    }
+  }
   return { files: list, totalBytes };
 }
