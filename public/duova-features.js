@@ -1593,22 +1593,20 @@
       ? `<div class="wp-stage is-loading"><span class="wp-spinner"></span><span>Déchiffrement…</span></div>`
       : !wp.url
         ? `<div class="wp-empty">
-            <div class="wp-hero">
-              <div class="wp-hero-ico">${WP_ICO.film}</div>
-              <div><b>Regarder ensemble</b><p>Synchronisé automatiquement, avec réactions en direct.</p></div>
+            <div class="wp-empty-hd">
+              <span class="wp-empty-ttl">Regarder ensemble</span>
+              <span class="wp-empty-sub">Chiffré · synchro auto</span>
             </div>
             <input id="wp-file" type="file" accept="video/*,audio/*" hidden>
-            <button type="button" class="wp-pick-card" data-fx="wp-pick">
-              <span class="wp-pick-ico">${WP_ICO.upload}</span>
-              <span class="wp-pick-txt"><b>Vidéo ou audio du téléphone</b><span>Max 38 Mo · chiffré &amp; temporaire</span></span>
-            </button>
-            <div class="wp-or">ou un lien</div>
             <div class="wp-form">
-              <input id="wp-inp" type="url" placeholder="https://youtu.be/... ou .mp4" autocomplete="off">
+              <input id="wp-inp" type="url" placeholder="Lien YouTube ou vidéo…" autocomplete="off">
               <button type="button" class="wp-paste-btn" data-fx="wp-paste">Coller</button>
-              <button type="button" class="btn primary sm" data-fx="wp-load">OK</button>
+              <button type="button" class="wp-go-btn" data-fx="wp-load" aria-label="Lancer">${WP_ICO.play}</button>
             </div>
-            <button type="button" class="wp-sync-btn" data-fx="wp-sync-req">${WP_ICO.sync}<span>Synchroniser maintenant</span></button>
+            <div class="wp-empty-acts">
+              <button type="button" class="wp-act-pill is-gold" data-fx="wp-pick" title="Vidéo ou audio (max 38 Mo)">${WP_ICO.upload}<span>Importer</span></button>
+              <button type="button" class="wp-act-pill" data-fx="wp-sync-req">${WP_ICO.sync}<span>Synchroniser</span></button>
+            </div>
           </div>`
         : wp.kind === 'youtube'
           ? `<div class="wp-stage is-yt${!wp.playing ? ' is-paused' : ''}${wp.ytNeedTap ? ' is-passthrough' : ''}"><iframe id="wp-yt" src="${esc(wp.url)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>${shieldHtml}${hallFullBtn}${reactLayer}</div>`
