@@ -7476,7 +7476,7 @@ function chat(){
  const cmenuEl=$('cmenu'),menuSig=(MENU?'1':'')+(grp?'g':'d');
  if(cmenuEl&&cmenuEl.dataset.sig!==menuSig){
   cmenuEl.dataset.sig=menuSig;
-  cmenuEl.innerHTML=MENU?`<div class="menu">${grp?`<button data-a="openmembers">${relIcon('famille')}<span>Membres (${g.players.length}/${maxP})</span></button>`:''}<button data-a="view:stats">${FLAME}<span>${grp?'Notre groupe':'Notre duo'}</span></button><button data-a="view:space">${ICO.list}<span>${grp?'Espace partagé':'Espace à deux'}</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes &amp; favoris</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><div class="menu-sep"></div><button data-a="openwatch">${ICO.film}<span>Watch Party</span></button><button data-a="openstickers">${ICO.spark}<span>Stickers</span></button><div class="menu-sep"></div><button data-a="openroomset">${ICO.gear}<span>Réglages</span></button></div>`:'';
+  cmenuEl.innerHTML=MENU?`<div class="menu">${grp?`<button data-a="openmembers">${relIcon('famille')}<span>Membres (${g.players.length}/${maxP})</span></button>`:''}<button data-a="view:stats">${FLAME}<span>${grp?'Notre groupe':'Notre duo'}</span></button><button data-a="view:space">${ICO.list}<span>${grp?'Espace partagé':'Espace à deux'}</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes &amp; favoris</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><div class="menu-sep"></div><button data-a="openroomset">${ICO.gear}<span>Réglages</span></button></div>`:'';
  }
  renderChatSheets();
  const starSet=new Set(g.moments.map(x=>x.id));
@@ -7915,6 +7915,16 @@ window.DUOVA_FEATS?.init?.({
  setRoomKey:(c,k)=>setRoomKey(c,k),
  getMe:()=>me,
  getMyName:()=>name,
+ getWatchMembers:()=>{
+  const list=Array.isArray(G?.players)?G.players:[];
+  return list.map(p=>{
+   const prof=p.id===me?MY_PROFILE:(playerProfile(G,p.id)||null);
+   const col=PROF_COLORS[prof?.color||'violet']||PROF_COLORS.violet;
+   const img=prof?.img?safeMediaSrc(prof.img,'img'):'';
+   const online=p.id===me||Boolean(PRESENCE[p.id]&&Date.now()-(PRESENCE[p.id].ts||0)<45000);
+   return {id:p.id,name:p.id===me?(name||'Toi'):(p.name||'Ami'),color:col.hex,img,online};
+  });
+ },
  authHeaders:jt=>authHeaders(jt),
  toast:m=>toast(m),
  mutateRoom:(fn,kOverride)=>mut(fn,room,'',kOverride||''),
