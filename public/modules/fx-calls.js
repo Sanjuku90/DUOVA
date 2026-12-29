@@ -220,7 +220,15 @@
     }
   }
 
+  let lastCallDuck = false;
   function renderCallOverlay() {
+    const shouldDuck = call.state !== 'idle';
+    if (shouldDuck !== lastCallDuck) {
+      lastCallDuck = shouldDuck;
+      try {
+        window.dispatchEvent(new CustomEvent('duova:audio-duck', { detail: { source: 'call', active: shouldDuck } }));
+      } catch {}
+    }
     let ov = document.getElementById('duova-call-ov');
     if (call.state === 'idle') {
       ov?.remove();

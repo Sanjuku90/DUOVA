@@ -485,3 +485,46 @@ const GAGES = [
   'Gage : cite une habitude marrante que tout le monde devrait copier sur toi.',
   'Gage : envoie un message de motivation épique comme un coach sportif.'
 ];
+
+const VELOURS_THEMES = {
+  mix: { label: 'Tout mélanger', desc: 'Un peu de tout' },
+  couple: { label: 'Couple & cœur', desc: 'Jalousie, amour & petites manies' },
+  drama: { label: 'Drama & ego', desc: 'Mauvaise foi, réactions & caractère' },
+  quotidien: { label: 'Quotidien', desc: 'Réveil, messages & habitudes' }
+};
+
+const VELOURS_COLORS = ['#dcd1f0', '#c7d9c6', '#f3c8d2', '#f2e2b2', '#cae0f2', '#f4d1bc'];
+
+const VELOURS_QUIZ = [
+  { id: 'v01', rel: ['couple', 'decouverte'], theme: 'couple', bg: '#dcd1f0', q: 'Ma jalousie', opts: ['2 sur 10, un ange', '5 sur 10, normale', '8 sur 10, au secours', '« Quelle personne ? »'] },
+  { id: 'v02', rel: ALL_RELS, theme: 'drama', bg: '#c7d9c6', q: 'Mon niveau de drama', opts: ['Zéro', 'Une série de temps en temps', '6 saisons complètes', 'Y’a un film en préparation'] },
+  { id: 'v03', rel: ALL_RELS, theme: 'quotidien', bg: '#f3c8d2', q: 'Ma tête au réveil', opts: ['10 sur 10', 'Mignonne', 'Courageuse', 'Je préfère rien dire'] },
+  { id: 'v04', rel: ALL_RELS, theme: 'quotidien', bg: '#f2e2b2', q: 'Ma vitesse pour répondre', opts: ['2 secondes', '2 heures', '2 jours', 'Je lis et j’oublie'] },
+  { id: 'v05', rel: ALL_RELS, theme: 'drama', bg: '#cae0f2', q: 'Quand j’ai tort', opts: ['J’avoue direct', 'J’attends 10 minutes', 'Je change de sujet', 'C’est quand même ta faute'] },
+  { id: 'v06', rel: ALL_RELS, theme: 'quotidien', bg: '#f4d1bc', q: 'Mon rapport au retard', opts: ['Toujours en avance', 'À l’heure pile', '5 min « j’arrive »', 'Je pars quand c’est l’heure'] },
+  { id: 'v07', rel: ['couple', 'decouverte'], theme: 'couple', bg: '#f3c8d2', q: 'Quand je boude', opts: ['Jamais plus de 5 min', 'Un silence bien calculé', '« Non, j’ai rien »', 'Il faut négocier un traité'] },
+  { id: 'v08', rel: ALL_RELS, theme: 'quotidien', bg: '#dcd1f0', q: 'Quand j’ai faim', opts: ['Très patient(e)', 'Un peu pressé(e)', 'Danger immédiat', 'Ne me parle même pas'] },
+  { id: 'v09', rel: ALL_RELS, theme: 'drama', bg: '#f2e2b2', q: 'Ma capacité à garder un secret', opts: ['Coffre-fort', 'Juste à une personne', 'Tu me connais déjà…', 'Trop tard c’est parti'] },
+  { id: 'v10', rel: ALL_RELS, theme: 'quotidien', bg: '#c7d9c6', q: 'Mon budget livraison', opts: ['Raisonnable', 'Un peu sérieux', 'Le livreur me connaît', 'J’ose pas regarder'] },
+  { id: 'v11', rel: ['couple', 'decouverte'], theme: 'couple', bg: '#cae0f2', q: 'Mon style d’affection', opts: ['Câlins 24h/24', 'Mots doux par message', 'Petites attentions discrètes', 'Je taquine pour montrer'] },
+  { id: 'v12', rel: ALL_RELS, theme: 'drama', bg: '#f4d1bc', q: 'En débat sérieux', opts: ['Calme et posé(e)', 'Passif-agressif poli', 'Je sors les archives', 'Je prépare un PowerPoint'] },
+  { id: 'v13', rel: ALL_RELS, theme: 'quotidien', bg: '#dcd1f0', q: 'Mon réveil le matin', opts: ['Premier bip debout', '3 alarmes minimum', 'Je négocie 15 min', 'Sympathie pour le bouton stop'] },
+  { id: 'v14', rel: ALL_RELS, theme: 'quotidien', bg: '#c7d9c6', q: 'Mon téléphone à 5 %', opts: ['Chargeur toujours prêt', 'Mode économie calme', 'Je vis dangereusement', 'Éteint en plein milieu'] },
+  { id: 'v15', rel: ['couple', 'decouverte'], theme: 'couple', bg: '#f2e2b2', q: 'Pour choisir le resto', opts: ['Je sais exactement', '2 idées max', '« Comme tu veux »', 'Non, mais pas ça non plus'] },
+  { id: 'v16', rel: ALL_RELS, theme: 'drama', bg: '#f3c8d2', q: 'Mon poker face', opts: ['Impénétrable', 'Moyen', 'Tout est écrit sur mon front', 'Mon sourcil me trahit'] },
+  { id: 'v17', rel: ALL_RELS, theme: 'quotidien', bg: '#cae0f2', q: 'Mon niveau de rangement', opts: ['Pinterest', 'Correct sauf une chaise', 'Bazar créatif', 'Je retrouve rien mais ça va'] },
+  { id: 'v18', rel: ALL_RELS, theme: 'drama', bg: '#dcd1f0', q: 'Si je raconte une histoire', opts: ['30 secondes chrono', 'Avec le contexte', '14 détours obligatoires', 'Je reprends depuis 2019'] },
+  { id: 'v19', rel: ['couple', 'decouverte'], theme: 'couple', bg: '#f4d1bc', q: 'Notre soirée idéale', opts: ['Sortie chic à deux', 'Ciné plaid canapé', 'Balade sans but', 'Cuisine + musique tard'] },
+  { id: 'v20', rel: ALL_RELS, theme: 'quotidien', bg: '#f2e2b2', q: 'Face à un film', opts: ['Je regarde à 100 %', 'Commentaires toutes les 5 min', 'Je m’endors en 20 min', 'Je finis sur mon téléphone'] },
+  { id: 'v21', rel: ALL_RELS, theme: 'drama', bg: '#c7d9c6', q: 'Ma rancune', opts: ['Oubliée le soir même', '2 jours max', 'Je note mentalement', 'Un éléphant avec archive'] },
+  { id: 'v22', rel: ['couple', 'decouverte'], theme: 'couple', bg: '#f3c8d2', q: 'Qui s’endort en premier', opts: ['Moi en 2 minutes', 'Toi direct', 'Concours de résistance', 'Celui qui lance le film'] },
+  { id: 'v23', rel: ALL_RELS, theme: 'quotidien', bg: '#cae0f2', q: 'Mon niveau d’écoute en vocal', opts: ['×1 sans bouger', '×1.5 direct', '×2 façon podcast', 'J’oublie la moitié'] },
+  { id: 'v24', rel: ALL_RELS, theme: 'drama', bg: '#f4d1bc', q: 'Ma réaction à une surprise', opts: ['Trop content(e)', 'Gêné(e) mais ravi(e)', 'J’avais déjà deviné', 'Je mène l’enquête avant'] },
+  { id: 'v25', rel: ['couple', 'decouverte'], theme: 'couple', bg: '#dcd1f0', q: 'Si tu me fais un compliment', opts: ['Merci avec grand sourire', 'Je rougis direct', 'Je renvoie la balle', '« Arrête tu mens »'] },
+  { id: 'v26', rel: ALL_RELS, theme: 'quotidien', bg: '#f2e2b2', q: 'En voyage, ma valise', opts: ['Prête 3 jours avant', 'La veille au soir', '1 heure avant le départ', 'J’ai forcément oublié un truc'] },
+  { id: 'v27', rel: ALL_RELS, theme: 'drama', bg: '#c7d9c6', q: 'Mon talent caché', opts: ['Faire rire vite', 'Tout organiser', 'Trouver de bonnes excuses', 'Gagner sans réviser'] },
+  { id: 'v28', rel: ALL_RELS, theme: 'quotidien', bg: '#f3c8d2', q: 'Au réveil le week-end', opts: ['Debout à 8h en forme', '10h tranquillement', 'Midi c’est le matin', 'Ne pas compter les heures'] },
+  { id: 'v29', rel: ['couple', 'decouverte'], theme: 'couple', bg: '#cae0f2', q: 'Ma jalousie des séries', opts: ['Regarde sans moi j’accepte', 'Préviens-moi avant', 'Trahison officielle', 'On reprend l’épisode'] },
+  { id: 'v30', rel: ALL_RELS, theme: 'drama', bg: '#f4d1bc', q: 'Mon humour', opts: ['Subtil et calme', 'Taquin non-stop', 'Absurde total', 'Il faut me suivre'] }
+];
+

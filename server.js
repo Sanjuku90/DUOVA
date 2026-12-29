@@ -217,6 +217,19 @@ app.use(
   })
 );
 
+const HLS_VENDOR_PATH = path.resolve(process.cwd(), 'node_modules', 'hls.js', 'dist', 'hls.min.js');
+app.get('/vendor/hls.min.js', (req, res) => {
+  if (!fs.existsSync(HLS_VENDOR_PATH)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+  try {
+    const st = fs.statSync(HLS_VENDOR_PATH);
+    const body = fs.readFileSync(HLS_VENDOR_PATH);
+    return sendCompressedText(req, res, 'application/javascript; charset=utf-8', body, { cacheKey: 'hls.min.js', mtimeMs: st.mtimeMs });
+  } catch {
+    return res.status(404).end();
+  }
+});
+
 // Warm in-memory HTML/console templates at boot
 for (const fp of [INDEX_HTML_PATH, LUDO_HTML_PATH, POOL_HTML_PATH, DOWNLOAD_HTML_PATH, CONSOLE_HTML_PATH, CONSOLE_CSS_PATH, CONSOLE_JS_PATH]) {
   try { readCachedText(fp); } catch {}

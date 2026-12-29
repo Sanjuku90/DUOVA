@@ -416,7 +416,7 @@ export function setAppCsp(res, nonce) {
       "img-src 'self' data: blob: https://fonts.gstatic.com https://i.ytimg.com https://i.vimeocdn.com https://*.dmcdn.net https://static-cdn.jtvnw.net",
       "media-src 'self' data: blob: https:",
       "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com https://www.dailymotion.com https://geo.dailymotion.com https://player.twitch.tv https://clips.twitch.tv",
-      "connect-src 'self'",
+      "connect-src 'self' https: blob:",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
