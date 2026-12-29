@@ -807,6 +807,16 @@
     const count = Math.max(1, viewers.length);
     const hallCount = document.getElementById('wp-hall-count');
     if (hallCount) hallCount.textContent = String(count);
+    const hallAvs = document.getElementById('wp-hall-avs');
+    if (hallAvs) {
+      hallAvs.innerHTML = viewers.slice(0, 3).map((v) => {
+        const ini = esc([...(String(v.name || '?').trim() || '?')][0].toUpperCase());
+        const style = `background:${esc(v.color || '#3f3f46')}`;
+        return v.img
+          ? `<span class="wp-hall-av" title="${esc(v.name)}" style="${style}"><img src="${esc(v.img)}" alt=""></span>`
+          : `<span class="wp-hall-av" title="${esc(v.name)}" style="${style}">${ini}</span>`;
+      }).join('');
+    }
     const wrap = document.getElementById('wp-viewers');
     if (!wrap) return;
     const avHtml = viewers.slice(0, 4).map((v) => {
@@ -831,15 +841,17 @@
 
   function renderWpHallChat() {
     const listEl = document.getElementById('wp-hall-msgs');
-    if (!listEl) return;
     const msgs = ctx?.getWatchMessages?.() || [];
+    const cntEl = document.getElementById('wp-hall-msgcount');
+    if (cntEl) cntEl.textContent = msgs.length > 0 ? String(msgs.length) : '';
+    if (!listEl) return;
     const nearBottom = (listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight) < 84 || !listEl.dataset.seeded;
     if (!msgs.length) {
-      listEl.innerHTML = `<div class="wp-hall-empty">Aucun message pour l'instant · lance la discussion !</div>`;
+      listEl.innerHTML = `<div class="wp-hall-empty"><span class="wp-hall-empty-ico">${WP_ICO.chat}</span><b>Le salon est calme</b><span>Envoie le premier message pour lancer la discussion.</span></div>`;
     } else {
       listEl.innerHTML = msgs.map((m) => {
         const ini = esc([...(String(m.name || '?').trim() || '?')][0].toUpperCase());
-        const avStyle = `background:${esc(m.color || '#8b5cf6')}`;
+        const avStyle = `background:${esc(m.color || '#3f3f46')}`;
         const avHtml = m.img
           ? `<span class="wp-hmsg-av" style="${avStyle}"><img src="${esc(m.img)}" alt=""></span>`
           : `<span class="wp-hmsg-av" style="${avStyle}">${ini}</span>`;
@@ -855,7 +867,7 @@
         } else {
           bodyHtml = `<span class="wp-hmsg-txt">${esc(m.text)}</span>`;
         }
-        return `<div class="wp-hmsg">${avHtml}<div class="wp-hmsg-b"><div class="wp-hmsg-meta"><b style="color:${esc(m.color || '#c4b5fd')}">${esc(m.name)}</b><span>${fmtWpMsgTime(m.ts)}</span></div>${bodyHtml}</div></div>`;
+        return `<div class="wp-hmsg">${avHtml}<div class="wp-hmsg-b"><div class="wp-hmsg-meta"><b style="color:${esc(m.color || '#f5f5f7')}">${esc(m.name)}</b><span>${fmtWpMsgTime(m.ts)}</span></div>${bodyHtml}</div></div>`;
       }).join('');
     }
     listEl.dataset.seeded = '1';
@@ -1051,6 +1063,10 @@
     const stageTitle = wp.title || (wp.kind === 'youtube' ? 'YouTube' : wp.kind === 'audio' ? 'Audio' : wp.kind === 'video' ? 'Vidéo' : 'Watch Party');
     const titleEl = document.getElementById('wp-title');
     if (titleEl) titleEl.textContent = wp.url ? stageTitle : 'Watch Party';
+    const hallTitleEl = document.getElementById('wp-hall-vtitle');
+    if (hallTitleEl) hallTitleEl.textContent = wp.url ? stageTitle : '';
+    const hallMetaEl = document.querySelector('#duova-wp-box .wp-hall-vmeta');
+    if (hallMetaEl) hallMetaEl.hidden = !wp.url;
     const extEl = document.getElementById('wp-yt-ext');
     if (extEl && wp.kind === 'youtube' && wp.embedId) {
       extEl.href = `https://www.youtube.com/watch?v=${encodeURIComponent(wp.embedId)}`;
@@ -1556,7 +1572,11 @@
     const stageTitle = wp.title || (wp.kind === 'youtube' ? 'YouTube' : wp.kind === 'audio' ? 'Audio' : wp.kind === 'video' ? 'Vidéo' : 'Watch Party');
     const hallCount = Math.max(1, getActiveWpViewers().length);
     const headerHtml = `<div class="wp-hd"><button type="button" class="wp-hd-expand" data-fx="wp-expand"><span class="wp-dot${wp.playing ? ' on' : ''}" id="wp-live-dot"></span><span class="wp-hd-txt"><span class="wp-hd-top"><b id="wp-title">${esc(wp.url ? stageTitle : 'Watch Party')}</b><span class="wp-lock-ico" title="Chiffré de bout en bout">${WP_ICO.lock}</span></span><span class="wp-viewers" id="wp-viewers"></span><span class="wp-mini-st" id="wp-mini-st">${esc(wp.uploading || (wp.playing ? 'En lecture' : 'En pause'))}</span></span></button>${wp.url ? `<button type="button" class="wp-ibtn wp-mini-play" data-fx="wp-toggle" aria-label="${wp.playing ? 'Pause' : 'Lecture'}">${wp.playing ? WP_ICO.pause : WP_ICO.play}</button>` : ''}<button type="button" class="wp-ibtn wp-hide-min" data-fx="wp-hall-toggle" title="Ouvrir la grande salle" aria-label="Grande salle">${WP_ICO.clapper}</button><button type="button" class="wp-ibtn wp-hide-min" data-fx="wp-min" title="Réduire (garder le chat)" aria-label="Réduire">${WP_ICO.min}</button><button type="button" class="wp-ibtn" data-fx="wp-close" title="Fermer" aria-label="Fermer">${WP_ICO.close}</button></div>`;
-    const hallHeaderHtml = `<div class="wp-hall-hd"><button type="button" class="wp-hall-circle" data-fx="wp-hall-toggle" title="Retour au mini lecteur" aria-label="Retour">${WP_ICO.back}</button><div class="wp-hall-brand"><span class="wp-hall-logo">${WP_ICO.brand}</span><b>DUOVA</b></div><div class="wp-hall-right"><span class="wp-hall-live"><span class="wp-dot${wp.playing && !wp.ytNeedTap ? ' on' : ''}" id="wp-hall-dot"></span><span>En direct ·</span>${WP_ICO.userMini}<em id="wp-hall-count">${hallCount}</em></span><button type="button" class="wp-hall-circle${wp.settingsOpen ? ' is-on' : ''}" data-fx="wp-settings" title="Paramètres" aria-label="Paramètres">${WP_ICO.more}</button></div></div>`;
+    const hallRightBtn = wp.url
+      ? `<button type="button" class="wp-hall-circle wp-hall-more${wp.settingsOpen ? ' is-on' : ''}" data-fx="wp-settings" title="Paramètres" aria-label="Paramètres">${WP_ICO.more}</button>`
+      : `<button type="button" class="wp-hall-circle wp-hall-more" data-fx="wp-close" title="Fermer" aria-label="Fermer">${WP_ICO.close}</button>`;
+    const hallHeaderHtml = `<div class="wp-hall-hd"><button type="button" class="wp-hall-circle" data-fx="wp-hall-toggle" title="Retour au mini lecteur" aria-label="Retour">${WP_ICO.back}</button><div class="wp-hall-brand"><span class="wp-hall-logo">${WP_ICO.brand}</span><b>DUOVA</b></div><div class="wp-hall-right"><span class="wp-hall-live"><span class="wp-dot${wp.playing && !wp.ytNeedTap ? ' on' : ''}" id="wp-hall-dot"></span><span class="wp-hall-avs" id="wp-hall-avs"></span><span class="wp-hall-live-txt">En direct</span><em id="wp-hall-count">${hallCount}</em></span>${hallRightBtn}</div></div>`;
+    const hallMetaHtml = `<div class="wp-hall-vmeta"${wp.url ? '' : ' hidden'}><span class="wp-lock-ico" title="Chiffré de bout en bout">${WP_ICO.lock}</span><span id="wp-hall-vtitle">${esc(stageTitle)}</span></div>`;
 
     const uploadBarHtml = `<div class="wp-up-wrap" id="wp-up-wrap"${wp.uploading ? '' : ' hidden'}><div class="wp-up-track"><div class="wp-up-bar" id="wp-prog-bar" style="width:${wp.uploadPct || 0}%"></div></div></div>`;
 
@@ -1611,9 +1631,9 @@
       ? `<div class="wp-deck">${seekHtml}<div class="wp-ctrls"><div class="wp-transport"><button type="button" class="wp-skip" data-fx="wp-back" aria-label="Reculer 10 secondes">${WP_ICO.rew}<span>10</span></button><button type="button" class="wp-play-fab" id="wp-playbtn" data-fx="wp-toggle" aria-label="${wp.playing ? 'Pause' : 'Lecture'}">${wp.playing ? WP_ICO.pause : WP_ICO.play}</button><button type="button" class="wp-skip" data-fx="wp-fwd" aria-label="Avancer 10 secondes"><span>10</span>${WP_ICO.fwd}</button></div><span class="wp-st${wp.playing ? ' is-playing' : ''}" id="wp-status">${esc(wp.uploading || (wp.playing ? 'En lecture' : 'En pause'))}</span><div class="wp-tools"><button type="button" class="wp-ibtn" id="wp-mutebtn" data-fx="wp-mute" aria-label="Son">${(wp.muted || wp.volume === 0) ? WP_ICO.mute : WP_ICO.vol}</button><button type="button" class="wp-ibtn${wp.settingsOpen ? ' is-on' : ''}" data-fx="wp-settings" title="Paramètres" aria-label="Paramètres">${WP_ICO.gear}</button><button type="button" class="wp-ibtn" id="wp-rot-btn" data-fx="wp-land" title="Plein écran" aria-label="Plein écran">${wp.landscape ? WP_ICO.unrotate : WP_ICO.full}</button></div></div><div class="wp-reacts">${['❤️', '🔥', '😂', '👏', '😮'].map((em) => `<button type="button" data-fx="wp-react:${em}" aria-label="Envoyer ${em}">${em}</button>`).join('')}<button type="button" class="wp-react-extra-btn" data-fx="wp-react:🥰" aria-label="Envoyer 🥰">🥰</button><span class="wp-react-sep" aria-hidden="true"></span><button type="button" class="wp-react-plus" data-fx="wp-hall-more-reacts" aria-label="Plus de réactions">${WP_ICO.plus}</button></div>${extraReactsHtml}${settingsPopHtml}</div>`
       : '';
 
-    const hallChatHtml = `<div class="wp-hall-body"><div class="wp-hall-chat"><button type="button" class="wp-hall-chat-hd" data-fx="wp-hall-chat-toggle"><span class="wp-hall-chat-ico">${WP_ICO.chat}</span><b>Chat du salon</b><span class="wp-hall-chev">${WP_ICO.chevDown}</span></button><div class="wp-hall-msgs" id="wp-hall-msgs"></div></div><div class="wp-hall-compose"><button type="button" class="wp-hall-cbtn" data-fx="wp-hall-stickers" aria-label="Stickers">${WP_ICO.smile}</button><input id="wp-hall-inp" type="text" placeholder="Écrire un message…" maxlength="500" autocomplete="off"><button type="button" class="wp-hall-send" data-fx="wp-hall-send" aria-label="Envoyer">${WP_ICO.send}</button></div></div>`;
+    const hallChatHtml = `<div class="wp-hall-body"><div class="wp-hall-chat"><button type="button" class="wp-hall-chat-hd" data-fx="wp-hall-chat-toggle" aria-expanded="${wp.hallChatOpen ? 'true' : 'false'}"><span class="wp-hall-chat-ico">${WP_ICO.chat}</span><b>Chat du salon</b><span class="wp-hall-msgcount" id="wp-hall-msgcount"></span><span class="wp-hall-chev">${WP_ICO.chevDown}</span></button><div class="wp-hall-msgs" id="wp-hall-msgs"></div></div><div class="wp-hall-compose"><button type="button" class="wp-hall-cbtn" data-fx="wp-hall-stickers" aria-label="Stickers">${WP_ICO.smile}</button><input id="wp-hall-inp" type="text" placeholder="Écrire un message…" maxlength="500" autocomplete="off"><button type="button" class="wp-hall-send" data-fx="wp-hall-send" aria-label="Envoyer">${WP_ICO.send}</button></div></div>`;
 
-    box.innerHTML = `${hallHeaderHtml}${headerHtml}${uploadBarHtml}${stageHtml}${controlsHtml}${hallChatHtml}`;
+    box.innerHTML = `${hallHeaderHtml}${headerHtml}${uploadBarHtml}${hallMetaHtml}${stageHtml}${controlsHtml}${hallChatHtml}`;
     renderWpViewers();
     if (wp.hall) renderWpHallChat();
 
@@ -1739,7 +1759,7 @@
         if (wp.settingsOpen) {
           wp.settingsOpen = false;
           document.getElementById('wp-pop')?.remove();
-          document.querySelector('#duova-wp-box [data-fx="wp-settings"]')?.classList.remove('is-on');
+          document.querySelectorAll('#duova-wp-box [data-fx="wp-settings"]').forEach((el) => el.classList.remove('is-on'));
           kickWpHud(wp.playing);
           return;
         }
@@ -2523,6 +2543,8 @@
     } else if (act === 'wp-hall-chat-toggle') {
       wp.hallChatOpen = !wp.hallChatOpen;
       document.getElementById('duova-wp-box')?.classList.toggle('is-chat-collapsed', !wp.hallChatOpen);
+      const tgl = document.querySelector('#duova-wp-box [data-fx="wp-hall-chat-toggle"]');
+      if (tgl) tgl.setAttribute('aria-expanded', wp.hallChatOpen ? 'true' : 'false');
     } else if (act === 'wp-hall-send') {
       submitWpHallChat();
     } else if (act === 'wp-hall-stickers') {
