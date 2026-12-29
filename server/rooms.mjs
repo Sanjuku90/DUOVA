@@ -1991,13 +1991,18 @@ export function registerRoomRoutes(app) {
   // ── Médias Watch Party chiffrés E2EE (vidéo/audio choisis sur le téléphone) ──
   const WP_DIR = path.join(BLOBS_DIR, 'wp');
   const WP_MAX_BYTES = 40 * 1024 * 1024;
+  const WP_CHUNKED_MAX_BYTES = 120 * 1024 * 1024;
+  const WP_CHUNK_MAX_BYTES = 8 * 1024 * 1024;
+  const WP_MAX_CHUNKS = 32;
   const WP_TTL_MS = 2 * 60 * 60 * 1000;
   const WP_ID_RE = /^[a-f0-9]{24}$/;
   const WP_MIMES = new Set([
     'video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp',
     'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/wav', 'audio/webm', 'audio/aac',
   ]);
-  const wpRoomFiles = new Map(); // code -> { id, mime, ts }
+  const wpRoomFiles = new Map(); // code -> { id, mime, ts, chunked?, chunks? }
+  const wpPendingUploads = new Map(); // id -> { code, mime, totalChunks, received: Set, totalBytes, ts }
+  const wpMetaCache = new Map(); // key -> { data, exp }
   const wpEnsureDir = () => { try { fs.mkdirSync(WP_DIR, { recursive: true }); } catch {} };
   const wpFilePath = (id) => {
     const p = path.resolve(WP_DIR, `${id}.enc`);
@@ -2016,10 +2021,13 @@ export function registerRoomRoutes(app) {
         wpRoomFiles.delete(c);
       }
     }
+    for (const [uid, p] of wpPendingUploads.entries()) {
+      if (now - p.ts > 30 * 60 * 1000) wpPendingUploads.delete(uid);
+    }
     try {
       wpEnsureDir();
       for (const f of fs.readdirSync(WP_DIR)) {
-        if (!f.endsWith('.enc')) continue;
+        if (!f.endsWith('.enc') && !f.endsWith('.part')) continue;
         const fp = path.join(WP_DIR, f);
         try {
           if (now - fs.statSync(fp).mtimeMs > WP_TTL_MS) fs.unlinkSync(fp);
@@ -2100,7 +2108,181 @@ export function registerRoomRoutes(app) {
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Duova-Mime', meta.mime);
+    if (meta.chunked) {
+      res.setHeader('X-Duova-Chunked', '1');
+      res.setHeader('X-Duova-Chunks', String(meta.chunks || 0));
+    }
     return fs.createReadStream(fp).pipe(res);
+  });
+
+  // Upload chiffré par morceaux (jusqu'à 120 Mo sans saturation RAM)
+  app.post('/api/rooms/:code/watch-media/init', rateLimit('wp-upload-init', 20, 60000), (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    if (!/^[A-Z0-9]{5}$/.test(code)) return res.status(400).json({ error: 'Code invalide.' });
+    const current = rooms.get(code);
+    if (!current) {
+      if (deletedRooms.has(code)) return res.status(410).json(deletedErrorPayload(code));
+      return res.status(404).json({ error: 'Duo introuvable.' });
+    }
+    if (isRoomExpired(code)) {
+      expireRoom(code);
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    const creds = readCallerCreds(req);
+    if (!isMemberAuthorized(code, current, creds)) return res.status(403).json({ error: 'Accès refusé.' });
+    const mime = String(req.body?.mime || '').split(';')[0].trim().toLowerCase();
+    const totalChunks = Math.floor(Number(req.body?.totalChunks) || 0);
+    const totalSize = Math.floor(Number(req.body?.totalSize) || 0);
+    if (!WP_MIMES.has(mime)) return res.status(400).json({ error: 'Format vidéo/audio non pris en charge.' });
+    if (totalChunks < 1 || totalChunks > WP_MAX_CHUNKS) return res.status(400).json({ error: 'Nombre de morceaux invalide.' });
+    if (totalSize < 1 || totalSize > WP_CHUNKED_MAX_BYTES) return res.status(413).json({ error: 'Vidéo trop volumineuse (max 120 Mo).' });
+    wpEnsureDir();
+    wpPruneExpired();
+    const id = crypto.randomBytes(12).toString('hex');
+    wpPendingUploads.set(id, { code, mime, totalChunks, chunks: new Array(totalChunks).fill(null), totalBytes: 0, ts: Date.now() });
+    return res.status(201).json({ id, maxBytes: WP_CHUNKED_MAX_BYTES, chunkMax: WP_CHUNK_MAX_BYTES });
+  });
+
+  app.put('/api/rooms/:code/watch-media/:id/chunk/:idx', rateLimit('wp-upload-chunk', 120, 60000), (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    const id = String(req.params.id || '').toLowerCase();
+    const idx = Math.floor(Number(req.params.idx));
+    if (!/^[A-Z0-9]{5}$/.test(code) || !WP_ID_RE.test(id) || !Number.isInteger(idx) || idx < 0 || idx >= WP_MAX_CHUNKS) {
+      return res.status(400).json({ error: 'Requête invalide.' });
+    }
+    const current = rooms.get(code);
+    if (!current) return res.status(404).json({ error: 'Duo introuvable.' });
+    const creds = readCallerCreds(req);
+    if (!isMemberAuthorized(code, current, creds)) return res.status(403).json({ error: 'Accès refusé.' });
+    const pending = wpPendingUploads.get(id);
+    if (!pending || pending.code !== code || idx >= pending.totalChunks) {
+      return res.status(404).json({ error: 'Envoi introuvable ou expiré.' });
+    }
+    let size = 0;
+    let aborted = false;
+    const bufs = [];
+    req.on('data', (c) => {
+      if (aborted) return;
+      size += c.length;
+      if (size > WP_CHUNK_MAX_BYTES || pending.totalBytes + size > WP_CHUNKED_MAX_BYTES + 1024 * 1024) {
+        aborted = true;
+        bufs.length = 0;
+        res.status(413).json({ error: 'Morceau trop volumineux.' });
+        try { req.destroy(); } catch {}
+        return;
+      }
+      bufs.push(c);
+    });
+    req.on('end', () => {
+      if (aborted) return;
+      if (size < 16) return res.status(400).json({ error: 'Morceau chiffré invalide.' });
+      try {
+        const partPath = path.resolve(WP_DIR, `${id}.${idx}.part`);
+        if (!partPath.startsWith(path.resolve(WP_DIR) + path.sep)) return res.status(500).json({ error: 'Chemin invalide.' });
+        fs.writeFileSync(partPath, Buffer.concat(bufs, size));
+        const prevSz = pending.chunks[idx] || 0;
+        pending.chunks[idx] = size;
+        pending.totalBytes += (size - prevSz);
+        pending.ts = Date.now();
+        return res.status(200).json({ ok: true, idx, size });
+      } catch {
+        return res.status(500).json({ error: 'Erreur d’écriture du morceau.' });
+      }
+    });
+    req.on('error', () => { aborted = true; bufs.length = 0; });
+  });
+
+  app.post('/api/rooms/:code/watch-media/:id/complete', rateLimit('wp-upload-done', 20, 60000), (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    const id = String(req.params.id || '').toLowerCase();
+    if (!/^[A-Z0-9]{5}$/.test(code) || !WP_ID_RE.test(id)) return res.status(400).json({ error: 'Requête invalide.' });
+    const current = rooms.get(code);
+    if (!current) return res.status(404).json({ error: 'Duo introuvable.' });
+    const creds = readCallerCreds(req);
+    if (!isMemberAuthorized(code, current, creds)) return res.status(403).json({ error: 'Accès refusé.' });
+    const pending = wpPendingUploads.get(id);
+    if (!pending || pending.code !== code) return res.status(404).json({ error: 'Envoi introuvable.' });
+    for (let i = 0; i < pending.totalChunks; i += 1) {
+      if (!pending.chunks[i]) return res.status(400).json({ error: `Morceau ${i + 1} manquant.` });
+    }
+    const fp = wpFilePath(id);
+    if (!fp) return res.status(500).json({ error: 'Erreur de stockage.' });
+    const partPaths = [];
+    try {
+      const prev = wpRoomFiles.get(code);
+      if (prev && prev.id !== id) wpUnlink(prev.id);
+      const fd = fs.openSync(fp, 'w');
+      let totalWritten = 0;
+      const lenBuf = Buffer.allocUnsafe(4);
+      try {
+        for (let i = 0; i < pending.totalChunks; i += 1) {
+          const pp = path.resolve(WP_DIR, `${id}.${i}.part`);
+          partPaths.push(pp);
+          const data = fs.readFileSync(pp);
+          lenBuf.writeUInt32BE(data.length, 0);
+          fs.writeSync(fd, lenBuf);
+          fs.writeSync(fd, data);
+          totalWritten += 4 + data.length;
+        }
+      } finally {
+        fs.closeSync(fd);
+      }
+      for (const pp of partPaths) { try { fs.unlinkSync(pp); } catch {} }
+      wpPendingUploads.delete(id);
+      wpRoomFiles.set(code, { id, mime: pending.mime, ts: Date.now(), chunked: true, chunks: pending.totalChunks });
+      return res.status(201).json({ id, size: totalWritten, mime: pending.mime, chunked: true, chunks: pending.totalChunks });
+    } catch {
+      for (const pp of partPaths) { try { fs.unlinkSync(pp); } catch {} }
+      wpPendingUploads.delete(id);
+      wpUnlink(id);
+      return res.status(500).json({ error: 'Impossible d’assembler la vidéo.' });
+    }
+  });
+
+  // Métadonnées sûres (titre + miniature) via oEmbed sans SSRF
+  app.get('/api/watch/meta', rateLimit('wp-meta', 45, 60000), async (req, res) => {
+    const provider = String(req.query?.provider || '').toLowerCase();
+    const id = String(req.query?.id || '').trim();
+    let cacheKey = '';
+    let oembedUrl = '';
+    let fallbackThumb = '';
+    if (provider === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(id)) {
+      cacheKey = `yt:${id}`;
+      oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}&format=json`;
+      fallbackThumb = `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+    } else if (provider === 'vimeo' && /^\d{5,12}$/.test(id)) {
+      cacheKey = `vm:${id}`;
+      oembedUrl = `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(`https://vimeo.com/${id}`)}`;
+    } else if (provider === 'dailymotion' && /^[A-Za-z0-9]{5,12}$/.test(id)) {
+      cacheKey = `dm:${id}`;
+      oembedUrl = `https://www.dailymotion.com/services/oembed?url=${encodeURIComponent(`https://www.dailymotion.com/video/${id}`)}&format=json`;
+    } else {
+      return res.status(400).json({ error: 'Source non prise en charge.' });
+    }
+    const cached = wpMetaCache.get(cacheKey);
+    if (cached && Date.now() < cached.exp) return res.json(cached.data);
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 3500);
+      const r = await fetch(oembedUrl, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+      clearTimeout(timer);
+      if (!r.ok) return res.json({ title: '', thumb: fallbackThumb });
+      const j = await r.json();
+      const title = String(j?.title || '').trim().slice(0, 64);
+      const rawThumb = String(j?.thumbnail_url || '').trim();
+      const safeThumb = /^https:\/\/(i\.ytimg\.com|i\.vimeocdn\.com|[a-z0-9-]+\.dmcdn\.net|static-cdn\.jtvnw\.net)\//i.test(rawThumb)
+        ? rawThumb
+        : fallbackThumb;
+      const out = { title, thumb: safeThumb };
+      if (wpMetaCache.size > 400) {
+        const firstKey = wpMetaCache.keys().next().value;
+        if (firstKey) wpMetaCache.delete(firstKey);
+      }
+      wpMetaCache.set(cacheKey, { data: out, exp: Date.now() + 2 * 60 * 60 * 1000 });
+      return res.json(out);
+    } catch {
+      return res.json({ title: '', thumb: fallbackThumb });
+    }
   });
 
   app.delete('/api/rooms/:code/watch-media/:id', rateLimit('wp-del', 40, 60000), (req, res) => {
