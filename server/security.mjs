@@ -413,7 +413,7 @@ export function setAppCsp(res, nonce) {
       `script-src 'self' 'nonce-${nonce}' https://cdn.jsdelivr.net/npm/html2canvas-pro@2.0.4/dist/html2canvas-pro.min.js`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
-      "img-src 'self' data: blob: https://fonts.gstatic.com",
+      "img-src 'self' data: blob: https://fonts.gstatic.com https://i.ytimg.com",
       "media-src 'self' data: blob: https:",
       "frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com",
       "connect-src 'self'",

@@ -86,7 +86,17 @@ let rollingFace = null;
 let aiTimer = 0;
 let rollTimer = 0;
 let currentMode = 'ai2';
-let currentTheme = 'obsidian';
+let currentTheme = (() => {
+  try {
+    const t = localStorage.getItem('aov_theme');
+    if (t === 'light') return 'alabaster';
+    if (t === 'dark') return 'obsidian';
+    if (window.matchMedia?.('(prefers-color-scheme: light)')?.matches) return 'alabaster';
+  } catch {}
+  return 'obsidian';
+})();
+document.documentElement.setAttribute('data-studio', currentTheme);
+document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('on', b.dataset.theme === currentTheme));
 
 function syncThemeColor() {
   const tc = savedDesign === 'classic'
@@ -110,6 +120,7 @@ const boardApi = createLudoBoard2D(els.boardStage, {
   onCenterClick: () => handleRoll(),
   onPawnClick: (colorIdx, pawnIdx) => handlePawnPick(colorIdx, pawnIdx),
 });
+boardApi.setStudioTheme?.(currentTheme);
 
 let lastPlayersHtml = '';
 function renderPlayers() {

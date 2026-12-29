@@ -95,7 +95,17 @@ document.documentElement.dataset.design = savedDesign;
 let currentModeId = 'ai_club';
 let draftModeId = currentModeId;
 let preferredAiId = 'ai_club';
-let currentTheme = 'obsidian';
+let currentTheme = (() => {
+  try {
+    const t = localStorage.getItem('aov_theme');
+    if (t === 'light') return 'alabaster';
+    if (t === 'dark') return 'obsidian';
+    if (window.matchMedia?.('(prefers-color-scheme: light)')?.matches) return 'alabaster';
+  } catch {}
+  return 'obsidian';
+})();
+document.documentElement.setAttribute('data-studio', currentTheme);
+document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('on', b.dataset.theme === currentTheme));
 let currentFelt = 'tournament';
 let game = createPoolGame({ mode: 'ai', aiLevel: 'club', playerNames: [savedName || 'Vous', 'IA (Club)'] });
 let busy = false;
@@ -144,6 +154,7 @@ const boardApi = createPoolBoard2D(els.stage, {
     else if (kind === 'pocket') playPocketDrop();
   },
 });
+boardApi.setStudioTheme?.(currentTheme);
 
 function formatSpinLabel(x, y) {
   const parts = [];
@@ -687,6 +698,7 @@ window.addEventListener('beforeunload', () => {
   boardApi.dispose();
 });
 
+syncPrefsSummary();
 renderModeOptions();
 updateSpinUi();
 updatePowerUi(0);
