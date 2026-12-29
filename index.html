@@ -114,7 +114,7 @@ const authHeaders=(joinTok='')=>({'X-Duova-Pid':me,'X-Duova-Secret':PSEC,...(IS_
 const MAX_GROUP_PLAYERS=10;
 let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'',ACCESS_DENIED='';
 let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
-let SETUP=false,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2};
+let SETUP=false,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2,gagesMode:false};
 let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
 let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,HOME_JOIN_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
 let HOME_BAR_POS=LS.getItem('aov_home_bar_pos')==='bottom'?'bottom':'top';
@@ -426,7 +426,12 @@ if(window.isSecureContext&&window.PublicKeyCredential?.isUserVerifyingPlatformAu
 function syncMetaThemeColor(){
  const isDark=THEME_MODE==='dark'||(!THEME_MODE&&Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches));
  const col=DESIGN_MODE==='classic'?(isDark?'#0f0e0d':'#f4f1ec'):(isDark?'#000000':'#f1f2f5');
- document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',col));
+ document.querySelectorAll('meta[name="theme-color"]').forEach(m=>{
+  m.setAttribute('content',col);
+  if(THEME_MODE)m.removeAttribute('media');
+ });
+ const cs=document.querySelector('meta[name="color-scheme"]');
+ if(cs)cs.setAttribute('content',THEME_MODE==='dark'?'dark':THEME_MODE==='light'?'light':'light dark');
  if(window.DuovaNative?.setSystemTheme)try{window.DuovaNative.setSystemTheme(isDark,col)}catch{}
 }
 function applyDesign(mode){
@@ -1489,7 +1494,7 @@ function enter(c,g){
  HOME[c]=G;
  ACCT=false;PROF_INFO_OPEN=false;SHOW_SYNC=false;MENU=false;ROOM_SET_OPEN=false;
  if(window.DuovaNative?.setActiveRoom)try{window.DuovaNative.setActiveRoom(c)}catch{}
- VIEW='chat';SETUP=false;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2};
+ VIEW='chat';SETUP=false;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2,gagesMode:false};
  LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;INV_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  const incomingShared=SHARED_MEDIA;SHARED_MEDIA=null;
  const incomingText=PENDING_QUICK_REPLY||SHARED_TEXT||'';PENDING_QUICK_REPLY='';SHARED_TEXT='';
@@ -1888,6 +1893,37 @@ function deal(g,type,mode='leger'){
  };
 }
 
+function evidencePreview(msg){
+ if(!msg)return '';
+ if(msg.img)return 'Photo envoyée';
+ if(msg.video)return 'Vidéo envoyée';
+ if(msg.audio)return 'Message vocal';
+ return String(msg.t||'').trim().slice(0,120);
+}
+function recordTurnEvidence(g,pid,msg){
+ const t=g?.game?.turn;
+ if(!t||!msg||t.state!=='wait')return;
+ const kind=msg.img?'img':msg.video?'video':msg.audio?'audio':'text';
+ const text=evidencePreview(msg);
+ if(!text)return;
+ const proof={by:pid,kind,text,msgId:msg.id,ts:Date.now()};
+ if(t.duel){
+  t.duelProofs=t.duelProofs||{};
+  t.duelProofs[pid]=proof;
+ }else if(t.type==='verite'&&t.pid===pid){
+  t.answer=proof;
+ }
+}
+function pickSafeGage(g){
+ const lim=roomLimits(g);
+ const pool=GAGES.filter(txt=>{
+  if(lim.noPhoto&&/photo|selfie/i.test(txt))return false;
+  if(lim.noAudio&&/vocal/i.test(txt))return false;
+  return true;
+ });
+ const chosen=pick(pool.length?pool:GAGES);
+ return fmtCardText(chosen,g).replace(/^Gage\s*:\s*/i,'');
+}
 function finish(g,ok,skip,choiceText,winnerPid=null){
  ensureShape(g);
  const m=g.game,t=m.turn;if(!t)return;
@@ -2701,6 +2737,7 @@ const ACT={
   try{
    ok=await mut(g=>{
     post(g,{...draft});
+    recordTurnEvidence(g,me,draft);
     credit(g,me);
    },targetRoom);
   }finally{
@@ -3666,22 +3703,36 @@ const ACT={
   }
   ACT.copy(c);
  },
- copy(cArg){
-  const c=cArg||room;if(!c)return;
-  const l=inviteUrl(c);MENU=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;render();
-  if(window.DuovaNative?.copyText){try{window.DuovaNative.copyText(l);return toast('Lien copié')}catch{}}
+ copyTextSafe(txt,okMsg='Copié',failMsg='Copie impossible'){
+  const val=String(txt??'');if(!val)return;
+  if(window.DuovaNative?.copyText){try{window.DuovaNative.copyText(val);return toast(okMsg)}catch{}}
   const fallback=()=>{
    try{
-    const ta=document.createElement('textarea');ta.value=l;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:-9999px;opacity:0';
+    const ta=document.createElement('textarea');ta.value=val;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:-9999px;opacity:0';
     document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();
     return ok;
    }catch{return false}
   };
   if(navigator.clipboard?.writeText){
-   navigator.clipboard.writeText(l).then(()=>toast('Lien copié')).catch(()=>toast(fallback()?'Lien copié':'Code : '+c));
+   navigator.clipboard.writeText(val).then(()=>toast(okMsg)).catch(()=>toast(fallback()?okMsg:failMsg));
   }else{
-   toast(fallback()?'Lien copié':'Code : '+c);
+   toast(fallback()?okMsg:failMsg);
   }
+ },
+ copy(cArg){
+  const c=cArg||room;if(!c)return;
+  const l=inviteUrl(c);MENU=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;render();
+  ACT.copyTextSafe(l,'Lien copié','Code : '+c);
+ },
+ copymsg(id){
+  const m=G?.msgs?.find(x=>x.id===id);
+  SEL_MSG=null;PICK_REACT=null;
+  if(!m){render();return}
+  const raw=String(m.t||m.cap||m.text||m.prompt||m.url||'').trim();
+  render();
+  if(!raw)return toast('Aucun texte à copier');
+  const isUrl=/^https?:\/\/\S+$/i.test(raw);
+  ACT.copyTextSafe(raw,isUrl?'Lien copié':'Message copié','Copie impossible');
  },
  async send(){
   const el=$('msg'),raw=(el?.value||'').trim();
@@ -3710,6 +3761,7 @@ const ACT={
   try{
    r=await mut(g=>{
     post(g,{...draft});
+    recordTurnEvidence(g,me,draft);
     credit(g,me);
    },targetRoom);
   }finally{
@@ -3802,6 +3854,7 @@ const ACT={
  settimer(sec){SETUP_CFG.timer=Number(sec)||0;render()},
  setrounds(n){SETUP_CFG.rounds=Number(n)||0;render()},
  setjokers(n){SETUP_CFG.jokers=Math.max(1,Math.min(3,Number(n)||2));render()},
+ togglegages(){SETUP_CFG.gagesMode=!SETUP_CFG.gagesMode;render()},
  startgame(){
   SETUP=false;
   return mut(g=>{
@@ -3812,11 +3865,12 @@ const ACT={
    if(th==='piquant'&&!isPiquantUnlocked(g))th='fou';
    const tm=Number(SETUP_CFG.timer)||0;
    const maxRounds=Number(SETUP_CFG.rounds)||0;
+   const gagesMode=Boolean(SETUP_CFG.gagesMode);
    const idx=Math.max(0,g.players.findIndex(p=>p.id===me));
-   g.game={cur:idx,turn:null,theme:th,timerSec:tm,maxRounds,roundsPlayed:0,jokers,scores,metrics};
+   g.game={cur:idx,turn:null,theme:th,timerSec:tm,maxRounds,roundsPlayed:0,gagesMode,jokers,scores,metrics};
    const thLbl=th==='surprise'?'Surprise':th==='progressive'?'Progressive':AMBIANCES[th].label;
    const verb=g.players.length<2?'prépare une partie':'lance une partie';
-   post(g,{k:'sys',t:`${name} ${verb} · ${thLbl}${tm?` · ${tm}s`:''}${maxRounds?` · ${maxRounds} manches`:''}`})
+   post(g,{k:'sys',t:`${name} ${verb} · ${thLbl}${tm?` · ${tm}s`:''}${maxRounds?` · ${maxRounds} manches`:''}${gagesMode?' · Mode gages':''}`})
   })
  },
  draw(type){return mut(g=>{
@@ -3824,12 +3878,41 @@ const ACT={
   const dealt=deal(g,type,m.theme||'leger');
   const dur=dealt.duel?(m.timerSec||45):(m.timerSec||0);
   const cm=post(g,{k:'card',cardId:dealt.cardId,type,theme:dealt.ambKey,duel:dealt.duel,by:me,t:dealt.text,a:dealt.a,b:dealt.b});
-  m.turn={pid:me,type,ambiance:dealt.ambKey,duel:dealt.duel,duelDone:{},text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:dur};
+  m.turn={pid:me,type,ambiance:dealt.ambKey,duel:dealt.duel,duelDone:{},duelProofs:{},text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:dur};
   window.DUOVA_TELEMETRY?.track('card_draw',{type,ambiance:dealt.ambKey,duel:Boolean(dealt.duel)},'game','info');
  })},
  dueldone(){return mut(g=>{
   const t=g.game?.turn;if(!t||!t.duel||t.state!=='wait')return false;
-  finish(g,true,false,'Duel remporté',me);
+  const proof=t.duelProofs?.[me];
+  if(!proof){
+   toast('Envoie d’abord une preuve (texte, photo, vidéo ou vocal).');
+   $('msg')?.focus();
+   return false;
+  }
+  t.state='duel_vote';
+  t.duelClaimPid=me;
+  t.duelClaimProof=proof;
+  post(g,{k:'sys',t:`${name} a envoyé sa preuve pour le duel (${proof.text.slice(0,60)}). En attente de validation.`});
+ })},
+ duelvote(a){return mut(g=>{
+  const t=g.game?.turn;if(!t||!t.duel||t.state!=='duel_vote'||t.duelClaimPid===me)return false;
+  const claimPid=t.duelClaimPid;
+  const proofTxt=t.duelClaimProof?.text||'';
+  if(a==='1'){
+   finish(g,true,false,proofTxt?`Duel validé · ${proofTxt.slice(0,48)}`:'Duel validé',claimPid);
+  }else{
+   if(t.duelProofs)delete t.duelProofs[claimPid];
+   t.duelClaimPid=null;
+   t.duelClaimProof=null;
+   t.state='wait';
+   post(g,{k:'sys',t:'Preuve refusée — le duel continue !'});
+  }
+ })},
+ duelcancel(){return mut(g=>{
+  const t=g.game?.turn;if(!t||!t.duel||t.state!=='duel_vote'||t.duelClaimPid!==me)return false;
+  t.duelClaimPid=null;
+  t.duelClaimProof=null;
+  t.state='wait';
  })},
  joker(){return mut(g=>{
   const m=g.game,t=m?.turn;if(!t||t.pid!==me||t.state!=='wait')return false;
@@ -3841,15 +3924,35 @@ const ACT={
   const dur=dealt.duel?(m.timerSec||45):(m.timerSec||0);
   post(g,{k:'sys',t:`${name} utilise un joker et relance la carte (${m.jokers[me]} restant).`});
   const cm=post(g,{k:'card',cardId:dealt.cardId,type:t.type,theme:dealt.ambKey,duel:dealt.duel,by:me,t:dealt.text,a:dealt.a,b:dealt.b});
-  m.turn={pid:me,type:t.type,ambiance:dealt.ambKey,duel:dealt.duel,duelDone:{},text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:dur}
+  m.turn={pid:me,type:t.type,ambiance:dealt.ambKey,duel:dealt.duel,duelDone:{},duelProofs:{},text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:dur}
  })},
  choosepref(opt){return mut(g=>{
   const t=g.game?.turn;if(!t||t.pid!==me||t.state!=='wait'||t.type!=='prefer')return false;
   const txt=opt==='a'?t.a:t.b;
   finish(g,true,false,txt);
  })},
- done(){return mut(g=>{const t=g.game?.turn;if(!t||t.pid!==me||t.state!=='wait')return false;if(t.type==='verite')finish(g,true);else t.state='vote'})},
- pass(){return mut(g=>{const t=g.game?.turn;if(!t||t.pid!==me)return false;finish(g,false,true)})},
+ done(){return mut(g=>{
+  const t=g.game?.turn;if(!t||t.pid!==me||t.state!=='wait')return false;
+  if(t.type==='verite'){
+   if(!t.answer){
+    toast('Envoie d’abord ta réponse dans le chat (texte, photo, vidéo ou vocal).');
+    $('msg')?.focus();
+    return false;
+   }
+   finish(g,true,false,t.answer.text||'Réponse envoyée');
+  }else{
+   t.state='vote';
+  }
+ })},
+ pass(mode){return mut(g=>{
+  const m=g.game,t=m?.turn;if(!t||t.pid!==me)return false;
+  const amb=t.ambiance||m.theme||'leger';
+  const withOptionalGage=mode==='gage'&&Boolean(m.gagesMode)&&amb!=='piquant';
+  finish(g,false,true);
+  if(withOptionalGage){
+   post(g,{k:'gage',t:`Optionnel : ${pickSafeGage(g)}`});
+  }
+ })},
  vote(a){return mut(g=>{const t=g.game?.turn;if(!t||t.state!=='vote'||t.pid===me)return false;finish(g,a==='1')})},
  stop(){return mut(g=>{
   if(!g.game)return false;
@@ -4254,7 +4357,7 @@ const ACT={
  },
  replycard(mode){
   const t=G?.game?.turn;if(!t)return;
-  REPLY={id:t.cardId||t.pid,who:t.type==='action'?'Défi':'Question',preview:(t.text||'').slice(0,80)};
+  REPLY={id:t.cardId||t.pid,who:t.duel?'Preuve duel':t.type==='action'?'Défi':'Question',preview:(t.text||'').slice(0,80)};
   if(mode==='img')ACT.openFileInput('fi');
   else if(mode==='video')startVid();
   else if(mode==='audio')startRec();
@@ -4448,7 +4551,7 @@ async function startRec(){
     PENDING_OUTBOX.push({room:c,msg:draft});
     render();
     try{
-     await mut(g=>{post(g,{...draft});credit(g,me)},c);
+     await mut(g=>{post(g,{...draft});recordTurnEvidence(g,me,draft);credit(g,me)},c);
     }finally{
      PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==mid);
      if(room===c)sendPresence('online');
@@ -5612,6 +5715,7 @@ const ICO={
  pause:'<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
  more:'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
  link:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+ copy:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15H4.5A1.5 1.5 0 0 1 3 13.5v-9A1.5 1.5 0 0 1 4.5 3h9A1.5 1.5 0 0 1 15 4.5V5"/></svg>',
  qr:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.2"/><rect x="14" y="3" width="7" height="7" rx="1.2"/><rect x="3" y="14" width="7" height="7" rx="1.2"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1"/></svg>',
  share:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>',
  minus:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 12h7"/></svg>',
@@ -6794,8 +6898,10 @@ function renderReacts(m,starred){
  const pills=entries.map(([em,arr])=>`<button class="rchip${arr.includes(me)?' on':''}" data-a="react:${m.id}|${em}">${em} ${arr.length}</button>`).join('');
  const picker=PICK_REACT===m.id?`<div class="rpick">${EMOJIS.map(em=>`<button data-a="react:${m.id}|${em}">${em}</button>`).join('')}</div>`:'';
  const del=open&&m.by===me&&m.k==='m'?`<button class="ibtn" data-a="delmsg:${m.id}" title="Supprimer" aria-label="Supprimer">${ICO.trash}</button>`:'';
+ const canCopy=open&&!m.once&&Boolean(String(m.t||m.cap||m.text||m.prompt||m.url||'').trim());
+ const copyBtn=canCopy?`<button class="ibtn" data-a="copymsg:${m.id}" title="Copier" aria-label="Copier">${ICO.copy}</button>`:'';
  const starBtn=open&&!m.once?`<button class="ibtn${starred?' on':''}" data-a="moment:${m.id}" title="Sauvegarder" aria-label="Sauvegarder">${starred?ICO.starOn:ICO.star}</button>`:'';
- const acts=open?`<span class="hacts"><button class="ibtn" data-a="pickreact:${m.id}" title="Réagir" aria-label="Réagir">${ICO.smile}</button><button class="ibtn" data-a="reply:${m.id}" title="Répondre" aria-label="Répondre">${ICO.reply}</button>${starBtn}${del}</span>`:'';
+ const acts=open?`<span class="hacts"><button class="ibtn" data-a="pickreact:${m.id}" title="Réagir" aria-label="Réagir">${ICO.smile}</button><button class="ibtn" data-a="reply:${m.id}" title="Répondre" aria-label="Répondre">${ICO.reply}</button>${copyBtn}${starBtn}${del}</span>`:'';
  return `<div class="mbar">${pills}${picker}${acts}</div>`;
 }
 
@@ -7134,12 +7240,13 @@ function spaceView(){
  const tabSeg=`<div class="seg" role="tablist"><button role="tab" aria-selected="${SETUP_TAB==='aov'}" class="${SETUP_TAB==='aov'?'on':''}" data-a="setuptab:aov">Action ou Vérité</button><button role="tab" aria-selected="${SETUP_TAB==='exp'}" class="${SETUP_TAB==='exp'?'on':''}" data-a="setuptab:exp">Expériences</button></div>`;
  const timerTxt=SETUP_CFG.timer?`${SETUP_CFG.timer}s`:'Sans chrono';
  const roundsTxt=SETUP_CFG.rounds?`${SETUP_CFG.rounds} manches`:'∞';
- const optsSummary=`${timerTxt} · ${roundsTxt} · ${SETUP_CFG.jokers} jokers`;
+ const optsSummary=`${timerTxt} · ${roundsTxt} · ${SETUP_CFG.jokers} jokers${SETUP_CFG.gagesMode?' · Gages':''}`;
  const optsBody=SETUP_OPTS_OPEN
   ?`<div class="create-opts-box">
    <div class="sheet-row"><span class="sheet-lbl">Chrono</span><div class="seg seg4">${TIMERS.map(sec=>`<button class="${SETUP_CFG.timer===sec?'on':''}" data-a="settimer:${sec}">${sec?sec+'s':'Off'}</button>`).join('')}</div></div>
    <div class="sheet-row"><span class="sheet-lbl">Manches</span><div class="seg seg4">${ROUNDS.map(n=>`<button class="${SETUP_CFG.rounds===n?'on':''}" data-a="setrounds:${n}">${n?n:'∞'}</button>`).join('')}</div></div>
    <div class="sheet-row"><span class="sheet-lbl">Jokers</span><div class="seg seg3">${JOKERS_OPT.map(n=>`<button class="${SETUP_CFG.jokers===n?'on':''}" data-a="setjokers:${n}">${n}</button>`).join('')}</div></div>
+   <div class="lim-row" style="padding:9px 12px"><div><span style="font-size:13px;font-weight:600">Mode gages (optionnel)</span><p class="mut" style="font-size:11px;margin:2px 0 0">Propose un gage bonus quand tu passes — Passer reste gratuit (et sans gage en Piquant).</p></div><button type="button" class="ios-sw${SETUP_CFG.gagesMode?' on':''}" data-a="togglegages" role="switch" aria-checked="${!!SETUP_CFG.gagesMode}"><span></span></button></div>
   </div>`:'';
  const body=SETUP_TAB==='exp'
   ?`<div class="exp-list">
@@ -7730,21 +7837,49 @@ function chat(){
    p=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div>`;
    p+=cur.id===me?`<div class="grid2"><button class="choice-btn" data-a="draw:action">Action</button><button class="choice-btn" data-a="draw:verite">Vérité</button><button class="choice-btn" style="grid-column:1/-1" data-a="draw:prefer">Tu préfères</button></div>`:`<p class="mut ctr">${esc(cur.name)} choisit…</p>`;
   }else if(t.state==='wait'){
+   const canOfferGage=Boolean(m.gagesMode&&(t.ambiance||m.theme||'leger')!=='piquant');
    if(t.duration){p+=`<div class="tmeta"><span id="timer-val">${ICO.clock} ${t.duration}s</span><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div><div class="tbar"><div id="timer-bar" class="tfill" style="width:100%"></div></div>`}
    else{p+=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div>`}
    if(t.duel){
-    p+=`<button class="btn" data-a="dueldone">J’ai réussi le duel</button>`;
-    if(t.pid===me)p+=`<div class="qacts"><button class="link" data-a="pass">Passer (sans pénalité)</button><button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
+    const myProof=t.duelProofs?.[me];
+    if(myProof){
+     p+=`<p class="mut ctr" style="font-size:12px;color:var(--ok,#34d399)">✓ Preuve prête : ${esc(myProof.text.slice(0,48))}</p>`;
+     p+=`<button class="btn" data-a="dueldone">Demander la validation</button>`;
+    }else{
+     p+=`<p class="mut ctr" style="font-size:12px">Envoie ta preuve dans le chat (texte, photo, vidéo ou vocal) pour valider ce duel.</p>`;
+     p+=`<button class="btn line" data-a="dueldone" aria-disabled="true">Preuve requise pour valider</button>`;
+    }
+    p+=`<div class="qacts"><button class="link" data-a="replycard:img">${ICO.cam} Photo</button><button class="link" data-a="replycard:video">${ICO.video} Vidéo</button><button class="link" data-a="replycard:audio">${ICO.mic} Vocal</button>${t.pid===me?`<button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button>`:''}</div>`;
+    if(t.pid===me)p+=`<div class="qacts"><button class="link" data-a="pass">Passer (gratuit)</button>${canOfferGage?`<button class="link" data-a="pass:gage">Passer + gage bonus</button>`:''}</div>`;
    }else if(t.pid===me){
     if(t.type==='prefer'){
      p+=`<div class="grid2"><button class="btn" data-a="choosepref:a">Choix A</button><button class="btn" data-a="choosepref:b">Choix B</button></div>`;
-     p+=`<div class="qacts"><button class="link" data-a="pass">Passer (sans pénalité)</button><button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
+     p+=`<div class="qacts"><button class="link" data-a="pass">Passer (gratuit)</button>${canOfferGage?`<button class="link" data-a="pass:gage">Passer + gage bonus</button>`:''}<button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
+    }else if(t.type==='verite'){
+     const ans=t.answer;
+     if(ans){
+      p+=`<p class="mut ctr" style="font-size:12px;color:var(--ok,#34d399)">✓ Réponse enregistrée : ${esc(ans.text.slice(0,48))}</p>`;
+      p+=`<div class="grid2"><button class="btn" data-a="done">Valider ma réponse</button><button class="btn line" data-a="pass">Passer (gratuit)</button></div>`;
+     }else{
+      p+=`<p class="mut ctr" style="font-size:12px">Réponds dans le chat (texte, photo, vidéo ou vocal) pour valider.</p>`;
+      p+=`<div class="grid2"><button class="btn line" data-a="done" aria-disabled="true">Réponse requise</button><button class="btn line" data-a="pass">Passer (gratuit)</button></div>`;
+     }
+     p+=`<div class="qacts"><button class="link" data-a="replycard:img">${ICO.cam} Photo</button><button class="link" data-a="replycard:video">${ICO.video} Vidéo</button><button class="link" data-a="replycard:audio">${ICO.mic} Vocal</button>${canOfferGage?`<button class="link" data-a="pass:gage">Gage bonus</button>`:''}<button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
     }else{
-     p+=`<div class="grid2"><button class="btn" data-a="done">${t.type==='action'?'C’est fait':'J’ai répondu'}</button><button class="btn line" data-a="pass">Passer (sans pénalité)</button></div>`;
-     p+=`<div class="qacts"><button class="link" data-a="replycard:img">${ICO.cam} Photo</button><button class="link" data-a="replycard:video">${ICO.video} Vidéo</button><button class="link" data-a="replycard:audio">${ICO.mic} Vocal</button><button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
+     p+=`<div class="grid2"><button class="btn" data-a="done">C’est fait</button><button class="btn line" data-a="pass">Passer (gratuit)</button></div>`;
+     p+=`<div class="qacts"><button class="link" data-a="replycard:img">${ICO.cam} Photo</button><button class="link" data-a="replycard:video">${ICO.video} Vidéo</button><button class="link" data-a="replycard:audio">${ICO.mic} Vocal</button>${canOfferGage?`<button class="link" data-a="pass:gage">Gage bonus</button>`:''}<button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
     }
    }else{
     p+=`<p class="mut ctr">${esc(cur.name)} ${t.type==='action'?'relève le défi':'prépare sa réponse'}…</p>`;
+   }
+  }else if(t.state==='duel_vote'){
+   const claimer=g.players.find(pl=>pl.id===t.duelClaimPid);
+   const pr=t.duelClaimProof;
+   p=`<div class="tmeta"><span>Duel chrono · Validation${roundInfo}</span>${stopLink}</div>`;
+   if(t.duelClaimPid===me){
+    p+=`<p class="mut ctr">Preuve envoyée (${esc(pr?.text?.slice(0,48)||'ok')}) · En attente de validation…</p><button class="link" style="justify-self:center" data-a="duelcancel">Modifier ma preuve</button>`;
+   }else{
+    p+=`<p class="mut ctr" style="font-size:12px">Preuve de <b>${esc(claimer?.name||'')}</b> : ${esc(pr?.text?.slice(0,64)||'')}</p><div class="grid2"><button class="btn" data-a="duelvote:1">Valider le duel</button><button class="btn line" data-a="duelvote:0">Refuser</button></div>`;
    }
   }else{
    p=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span>${stopLink}</div>`;
@@ -7973,7 +8108,7 @@ window.DUOVA_FEATS?.init?.({
   window.DUOVA_FEATS?.onState?.(G,targetRoom);
   let r=null;
   try{
-   r=await mut(g=>{post(g,{...draft});credit(g,me)},targetRoom);
+   r=await mut(g=>{post(g,{...draft});recordTurnEvidence(g,me,draft);credit(g,me)},targetRoom);
   }finally{
    PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==mid);
    window.DUOVA_FEATS?.onState?.(G,targetRoom);

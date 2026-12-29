@@ -1355,8 +1355,14 @@ test('Watch Party : Referrer-Policy YouTube, média local E2EE (upload/download/
   });
   assert.equal(goneRes.status, 404);
 
-  // 3. Frontend Watch Party : strict-origin-when-cross-origin, #wp-file, change listener, upload XHR et contrôles enrichis
-  const feats = fs.readFileSync(path.join(root, 'public/duova-features.js'), 'utf8');
+  // 3. Frontend Watch Party (découpé en modules chargés à la demande)
+  const featsLoader = fs.readFileSync(path.join(root, 'public/duova-features.js'), 'utf8');
+  const featsWatch = fs.readFileSync(path.join(root, 'public/modules/fx-watch.js'), 'utf8');
+  const featsStickers = fs.readFileSync(path.join(root, 'public/modules/fx-stickers.js'), 'utf8');
+  const feats = `${featsLoader}\n${featsWatch}\n${featsStickers}`;
+  assert.ok(featsLoader.includes('/modules/fx-watch.js'));
+  assert.ok(featsLoader.includes('/modules/fx-stickers.js'));
+  assert.ok(featsLoader.includes('/modules/fx-calls.js'));
   assert.ok(feats.includes('referrerpolicy="strict-origin-when-cross-origin"'));
   assert.ok(feats.includes('id="wp-file"'));
   assert.ok(feats.includes('uploadWatchPartyFile'));
@@ -1367,10 +1373,12 @@ test('Watch Party : Referrer-Policy YouTube, média local E2EE (upload/download/
   assert.ok(feats.includes('wp-seek'));
   assert.ok(feats.includes('wp-rate'));
   assert.ok(feats.includes('wp-paste'));
+  assert.ok(feats.includes('wp-pip'));
+  assert.ok(feats.includes('wp-queue-toggle'));
   assert.ok(feats.includes('purgeLegacyStickerPacks'));
-  assert.match(feats, /document\.addEventListener\('change',[\s\S]*?'wp-file'[\s\S]*?uploadWatchPartyFile/);
+  assert.match(featsWatch, /document\.addEventListener\('change',[\s\S]*?'wp-file'[\s\S]*?uploadWatchPartyFile/);
   // Régression : les réactions live ne doivent JAMAIS recréer l'iframe/vidéo
-  const spawnMatch = feats.match(/function spawnWpReaction\([\s\S]*?\n  \}/);
+  const spawnMatch = featsWatch.match(/function spawnWpReaction\([\s\S]*?\n  \}/);
   assert.ok(spawnMatch, 'spawnWpReaction trouvé');
   assert.ok(!spawnMatch[0].includes('renderWatchOverlay'), 'spawnWpReaction ne doit pas rappeler renderWatchOverlay');
 

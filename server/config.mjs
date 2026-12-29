@@ -96,7 +96,10 @@ function computeAppBuildId() {
     path.join(PUBLIC_DIR, 'styles.css'),
     path.join(PUBLIC_DIR, 'cards.js'),
     path.join(PUBLIC_DIR, 'duova-crypto.js'),
+    path.join(PUBLIC_DIR, 'duova-features.js'),
     path.join(PUBLIC_DIR, 'duova-qr.js'),
+    path.join(PUBLIC_DIR, 'apk-dl', 'download.js'),
+    path.join(PUBLIC_DIR, 'apk-dl', 'download.css'),
     path.join(PUBLIC_DIR, 'ludo', 'board2d.js'),
     path.join(PUBLIC_DIR, 'ludo', 'main.js'),
     path.join(PUBLIC_DIR, 'ludo', 'ludo.css'),
@@ -106,6 +109,16 @@ function computeAppBuildId() {
     path.join(PUBLIC_DIR, 'pool', 'main.js'),
     path.join(PUBLIC_DIR, 'pool', 'pool.css'),
   ];
+  const modulesDir = path.join(PUBLIC_DIR, 'modules');
+  try {
+    if (fs.existsSync(modulesDir)) {
+      for (const name of fs.readdirSync(modulesDir).sort()) {
+        if (name.endsWith('.js') || name.endsWith('.mjs') || name.endsWith('.css')) {
+          targets.push(path.join(modulesDir, name));
+        }
+      }
+    }
+  } catch {}
   for (const fp of targets) {
     try {
       if (fs.existsSync(fp)) {

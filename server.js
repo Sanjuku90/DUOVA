@@ -142,6 +142,19 @@ const STATIC_MIME = {
 };
 
 const PUBLIC_RESOLVED = path.resolve(PUBLIC_DIR);
+const SW_PATH = path.join(PUBLIC_DIR, 'sw.js');
+
+app.get('/sw.js', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.setHeader('Service-Worker-Allowed', '/');
+  try {
+    const raw = readCachedText(SW_PATH);
+    const body = raw.replace(/const CACHE_NAME = 'duova-shell-[^']+';/, `const CACHE_NAME = 'duova-shell-${APP_BUILD_ID}';`);
+    return sendCompressedText(req, res, 'application/javascript; charset=utf-8', body);
+  } catch {
+    return res.status(404).end();
+  }
+});
 
 app.use((req, res, next) => {
   if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();

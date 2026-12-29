@@ -2,6 +2,58 @@
   'use strict';
 
   var POLL_INTERVAL_MS = 30000;
+  var THEME_KEY = 'aov_theme';
+  var elThemeBtn = document.getElementById('theme-toggle-btn');
+
+  var SUN_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  var MOON_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+
+  function readSavedTheme() {
+    try {
+      var v = localStorage.getItem(THEME_KEY);
+      return v === 'light' || v === 'dark' ? v : '';
+    } catch { return ''; }
+  }
+
+  function applyDownloadTheme(mode) {
+    var clean = mode === 'light' || mode === 'dark' ? mode : '';
+    if (clean) document.documentElement.dataset.theme = clean;
+    else delete document.documentElement.dataset.theme;
+    var isDark = clean === 'dark' || (!clean && Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+    var col = isDark ? '#060608' : '#f8f7f4';
+    document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+      m.setAttribute('content', col);
+      if (clean) m.removeAttribute('media');
+    });
+    var cs = document.querySelector('meta[name="color-scheme"]');
+    if (cs) cs.setAttribute('content', clean === 'dark' ? 'dark' : clean === 'light' ? 'light' : 'light dark');
+    if (elThemeBtn) {
+      elThemeBtn.innerHTML = isDark ? SUN_SVG : MOON_SVG;
+      elThemeBtn.setAttribute('aria-label', isDark ? 'Passer en thème clair' : 'Passer en thème sombre');
+      elThemeBtn.setAttribute('title', clean === 'light' ? 'Thème clair' : clean === 'dark' ? 'Thème sombre' : 'Thème auto');
+    }
+  }
+
+  applyDownloadTheme(readSavedTheme());
+  if (elThemeBtn) {
+    elThemeBtn.addEventListener('click', function () {
+      var cur = readSavedTheme();
+      var isDarkNow = cur === 'dark' || (!cur && Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+      var next = isDarkNow ? 'light' : 'dark';
+      try { localStorage.setItem(THEME_KEY, next); } catch {}
+      applyDownloadTheme(next);
+      showToast(next === 'dark' ? 'Thème sombre activé' : 'Thème clair activé');
+    });
+  }
+  window.addEventListener('storage', function (e) {
+    if (e.key === THEME_KEY) applyDownloadTheme(readSavedTheme());
+  });
+  try {
+    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+      if (!readSavedTheme()) applyDownloadTheme('');
+    });
+  } catch {}
+
   var currentSig = '';
   var currentSha = '';
   var isLoading = false;
