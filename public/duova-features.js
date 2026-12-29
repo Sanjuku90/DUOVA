@@ -223,24 +223,51 @@
   }
 
   // ═══════════════════════════════════════════════════════════
-  // 3. PACKS DE STICKERS TÉLÉCHARGEABLES + IMPORT PERSO
+  // 3. PACKS DE STICKERS (5 packs demandés + import multi-fichiers)
   // ═══════════════════════════════════════════════════════════
   const STK_PREFIX = 'aov_stk_pack_';
   const STK_CUSTOM_KEY = 'aov_stk_custom';
-  const stkState = { open: false, tab: 'store', catalog: null, loading: false, downloading: null, activePack: 'reactions' };
+  const LEGACY_STK_IDS = ['reactions', 'amour', 'soiree', 'kawaii'];
+  const CURATED_PACK_FALLBACK = [
+    { id: 'meme-pack-1', name: 'Meme Pack 1', desc: 'Mèmes classiques & réactions', sourceUrl: 'https://getstickerpack.com/stickers/meme-pack-1', ready: true, count: 30, animatedCount: 0, bytes: 0, previews: [] },
+    { id: 'peppe', name: 'Peppe', desc: 'Pack Peppe expressif', sourceUrl: 'https://getstickerpack.com/stickers/peppe', ready: true, count: 17, animatedCount: 0, bytes: 0, previews: [] },
+    { id: 'stickthing-2', name: 'Stickthing 2', desc: 'Stickthing minimalistes', sourceUrl: 'https://getstickerpack.com/stickers/stickthing-2', ready: true, count: 29, animatedCount: 0, bytes: 0, previews: [] },
+    { id: 'meme-pack-3', name: 'Meme Pack 3', desc: 'Mèmes populaires', sourceUrl: 'https://getstickerpack.com/stickers/meme-pack-3', ready: true, count: 30, animatedCount: 0, bytes: 0, previews: [] },
+    { id: 'kitties-2', name: 'Kitties 2', desc: 'Chats mignons animés', sourceUrl: 'https://getstickerpack.com/stickers/kitties-2', ready: true, count: 30, animatedCount: 29, bytes: 0, previews: [] },
+    { id: 'funny-stickers-for-whatsapp-2025', name: 'Funny Stickers 2025', desc: 'Stickers drôles & animés', sourceUrl: 'https://getstickerpack.com/stickers/funny-stickers-for-whatsapp-2025', ready: true, count: 30, animatedCount: 22, bytes: 0, previews: [] },
+  ];
+  const stkState = {
+    open: false,
+    tab: 'store',
+    catalog: null,
+    loading: false,
+    downloading: null,
+    importing: '',
+    importTarget: 'custom',
+    activePack: 'meme-pack-1',
+  };
+
+  function purgeLegacyStickerPacks() {
+    for (const id of LEGACY_STK_IDS) lsDel(STK_PREFIX + id);
+  }
+  purgeLegacyStickerPacks();
 
   function getDownloadedPackIds() {
     const ids = [];
     try {
       for (let i = 0; i < window.localStorage.length; i++) {
         const k = window.localStorage.key(i);
-        if (k && k.startsWith(STK_PREFIX)) ids.push(k.slice(STK_PREFIX.length));
+        if (!k || !k.startsWith(STK_PREFIX)) continue;
+        const id = k.slice(STK_PREFIX.length);
+        if (LEGACY_STK_IDS.includes(id)) continue;
+        ids.push(id);
       }
     } catch {}
     return ids;
   }
 
   function getDownloadedPack(id) {
+    if (LEGACY_STK_IDS.includes(id)) return null;
     return lsJson(STK_PREFIX + id, null);
   }
 
@@ -248,17 +275,23 @@
     return lsJson(STK_CUSTOM_KEY, []);
   }
 
+  function findPackMeta(id) {
+    return (stkState.catalog || CURATED_PACK_FALLBACK).find((p) => p.id === id) || null;
+  }
+
   async function fetchStickerCatalog() {
     stkState.loading = true;
     renderOverlay();
     try {
-      const res = await fetch('/api/stickers/packs');
+      const res = await fetch('/api/stickers/packs', { cache: 'no-cache' });
       if (res.ok) {
         const data = await res.json();
-        stkState.catalog = Array.isArray(data.packs) ? data.packs : [];
+        stkState.catalog = Array.isArray(data.packs) && data.packs.length ? data.packs : CURATED_PACK_FALLBACK;
+      } else {
+        stkState.catalog = CURATED_PACK_FALLBACK;
       }
     } catch {
-      toast('Impossible de charger le catalogue.');
+      stkState.catalog = CURATED_PACK_FALLBACK;
     } finally {
       stkState.loading = false;
       renderOverlay();
@@ -271,7 +304,7 @@
     renderOverlay();
     try {
       const res = await fetch(`/api/stickers/packs/${encodeURIComponent(id)}`);
-      if (!res.ok) throw new Error('Erreur réseau');
+      if (!res.ok) throw new Error('Pack non disponible sur le serveur');
       const pack = await res.json();
       try {
         lsSet(STK_PREFIX + id, JSON.stringify(pack));
@@ -283,7 +316,7 @@
       stkState.tab = 'send';
       toast(`Pack « ${pack.name} » téléchargé !`);
     } catch {
-      toast('Échec du téléchargement du pack.');
+      toast('Importe les images de ce pack depuis GetStickerPack.');
     } finally {
       stkState.downloading = null;
       renderOverlay();
@@ -298,50 +331,117 @@
     renderOverlay();
   }
 
-  function handleCustomStickerFile(file) {
-    if (!file || !file.type.startsWith('image/')) return toast('Choisis une image (.webp, .png ou .gif).');
-    const fr = new FileReader();
-    fr.onload = () => {
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const max = 256;
-          const scale = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
-          const w = Math.max(32, Math.round((img.width || 128) * scale));
-          const h = Math.max(32, Math.round((img.height || 128) * scale));
-          const c = document.createElement('canvas');
-          c.width = w;
-          c.height = h;
-          const g = c.getContext('2d');
-          g.clearRect(0, 0, w, h);
-          g.drawImage(img, 0, 0, w, h);
-          let out = c.toDataURL('image/webp', 0.85);
-          if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/png');
-          if (out.length > 220000) return toast('Sticker trop lourd.');
-          const list = getCustomStickers();
-          if (list.length >= 36) return toast('Limite de 36 stickers perso atteinte.');
-          list.unshift({ id: 'c_' + Date.now(), label: (file.name || 'Sticker').replace(/\.[^.]+$/, '').slice(0, 14), dataUrl: out });
-          lsSet(STK_CUSTOM_KEY, JSON.stringify(list));
-          stkState.activePack = 'custom';
-          stkState.tab = 'send';
-          toast('Sticker importé !');
-          renderOverlay();
-        } catch {
-          toast('Impossible de convertir cette image.');
+  function convertImageFileToSticker(file) {
+    return new Promise((resolve) => {
+      if (!file || !String(file.type || '').startsWith('image/')) return resolve(null);
+      const fr = new FileReader();
+      fr.onerror = () => resolve(null);
+      fr.onload = () => {
+        const raw = String(fr.result || '');
+        if (file.type === 'image/gif' && raw.length <= 210000) {
+          return resolve({
+            id: 's_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            label: (file.name || 'Sticker').replace(/\.[^.]+$/, '').slice(0, 18),
+            dataUrl: raw,
+          });
         }
+        const img = new Image();
+        img.onerror = () => resolve(null);
+        img.onload = () => {
+          try {
+            const max = 256;
+            const scale = Math.min(1, max / Math.max(img.width || 1, img.height || 1));
+            const w = Math.max(32, Math.round((img.width || 128) * scale));
+            const h = Math.max(32, Math.round((img.height || 128) * scale));
+            const c = document.createElement('canvas');
+            c.width = w;
+            c.height = h;
+            const g = c.getContext('2d');
+            g.clearRect(0, 0, w, h);
+            g.drawImage(img, 0, 0, w, h);
+            let out = c.toDataURL('image/webp', 0.8);
+            if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/png');
+            if (out.length > 220000) return resolve(null);
+            resolve({
+              id: 's_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+              label: (file.name || 'Sticker').replace(/\.[^.]+$/, '').slice(0, 18),
+              dataUrl: out,
+            });
+          } catch {
+            resolve(null);
+          }
+        };
+        img.src = raw;
       };
-      img.onerror = () => toast('Image invalide.');
-      img.src = String(fr.result || '');
-    };
-    fr.readAsDataURL(file);
+      fr.readAsDataURL(file);
+    });
+  }
+
+  async function handleCustomStickerFiles(fileList, targetPackId) {
+    const files = Array.from(fileList || []).filter((f) => String(f.type || '').startsWith('image/')).slice(0, 40);
+    if (!files.length) return toast('Choisis des images (.webp, .png ou .gif).');
+    const target = targetPackId || 'custom';
+    stkState.importing = target;
+    renderOverlay();
+    let added = 0;
+    let skipped = 0;
+    try {
+      const converted = [];
+      for (const f of files) {
+        const item = await convertImageFileToSticker(f);
+        if (item) converted.push(item);
+        else skipped++;
+      }
+      if (!converted.length) return toast('Aucune image valide n’a pu être importée.');
+      if (target === 'custom') {
+        const list = getCustomStickers();
+        for (const it of converted) {
+          if (list.length >= 60) { skipped++; continue; }
+          list.unshift(it);
+          added++;
+        }
+        try {
+          lsSet(STK_CUSTOM_KEY, JSON.stringify(list));
+        } catch {
+          return toast('Espace local saturé — importe moins de stickers à la fois.');
+        }
+        stkState.activePack = 'custom';
+      } else {
+        const meta = findPackMeta(target) || { id: target, name: target };
+        const existing = getDownloadedPack(target) || { id: target, name: meta.name, stickers: [] };
+        const list = Array.isArray(existing.stickers) ? [...existing.stickers] : [];
+        for (const it of converted) {
+          if (list.length >= 60) { skipped++; continue; }
+          list.push(it);
+          added++;
+        }
+        existing.name = meta.name;
+        existing.stickers = list;
+        existing.count = list.length;
+        try {
+          lsSet(STK_PREFIX + target, JSON.stringify(existing));
+        } catch {
+          return toast('Espace local saturé — importe moins de stickers à la fois.');
+        }
+        stkState.activePack = target;
+      }
+      stkState.tab = 'send';
+      toast(added > 1 ? `${added} stickers ajoutés !` : 'Sticker ajouté !');
+      if (skipped > 0 && added > 0) toast(`${skipped} image(s) ignorée(s).`);
+    } finally {
+      stkState.importing = '';
+      renderOverlay();
+    }
   }
 
   function openStickers(tab) {
+    purgeLegacyStickerPacks();
     const dl = getDownloadedPackIds();
+    const hasCustom = getCustomStickers().length > 0;
     stkState.open = true;
-    stkState.tab = tab || (dl.length || getCustomStickers().length ? 'send' : 'store');
+    stkState.tab = tab || (dl.length || hasCustom ? 'send' : 'store');
     if (!dl.includes(stkState.activePack) && stkState.activePack !== 'custom') {
-      stkState.activePack = dl[0] || (getCustomStickers().length ? 'custom' : 'reactions');
+      stkState.activePack = dl[0] || (hasCustom ? 'custom' : 'meme-pack-1');
     }
     if (!stkState.catalog) fetchStickerCatalog();
     renderOverlay();
@@ -352,20 +452,59 @@
   // ═══════════════════════════════════════════════════════════
   const wp = {
     open: false,
+    minimized: false,
+    dockBottom: false,
+    landscape: false,
     url: '',
     kind: '', // 'youtube' | 'video' | 'audio'
     mime: '',
+    title: '',
     embedId: '',
     blobUrl: '',
     mediaId: '',
     uploading: '',
+    uploadPct: 0,
     loadingRemote: false,
     playing: false,
+    muted: false,
+    rate: 1,
     time: 0,
+    duration: 0,
     reactions: [],
     suppress: false,
     lastSyncAt: 0,
   };
+
+  const WP_RATES = [1, 1.25, 1.5, 2];
+  const WP_ICO = {
+    film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9.5 5 2.5-5 2.5z" fill="currentColor" stroke="none"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4m0 0-4 4m4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
+    play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 5.2v13.6L19.2 12z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="3.8" height="14" rx="1.4"/><rect x="13.7" y="5" width="3.8" height="14" rx="1.4"/></svg>',
+    rew: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg>',
+    fwd: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg>',
+    vol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
+    mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 5 6m0-6-5 6"/></svg>',
+    full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>',
+    rotate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="13" height="9" rx="2"/><path d="M16 5a5 5 0 0 1 5 5v1"/><path d="m18.5 8.5 2.5 2.5 2.5-2.5"/></svg>',
+    unrotate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H5a2 2 0 0 0-2 2v4m12 12h4a2 2 0 0 0 2-2v-4M3 15v4a2 2 0 0 0 2 2h4M21 9V5a2 2 0 0 0-2-2h-4"/><path d="m9 9 6 6m0-6-6 6"/></svg>',
+    min: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6 12h12"/></svg>',
+    change: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h12m0 0-3.5-3.5M16 7l-3.5 3.5"/><path d="M20 17H8m0 0 3.5-3.5M8 17l3.5 3.5"/></svg>',
+    ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5"/><path d="M10 14 19 5"/><path d="M19 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>',
+    sync: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15.5 6.3L3 16m0-4a9 9 0 0 1 15.5-6.3L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  };
+
+  function fmtWpTime(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    return h > 0
+      ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
+      : `${m}:${String(r).padStart(2, '0')}`;
+  }
 
   const WP_MAX_FILE_BYTES = 38 * 1024 * 1024;
   const WP_ALLOWED_MIMES = new Set([
@@ -444,38 +583,57 @@
     wp.url = localUrl;
     wp.kind = kind;
     wp.mime = mime;
+    wp.title = String(file.name || (kind === 'audio' ? 'Audio partagé' : 'Vidéo partagée')).replace(/\.[^.]+$/, '').slice(0, 32);
     wp.embedId = '';
     wp.playing = false;
     wp.time = 0;
-    wp.uploading = 'Chiffrement de la vidéo…';
+    wp.duration = 0;
+    wp.minimized = false;
+    wp.uploading = 'Chiffrement…';
+    wp.uploadPct = 10;
     renderWatchOverlay();
 
     try {
       const buf = await file.arrayBuffer();
       const encBytes = await encryptRawMedia(buf, rkey);
       wp.uploading = 'Envoi sécurisé…';
+      wp.uploadPct = 18;
       renderWatchStatus();
       const joinTok = typeof deriveJoinToken === 'function' ? await deriveJoinToken(rkey) : '';
-      const res = await fetch(`/api/rooms/${encodeURIComponent(code)}/watch-media`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/octet-stream',
-          'X-Duova-Mime': mime,
-          ...(ctx?.authHeaders?.(joinTok) || {}),
-        },
-        body: encBytes,
+      const hdrs = {
+        'Content-Type': 'application/octet-stream',
+        'X-Duova-Mime': mime,
+        ...(ctx?.authHeaders?.(joinTok) || {}),
+      };
+      const data = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/api/rooms/${encodeURIComponent(code)}/watch-media`, true);
+        Object.entries(hdrs).forEach(([k, v]) => { if (v) xhr.setRequestHeader(k, String(v)); });
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable && ev.total > 0) {
+            wp.uploadPct = Math.min(99, 18 + Math.round((ev.loaded / ev.total) * 80));
+            wp.uploading = `Envoi sécurisé · ${wp.uploadPct}%`;
+            renderWatchStatus();
+          }
+        };
+        xhr.onload = () => {
+          let json = {};
+          try { json = JSON.parse(xhr.responseText || '{}'); } catch {}
+          if (xhr.status >= 200 && xhr.status < 300 && json?.id) resolve(json);
+          else reject(new Error(json?.error || 'Échec de l’envoi vidéo.'));
+        };
+        xhr.onerror = () => reject(new Error('Connexion interrompue pendant l’envoi.'));
+        xhr.send(encBytes);
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.id) {
-        throw new Error(data?.error || 'Échec de l’envoi vidéo.');
-      }
       wp.mediaId = data.id;
       wp.uploading = '';
+      wp.uploadPct = 0;
       await sendSignal('watch', {
         action: 'load_media',
         mediaId: data.id,
         mime,
         kind,
+        title: wp.title,
         playing: false,
         time: 0,
       });
@@ -483,6 +641,7 @@
       toast('Vidéo partagée et chiffrée !');
     } catch (e) {
       wp.uploading = '';
+      wp.uploadPct = 0;
       renderWatchStatus();
       toast(e?.message || 'Envoi impossible.');
     }
@@ -495,12 +654,15 @@
     if (wp.mediaId === msg.mediaId && wp.blobUrl) return;
     clearWpLocalMedia(false);
     wp.open = true;
+    wp.minimized = false;
     wp.kind = msg.kind === 'audio' ? 'audio' : 'video';
+    wp.title = String(msg.title || (wp.kind === 'audio' ? 'Audio partagé' : 'Vidéo partagée')).slice(0, 32);
     wp.embedId = '';
     wp.url = '';
     wp.mediaId = msg.mediaId;
     wp.playing = Boolean(msg.playing);
     wp.time = Number(msg.time) || 0;
+    wp.duration = 0;
     wp.loadingRemote = true;
     renderWatchOverlay();
 
@@ -562,15 +724,20 @@
 
   function spawnWpReaction(em, fromMe) {
     const rid = 'wr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-    const x = 14 + Math.round(Math.random() * 72);
-    wp.reactions.push({ id: rid, em, x, fromMe });
-    if (wp.reactions.length > 14) wp.reactions.shift();
-    renderWatchOverlay();
-    setTimeout(() => {
-      wp.reactions = wp.reactions.filter((r) => r.id !== rid);
-      const el = document.querySelector(`[data-wpr="${rid}"]`);
-      el?.remove();
-    }, 2200);
+    const x = 12 + Math.round(Math.random() * 76);
+    const layer = document.querySelector('#duova-wp-box .wp-react-layer');
+    // Ajout direct dans le DOM : ne jamais recréer l'iframe/vidéo (évite l'écran blanc et le retour à 0:00)
+    if (layer) {
+      while (layer.children.length >= 16) layer.firstElementChild?.remove();
+      const span = document.createElement('span');
+      span.className = 'wp-float';
+      span.dataset.wpr = rid;
+      span.style.left = `${x}%`;
+      span.textContent = em;
+      if (fromMe) span.classList.add('is-me');
+      layer.appendChild(span);
+      setTimeout(() => { span.remove(); }, 2200);
+    }
   }
 
   function applyWpMediaAction(msg) {
@@ -600,12 +767,17 @@
     if (msg.action === 'close') {
       clearWpLocalMedia(false);
       wp.open = false;
+      wp.minimized = false;
       wp.url = '';
       wp.kind = '';
+      wp.title = '';
       wp.embedId = '';
       wp.loadingRemote = false;
       wp.uploading = '';
+      wp.uploadPct = 0;
       wp.playing = false;
+      wp.duration = 0;
+      wp.time = 0;
       renderWatchOverlay();
       return;
     }
@@ -616,7 +788,7 @@
     if (msg.action === 'sync_req' && wp.open && (wp.url || wp.mediaId)) {
       const t = media ? media.currentTime : wp.time;
       if (wp.mediaId) {
-        sendSignal('watch', { action: 'load_media', mediaId: wp.mediaId, mime: wp.mime || undefined, kind: wp.kind, playing: wp.playing, time: t });
+        sendSignal('watch', { action: 'load_media', mediaId: wp.mediaId, mime: wp.mime || undefined, kind: wp.kind, title: wp.title || undefined, playing: wp.playing, time: t });
       } else {
         sendSignal('watch', { action: 'load', url: wp.url, playing: wp.playing, time: t });
       }
@@ -644,13 +816,45 @@
 
   function renderWatchStatus() {
     const st = document.getElementById('wp-status');
-    if (st) st.textContent = wp.uploading || (wp.playing ? 'En lecture synchronisée' : 'En pause');
+    if (st) st.textContent = wp.uploading || (wp.playing ? 'En lecture' : 'En pause');
+    const dot = document.getElementById('wp-live-dot');
+    if (dot) dot.classList.toggle('on', Boolean(wp.playing));
     const pp = document.getElementById('wp-playbtn');
-    if (pp) pp.textContent = wp.playing ? 'Pause' : 'Lecture';
+    if (pp) {
+      pp.innerHTML = wp.playing ? WP_ICO.pause : WP_ICO.play;
+      pp.setAttribute('aria-label', wp.playing ? 'Pause' : 'Lecture');
+    }
+    const prog = document.getElementById('wp-prog-bar');
+    if (prog && wp.uploadPct > 0) prog.style.width = `${wp.uploadPct}%`;
+    const upWrap = document.getElementById('wp-up-wrap');
+    if (upWrap) upWrap.hidden = !wp.uploading;
+    const seek = document.getElementById('wp-seek');
+    if (seek && wp.duration > 0) {
+      seek.max = String(Math.round(wp.duration * 10) / 10);
+      seek.value = String(Math.round(wp.time * 10) / 10);
+      const pct = Math.max(0, Math.min(100, (wp.time / wp.duration) * 100));
+      seek.style.setProperty('--wp-pct', `${pct}%`);
+    }
+    const tEl = document.getElementById('wp-time');
+    if (tEl) tEl.textContent = `${fmtWpTime(wp.time)}${wp.duration > 0 ? ` / ${fmtWpTime(wp.duration)}` : ''}`;
+    const mBtn = document.getElementById('wp-mutebtn');
+    if (mBtn) mBtn.innerHTML = wp.muted ? WP_ICO.mute : WP_ICO.vol;
+    const rBtn = document.getElementById('wp-ratebtn');
+    if (rBtn) rBtn.textContent = `${wp.rate}×`;
+    const art = document.getElementById('wp-eq');
+    if (art) art.classList.toggle('on', Boolean(wp.playing));
+    const miniSt = document.getElementById('wp-mini-st');
+    if (miniSt) miniSt.textContent = wp.uploading || (wp.playing ? 'En lecture' : 'En pause');
+    const miniPlay = document.querySelector('#duova-wp-box .wp-mini-play');
+    if (miniPlay) {
+      miniPlay.innerHTML = wp.playing ? WP_ICO.pause : WP_ICO.play;
+      miniPlay.setAttribute('aria-label', wp.playing ? 'Pause' : 'Lecture');
+    }
   }
 
   function openWatchParty() {
     wp.open = true;
+    wp.minimized = false;
     renderWatchOverlay();
   }
 
@@ -661,8 +865,11 @@
     wp.url = parsed.url;
     wp.kind = parsed.kind;
     wp.embedId = parsed.embedId;
+    wp.title = parsed.kind === 'youtube' ? 'YouTube' : parsed.kind === 'audio' ? 'Audio' : 'Vidéo';
     wp.playing = false;
     wp.time = 0;
+    wp.duration = 0;
+    wp.minimized = false;
     sendSignal('watch', { action: 'load', url: parsed.url, playing: false, time: 0 });
     renderWatchOverlay();
   }
@@ -676,31 +883,71 @@
     if (!box) {
       box = document.createElement('div');
       box.id = 'duova-wp-box';
-      box.className = 'wp-dock';
       document.body.appendChild(box);
     }
-    const stageHtml = wp.loadingRemote
-      ? `<div class="wp-stage is-loading">Déchiffrement de la vidéo…</div>`
-      : !wp.url
-        ? `<div class="wp-empty"><p>Choisis une <b>vidéo de ton téléphone</b> ou colle un lien <b>YouTube / MP4 / MP3</b>.</p><input id="wp-file" type="file" accept="video/*,audio/*" hidden><button type="button" class="wp-pick-btn" data-fx="wp-pick">Choisir une vidéo sur mon téléphone</button><p class="wp-pick-note">Chiffrée de bout en bout · max 38 Mo · supprimée à la fermeture</p><div class="wp-or">ou un lien</div><div class="wp-form"><input id="wp-inp" type="url" placeholder="https://youtu.be/... ou .mp4 / .mp3" autocomplete="off"><button class="btn primary sm" data-fx="wp-load">Lancer</button></div><button class="link" data-fx="wp-sync-req">Synchroniser une lecture en cours</button></div>`
-        : wp.kind === 'youtube'
-          ? `<div class="wp-stage"><iframe id="wp-yt" src="${esc(wp.url)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="wp-react-layer">${wp.reactions.map((r) => `<span class="wp-float" data-wpr="${r.id}" style="left:${r.x}%">${esc(r.em)}</span>`).join('')}</div></div>`
-          : wp.kind === 'audio'
-            ? `<div class="wp-stage is-audio"><div class="wp-audio-art">🎧</div><audio id="wp-media" src="${esc(wp.url)}" controls preload="metadata"></audio><div class="wp-react-layer">${wp.reactions.map((r) => `<span class="wp-float" data-wpr="${r.id}" style="left:${r.x}%">${esc(r.em)}</span>`).join('')}</div></div>`
-            : `<div class="wp-stage"><video id="wp-media" src="${esc(wp.url)}" controls playsinline preload="metadata"></video><div class="wp-react-layer">${wp.reactions.map((r) => `<span class="wp-float" data-wpr="${r.id}" style="left:${r.x}%">${esc(r.em)}</span>`).join('')}</div></div>`;
 
-    const ytFallbackHtml = wp.url && wp.kind === 'youtube' && wp.embedId
-      ? `<a class="wp-yt-fb" href="https://www.youtube.com/watch?v=${esc(wp.embedId)}" target="_blank" rel="noopener noreferrer">Vidéo bloquée par YouTube ? Ouvrir sur YouTube</a>`
+    box.className = `wp-dock${wp.dockBottom ? ' is-bottom' : ''}${wp.minimized ? ' is-min' : ''}${wp.landscape ? ' is-landscape' : ''}`;
+    const stageTitle = wp.title || (wp.kind === 'youtube' ? 'YouTube' : wp.kind === 'audio' ? 'Audio' : wp.kind === 'video' ? 'Vidéo' : 'Watch Party');
+    const ytExtBtn = wp.url && wp.kind === 'youtube' && wp.embedId
+      ? `<a class="wp-ibtn wp-hide-min" href="https://www.youtube.com/watch?v=${esc(wp.embedId)}" target="_blank" rel="noopener noreferrer" title="Ouvrir sur YouTube" aria-label="Ouvrir sur YouTube">${WP_ICO.ext}</a>`
+      : '';
+    const headerHtml = `<div class="wp-hd"><button type="button" class="wp-hd-expand" data-fx="wp-expand"><span class="wp-dot${wp.playing ? ' on' : ''}" id="wp-live-dot"></span><span class="wp-hd-txt"><b>${esc(wp.url ? stageTitle : 'Watch Party')}</b><span class="wp-lock-ico" title="Chiffré de bout en bout">${WP_ICO.lock}</span><span class="wp-mini-st" id="wp-mini-st">${esc(wp.uploading || (wp.playing ? 'En lecture' : 'En pause'))}</span></span></button>${wp.url ? `<button type="button" class="wp-ibtn wp-mini-play" data-fx="wp-toggle" aria-label="${wp.playing ? 'Pause' : 'Lecture'}">${wp.playing ? WP_ICO.pause : WP_ICO.play}</button>${ytExtBtn}<button type="button" class="wp-ibtn wp-hide-min" id="wp-rot-btn" data-fx="wp-land" title="Mode paysage" aria-label="Mode paysage">${wp.landscape ? WP_ICO.unrotate : WP_ICO.rotate}</button>` : ''}<button type="button" class="wp-ibtn wp-hide-min" data-fx="wp-min" title="Réduire" aria-label="Réduire">${WP_ICO.min}</button><button type="button" class="wp-ibtn" data-fx="wp-close" title="Fermer" aria-label="Fermer">${WP_ICO.close}</button></div>`;
+
+    const uploadBarHtml = `<div class="wp-up-wrap" id="wp-up-wrap"${wp.uploading ? '' : ' hidden'}><div class="wp-up-track"><div class="wp-up-bar" id="wp-prog-bar" style="width:${wp.uploadPct || 0}%"></div></div></div>`;
+
+    const reactLayer = `<div class="wp-react-layer"></div>`;
+
+    const stageHtml = wp.loadingRemote
+      ? `<div class="wp-stage is-loading"><span class="wp-spinner"></span><span>Déchiffrement…</span></div>`
+      : !wp.url
+        ? `<div class="wp-empty">
+            <div class="wp-hero">
+              <div class="wp-hero-ico">${WP_ICO.film}</div>
+              <div><b>Regarder ensemble</b><p>Synchronisé à deux, avec réactions en direct.</p></div>
+            </div>
+            <input id="wp-file" type="file" accept="video/*,audio/*" hidden>
+            <button type="button" class="wp-pick-card" data-fx="wp-pick">
+              <span class="wp-pick-ico">${WP_ICO.upload}</span>
+              <span class="wp-pick-txt"><b>Vidéo ou audio du téléphone</b><span>Max 38 Mo · chiffré &amp; temporaire</span></span>
+            </button>
+            <div class="wp-or">ou un lien</div>
+            <div class="wp-form">
+              <input id="wp-inp" type="url" placeholder="https://youtu.be/... ou .mp4" autocomplete="off">
+              <button type="button" class="wp-paste-btn" data-fx="wp-paste">Coller</button>
+              <button type="button" class="btn primary sm" data-fx="wp-load">OK</button>
+            </div>
+            <button type="button" class="wp-sync-btn" data-fx="wp-sync-req">${WP_ICO.sync}<span>Synchroniser</span></button>
+          </div>`
+        : wp.kind === 'youtube'
+          ? `<div class="wp-stage"><iframe id="wp-yt" src="${esc(wp.url)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>${reactLayer}</div>`
+          : wp.kind === 'audio'
+            ? `<div class="wp-stage is-audio"><div class="wp-eq${wp.playing ? ' on' : ''}" id="wp-eq"><span></span><span></span><span></span><span></span><span></span></div><div class="wp-audio-name">${esc(stageTitle)}</div><audio id="wp-media" src="${esc(wp.url)}" preload="metadata"></audio>${reactLayer}</div>`
+            : `<div class="wp-stage"><video id="wp-media" src="${esc(wp.url)}" playsinline preload="metadata"></video>${reactLayer}</div>`;
+
+    const isDirect = Boolean(wp.url && wp.kind !== 'youtube');
+    const seekHtml = isDirect
+      ? `<div class="wp-seek-row"><input id="wp-seek" class="wp-seek" type="range" min="0" max="${wp.duration || 100}" step="0.1" value="${wp.time || 0}" style="--wp-pct:${wp.duration > 0 ? Math.min(100, (wp.time / wp.duration) * 100) : 0}%"><span class="wp-time" id="wp-time">${fmtWpTime(wp.time)}${wp.duration > 0 ? ` / ${fmtWpTime(wp.duration)}` : ''}</span></div>`
       : '';
 
     const controlsHtml = wp.url
-      ? `<div class="wp-ctrls"><button class="wp-chip" id="wp-playbtn" data-fx="wp-toggle">${wp.playing ? 'Pause' : 'Lecture'}</button><button class="wp-chip" data-fx="wp-back">-10s</button><button class="wp-chip" data-fx="wp-fwd">+10s</button><span class="wp-st" id="wp-status">${esc(wp.uploading || (wp.playing ? 'En lecture synchronisée' : 'En pause'))}</span><button class="wp-chip" data-fx="wp-change">Changer</button></div>${ytFallbackHtml}<div class="wp-reacts">${['❤️', '🔥', '😂', '👏', '😱', '🥰'].map((em) => `<button data-fx="wp-react:${em}">${em}</button>`).join('')}</div>`
+      ? `<div class="wp-deck">${seekHtml}<div class="wp-ctrls"><div class="wp-transport"><button type="button" class="wp-skip" data-fx="wp-back" aria-label="Reculer 10 secondes">${WP_ICO.rew}<span>10</span></button><button type="button" class="wp-play-fab" id="wp-playbtn" data-fx="wp-toggle" aria-label="${wp.playing ? 'Pause' : 'Lecture'}">${wp.playing ? WP_ICO.pause : WP_ICO.play}</button><button type="button" class="wp-skip" data-fx="wp-fwd" aria-label="Avancer 10 secondes"><span>10</span>${WP_ICO.fwd}</button></div><span class="wp-st" id="wp-status">${esc(wp.uploading || (wp.playing ? 'Sync' : 'Pause'))}</span><div class="wp-tools">${isDirect ? `<button type="button" class="wp-chip-mini" id="wp-ratebtn" data-fx="wp-rate" title="Vitesse">${wp.rate}×</button><button type="button" class="wp-ibtn" id="wp-mutebtn" data-fx="wp-mute" aria-label="Son">${wp.muted ? WP_ICO.mute : WP_ICO.vol}</button>` : ''}<button type="button" class="wp-ibtn" data-fx="wp-change" title="Changer de vidéo" aria-label="Changer de vidéo">${WP_ICO.change}</button></div></div><div class="wp-reacts">${['❤️', '🔥', '😂', '👏', '😱', '🥰'].map((em) => `<button type="button" data-fx="wp-react:${em}">${em}</button>`).join('')}</div></div>`
       : '';
 
-    box.innerHTML = `<div class="wp-hd"><b>Watch Party</b><span class="wp-e2ee">Lien chiffré</span><button class="ibtn" data-fx="wp-close" aria-label="Fermer Watch Party">✕</button></div>${stageHtml}${controlsHtml}`;
+    box.innerHTML = `${headerHtml}${uploadBarHtml}${stageHtml}${controlsHtml}`;
 
     const media = document.getElementById('wp-media');
     if (media) {
+      media.muted = wp.muted;
+      media.playbackRate = wp.rate;
+      media.onloadedmetadata = () => {
+        wp.duration = Number.isFinite(media.duration) ? media.duration : 0;
+        renderWatchStatus();
+      };
+      media.ontimeupdate = () => {
+        wp.time = media.currentTime || 0;
+        if (Number.isFinite(media.duration) && media.duration > 0) wp.duration = media.duration;
+        renderWatchStatus();
+      };
       media.onplay = () => {
         if (wp.suppress) return;
         wp.playing = true;
@@ -720,6 +967,32 @@
         wp.lastSyncAt = Date.now();
         wp.time = media.currentTime || 0;
         sendSignal('watch', { action: 'seek', time: wp.time });
+      };
+      media.onended = () => {
+        wp.playing = false;
+        renderWatchStatus();
+      };
+    }
+    const seek = document.getElementById('wp-seek');
+    if (seek && media) {
+      seek.oninput = () => {
+        const v = Number(seek.value) || 0;
+        wp.time = v;
+        renderWatchStatus();
+      };
+      seek.onchange = () => {
+        const v = Number(seek.value) || 0;
+        try { media.currentTime = v; } catch {}
+        wp.time = v;
+        wp.lastSyncAt = Date.now();
+        sendSignal('watch', { action: 'seek', time: v });
+        renderWatchStatus();
+      };
+    }
+    const inp = document.getElementById('wp-inp');
+    if (inp) {
+      inp.onkeydown = (ev) => {
+        if (ev.key === 'Enter') loadWatchPartyUrl(inp.value);
       };
     }
   }
@@ -1275,31 +1548,43 @@
       const customList = getCustomStickers();
       let body = '';
       if (stkState.tab === 'store') {
-        const packs = stkState.catalog || [];
+        const packs = stkState.catalog || CURATED_PACK_FALLBACK;
         body = stkState.loading
-          ? '<p class="mut" style="padding:20px;text-align:center">Chargement des packs…</p>'
-          : `<div class="stk-store">${packs.map((p) => {
-              const isDl = dlIds.includes(p.id);
-              const isBusy = stkState.downloading === p.id;
-              return `<div class="stk-pack-card"><div class="stk-prev">${(p.previews || []).map((src) => `<img src="${esc(src)}" alt="">`).join('')}</div><div class="stk-meta"><b>${esc(p.name)}</b><span>${esc(p.desc)} · ${p.count} stickers · ${Math.max(1, Math.round((p.bytes || 0) / 1024))} Ko</span></div><div class="stk-act">${isDl ? `<button class="btn sm" data-fx="stk-open-pack:${esc(p.id)}">Ouvrir</button><button class="link sm" data-fx="stk-rm:${esc(p.id)}">Retirer</button>` : `<button class="btn primary sm" data-fx="stk-dl:${esc(p.id)}"${isBusy ? ' disabled' : ''}>${isBusy ? 'Téléch…' : 'Télécharger'}</button>`}</div></div>`;
-            }).join('')}</div>`;
+          ? '<p class="mut" style="padding:24px;text-align:center">Chargement des packs…</p>'
+          : `<div class="stk-store">
+              ${packs.map((p) => {
+                const localPack = getDownloadedPack(p.id);
+                const localCount = localPack?.stickers?.length || 0;
+                const isBusy = stkState.downloading === p.id;
+                const previews = (p.previews?.length ? p.previews : (localPack?.stickers || []).slice(0, 4).map((s) => s.dataUrl));
+                const animBadge = p.animatedCount > 0 ? `<span class="stk-anim-badge">Animé</span>` : '';
+                return `<div class="stk-pack-card">
+                  ${previews.length ? `<div class="stk-prev">${previews.map((src) => `<img src="${esc(src)}" alt="" loading="lazy">`).join('')}</div>` : ''}
+                  <div class="stk-meta">
+                    <div class="stk-title-row"><b>${esc(p.name)}</b>${animBadge}</div>
+                    <span>${localCount ? `${localCount} stickers prêts dans « Mes packs »` : `${p.count || 0} stickers${p.bytes ? ` · ${p.bytes >= 1048576 ? (p.bytes / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(p.bytes / 1024)) + ' Ko'}` : ''}`}</span>
+                  </div>
+                  <div class="stk-act">
+                    ${localCount ? `<button class="btn primary sm" data-fx="stk-open-pack:${esc(p.id)}">Ouvrir</button><button class="link sm" data-fx="stk-rm:${esc(p.id)}">Retirer</button>` : `<button class="btn primary sm" data-fx="stk-dl:${esc(p.id)}"${isBusy ? ' disabled' : ''}>${isBusy ? 'Ajout…' : 'Télécharger'}</button>`}
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>`;
       } else {
         const tabs = dlIds.map((id) => {
           const pk = getDownloadedPack(id);
-          return `<button class="stk-ptab${stkState.activePack === id ? ' on' : ''}" data-fx="stk-open-pack:${esc(id)}">${esc(pk?.name?.split(' ')[0] || id)}</button>`;
+          return `<button class="stk-ptab${stkState.activePack === id ? ' on' : ''}" data-fx="stk-open-pack:${esc(id)}">${esc(pk?.name || id)}</button>`;
         }).join('') + `<button class="stk-ptab${stkState.activePack === 'custom' ? ' on' : ''}" data-fx="stk-open-pack:custom">Perso (${customList.length})</button>`;
         let items = [];
         if (stkState.activePack === 'custom') items = customList;
         else items = getDownloadedPack(stkState.activePack)?.stickers || [];
         body = `<div class="stk-ptabs">${tabs}</div>` +
           (items.length
-            ? `<div class="stk-grid">${items.map((it) => `<button class="stk-item" data-fx="stk-send:${esc(stkState.activePack)}|${esc(it.id)}" title="${esc(it.label || '')}"><img src="${esc(it.dataUrl)}" alt="${esc(it.label || 'Sticker')}"></button>`).join('')}</div>`
-            : `<div class="stk-empty"><p class="mut">Aucun sticker ici pour le moment.</p><button class="btn primary sm" data-fx="stk-tab:store">Télécharger un pack populaire</button></div>`) +
-          `<div class="stk-foot"><label class="btn sm stk-imp-btn">Importer un sticker (.webp / .png)<input type="file" accept="image/webp,image/png,image/gif,image/*" id="duova-stk-file" hidden></label></div>`;
+            ? `<div class="stk-grid">${items.map((it) => `<button class="stk-item" data-fx="stk-send:${esc(stkState.activePack)}|${esc(it.id)}" title="${esc(it.label || '')}"><img src="${esc(it.dataUrl)}" alt="${esc(it.label || 'Sticker')}" loading="lazy"></button>`).join('')}</div>`
+            : `<div class="stk-empty"><p class="mut">Aucun sticker ici pour le moment.</p><button class="btn primary sm" data-fx="stk-tab:store">Voir les 6 packs</button></div>`) +
+          `<div class="stk-foot"><button type="button" class="btn sm stk-imp-btn" data-fx="stk-imp-pack:${esc(stkState.activePack)}">Importer des images perso (.webp / .png / .gif)</button></div>`;
       }
-      root.innerHTML = `<div class="fx-backdrop" data-fx="fx-close"><div class="fx-sheet stk-sheet" data-stop="1"><div class="fx-hd"><b>Stickers</b><div class="fx-tabs"><button class="${stkState.tab === 'send' ? 'on' : ''}" data-fx="stk-tab:send">Mes packs</button><button class="${stkState.tab === 'store' ? 'on' : ''}" data-fx="stk-tab:store">Télécharger</button></div><button class="ibtn" data-fx="fx-close" aria-label="Fermer">✕</button></div>${body}</div></div>`;
-      const f = document.getElementById('duova-stk-file');
-      if (f) f.onchange = () => { if (f.files?.[0]) handleCustomStickerFile(f.files[0]); f.value = ''; };
+      root.innerHTML = `<div class="fx-backdrop" data-fx="fx-close"><div class="fx-sheet stk-sheet" data-stop="1"><div class="fx-hd"><b>Stickers</b><div class="fx-tabs"><button class="${stkState.tab === 'send' ? 'on' : ''}" data-fx="stk-tab:send">Mes packs</button><button class="${stkState.tab === 'store' ? 'on' : ''}" data-fx="stk-tab:store">6 packs</button></div><button class="ibtn" data-fx="fx-close" aria-label="Fermer">✕</button></div>${body}<input type="file" accept="image/webp,image/png,image/gif,image/*" multiple id="duova-stk-file" hidden></div></div>`;
       return;
     }
 
@@ -1354,6 +1639,10 @@
       renderOverlay();
     } else if (act === 'stk-dl') downloadStickerPack(arg);
     else if (act === 'stk-rm') removeStickerPack(arg);
+    else if (act === 'stk-imp-pack') {
+      stkState.importTarget = arg || 'custom';
+      document.getElementById('duova-stk-file')?.click();
+    }
     else if (act === 'stk-open-pack') { stkState.activePack = arg; stkState.tab = 'send'; renderOverlay(); }
     else if (act === 'stk-send') {
       const [pid, sid] = arg.split('|');
@@ -1366,16 +1655,70 @@
       }
     } else if (act === 'wp-pick') {
       document.getElementById('wp-file')?.click();
+    } else if (act === 'wp-paste') {
+      navigator.clipboard?.readText?.().then((txt) => {
+        const inp = document.getElementById('wp-inp');
+        if (inp && txt) { inp.value = txt.trim(); inp.focus(); }
+        else toast('Presse-papiers vide.');
+      }).catch(() => toast('Colle le lien directement dans le champ.'));
     } else if (act === 'wp-load') {
       loadWatchPartyUrl(document.getElementById('wp-inp')?.value || '');
+    } else if (act === 'wp-min') {
+      wp.minimized = true;
+      wp.landscape = false;
+      try { screen.orientation?.unlock?.(); } catch {}
+      const b = document.getElementById('duova-wp-box');
+      b?.classList.add('is-min');
+      b?.classList.remove('is-landscape');
+      const rb = document.getElementById('wp-rot-btn');
+      if (rb) rb.innerHTML = WP_ICO.rotate;
+    } else if (act === 'wp-expand') {
+      if (!wp.minimized) return;
+      wp.minimized = false;
+      document.getElementById('duova-wp-box')?.classList.remove('is-min');
+    } else if (act === 'wp-land') {
+      wp.landscape = !wp.landscape;
+      wp.minimized = false;
+      const b = document.getElementById('duova-wp-box');
+      b?.classList.remove('is-min');
+      b?.classList.toggle('is-landscape', wp.landscape);
+      const rb = document.getElementById('wp-rot-btn');
+      if (rb) {
+        rb.innerHTML = wp.landscape ? WP_ICO.unrotate : WP_ICO.rotate;
+        rb.setAttribute('aria-label', wp.landscape ? 'Quitter le paysage' : 'Mode paysage');
+      }
+      try {
+        if (wp.landscape) screen.orientation?.lock?.('landscape')?.catch?.(() => {});
+        else screen.orientation?.unlock?.();
+      } catch {}
+    } else if (act === 'wp-pos') {
+      wp.dockBottom = !wp.dockBottom;
+      document.getElementById('duova-wp-box')?.classList.toggle('is-bottom', wp.dockBottom);
+    } else if (act === 'wp-mute') {
+      const media = document.getElementById('wp-media');
+      wp.muted = !wp.muted;
+      if (media) media.muted = wp.muted;
+      renderWatchStatus();
+    } else if (act === 'wp-rate') {
+      const idx = WP_RATES.indexOf(wp.rate);
+      wp.rate = WP_RATES[(idx + 1) % WP_RATES.length];
+      const media = document.getElementById('wp-media');
+      if (media) media.playbackRate = wp.rate;
+      renderWatchStatus();
+    } else if (act === 'wp-full') {
+      const media = document.getElementById('wp-media');
+      if (media?.requestFullscreen) media.requestFullscreen().catch(() => {});
+      else if (media?.webkitEnterFullscreen) try { media.webkitEnterFullscreen(); } catch {}
     } else if (act === 'wp-close') {
       clearWpLocalMedia(true);
-      wp.open = false; wp.url = ''; wp.kind = ''; wp.embedId = ''; wp.loadingRemote = false; wp.uploading = ''; wp.playing = false;
+      try { screen.orientation?.unlock?.(); } catch {}
+      wp.open = false; wp.minimized = false; wp.landscape = false; wp.url = ''; wp.kind = ''; wp.title = ''; wp.embedId = ''; wp.loadingRemote = false; wp.uploading = ''; wp.uploadPct = 0; wp.playing = false; wp.duration = 0; wp.time = 0;
       sendSignal('watch', { action: 'close' });
       renderWatchOverlay();
     } else if (act === 'wp-change') {
       clearWpLocalMedia(true);
-      wp.url = ''; wp.kind = ''; wp.embedId = ''; wp.loadingRemote = false; wp.uploading = ''; wp.playing = false;
+      try { screen.orientation?.unlock?.(); } catch {}
+      wp.landscape = false; wp.url = ''; wp.kind = ''; wp.title = ''; wp.embedId = ''; wp.loadingRemote = false; wp.uploading = ''; wp.uploadPct = 0; wp.playing = false; wp.duration = 0; wp.time = 0;
       renderWatchOverlay();
     } else if (act === 'wp-sync-req') {
       sendSignal('watch', { action: 'sync_req' });
@@ -1404,6 +1747,7 @@
         iframe?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [nextT, true] }), 'https://www.youtube-nocookie.com');
       }
       sendSignal('watch', { action: 'seek', time: nextT });
+      renderWatchStatus();
     } else if (act === 'wp-react') {
       spawnWpReaction(arg, true);
       sendSignal('watch', { action: 'react', em: arg });
@@ -1418,6 +1762,10 @@
       const f = inp.files[0];
       inp.value = '';
       uploadWatchPartyFile(f);
+    } else if (inp?.id === 'duova-stk-file' && inp.files?.length) {
+      const list = Array.from(inp.files);
+      inp.value = '';
+      handleCustomStickerFiles(list, stkState.importTarget);
     }
   });
 

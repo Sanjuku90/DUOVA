@@ -1170,19 +1170,28 @@ test('persistance par salon (rooms/ et blobs/) et migration auto de duova-rooms.
   }
 });
 
-test('packs de stickers téléchargeables, signalisation E2EE et widget Android', { skip: !hasDeps }, async () => {
-  // 1. Catalogue de stickers
+test('6 vrais packs de stickers téléchargés (166 stickers), signalisation E2EE et widget Android', { skip: !hasDeps }, async () => {
+  // 1. Catalogue des 6 packs réels (anciens packs SVG retirés)
   const catRes = await fetch(`${base}/api/stickers/packs`);
   assert.equal(catRes.status, 200);
   const cat = await catRes.json();
-  assert.equal(cat.packs.length, 4);
-  assert.equal(cat.packs.reduce((s, p) => s + p.count, 0), 48);
-
-  const packRes = await fetch(`${base}/api/stickers/packs/reactions`);
+  assert.deepEqual(
+    cat.packs.map((p) => p.id),
+    ['meme-pack-1', 'peppe', 'stickthing-2', 'meme-pack-3', 'kitties-2', 'funny-stickers-for-whatsapp-2025']
+  );
+  assert.equal(cat.packs.reduce((s, p) => s + p.count, 0), 166);
+  assert.ok(cat.packs.every((p) => p.ready === true && p.previews.length >= 4));
+  const packRes = await fetch(`${base}/api/stickers/packs/meme-pack-1`);
   assert.equal(packRes.status, 200);
   const pack = await packRes.json();
-  assert.equal(pack.stickers.length, 12);
-  assert.ok(pack.stickers[0].dataUrl.startsWith('data:image/svg+xml;base64,'));
+  assert.equal(pack.stickers.length, 30);
+  assert.match(pack.stickers[0].dataUrl, /^\/sticker-packs\/meme-pack-1\/sticker_1\.(webp|png)$/);
+  const imgRes = await fetch(`${base}${pack.stickers[0].dataUrl}`);
+  assert.equal(imgRes.status, 200);
+  assert.equal((await fetch(`${base}/api/stickers/packs/reactions`)).status, 404);
+  assert.equal((await fetch(`${base}/api/stickers/packs/amour`)).status, 404);
+  assert.equal((await fetch(`${base}/api/stickers/packs/soiree`)).status, 404);
+  assert.equal((await fetch(`${base}/api/stickers/packs/kawaii`)).status, 404);
   assert.equal((await fetch(`${base}/api/stickers/packs/unknown_pack`)).status, 404);
   assert.equal((await fetch(`${base}/api/stickers/packs/..%2Fsecret`)).status, 400);
 
@@ -1255,7 +1264,7 @@ test('modules ES lazy-loadés, notifications groupées discrètes, mode paysage 
   assert.match(ludoCss, /@media\s*\(orientation:\s*landscape\)/);
   assert.match(poolCss, /@media\s*\(orientation:\s*landscape\)/);
   assert.ok(mainCss.includes('.game-landscape-shell'));
-  assert.ok(mainCss.includes('.net-strip'));
+  assert.ok(mainCss.includes('.net-pill'));
 
   // 4. Android natif : notifications groupées, marquage lu et visibilité privée écran verrouillé
   const notifierKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaNotifier.kt'), 'utf8');
@@ -1346,14 +1355,31 @@ test('Watch Party : Referrer-Policy YouTube, média local E2EE (upload/download/
   });
   assert.equal(goneRes.status, 404);
 
-  // 3. Frontend Watch Party : strict-origin-when-cross-origin, #wp-file, change listener et uploadWatchPartyFile
+  // 3. Frontend Watch Party : strict-origin-when-cross-origin, #wp-file, change listener, upload XHR et contrôles enrichis
   const feats = fs.readFileSync(path.join(root, 'public/duova-features.js'), 'utf8');
   assert.ok(feats.includes('referrerpolicy="strict-origin-when-cross-origin"'));
   assert.ok(feats.includes('id="wp-file"'));
   assert.ok(feats.includes('uploadWatchPartyFile'));
+  assert.ok(feats.includes('wp-min'));
+  assert.ok(feats.includes('wp-pos'));
+  assert.ok(feats.includes('wp-land'));
+  assert.ok(feats.includes('is-landscape'));
+  assert.ok(feats.includes('wp-seek'));
+  assert.ok(feats.includes('wp-rate'));
+  assert.ok(feats.includes('wp-paste'));
+  assert.ok(feats.includes('purgeLegacyStickerPacks'));
   assert.match(feats, /document\.addEventListener\('change',[\s\S]*?'wp-file'[\s\S]*?uploadWatchPartyFile/);
+  // Régression : les réactions live ne doivent JAMAIS recréer l'iframe/vidéo
+  const spawnMatch = feats.match(/function spawnWpReaction\([\s\S]*?\n  \}/);
+  assert.ok(spawnMatch, 'spawnWpReaction trouvé');
+  assert.ok(!spawnMatch[0].includes('renderWatchOverlay'), 'spawnWpReaction ne doit pas rappeler renderWatchOverlay');
 
-  // 4. CSS fond noir anti-écran blanc
+  // 4. CSS fond noir anti-écran blanc + mode paysage + SSE retry/ping immédiat
   const css = fs.readFileSync(path.join(root, 'public/styles.css'), 'utf8');
   assert.match(css, /\.wp-stage iframe,\.wp-stage video\{[^}]*background:#000/);
+  assert.ok(css.includes('.wp-dock.is-landscape'));
+  assert.match(css, /@media\s*\(orientation:\s*portrait\)[\s\S]*?\.wp-dock\.is-landscape[\s\S]*?rotate\(90deg\)/);
+  assert.match(css, /@media\s*\(orientation:\s*landscape\)[\s\S]*?\.wp-dock\.is-landscape/);
+  const roomsMjs = fs.readFileSync(path.join(root, 'server/rooms.mjs'), 'utf8');
+  assert.ok(roomsMjs.includes('retry: 30000\\nevent: ping\\ndata: {}'));
 });

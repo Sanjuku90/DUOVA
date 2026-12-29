@@ -1893,7 +1893,7 @@ export function registerRoomRoutes(app) {
       'X-Accel-Buffering': 'no',
     });
     res.flushHeaders?.();
-    res.write('retry: 3000\n: connected\n\n');
+    res.write('retry: 30000\nevent: ping\ndata: {}\n\n');
 
     const snapshot = presenceState.get(code);
     if (snapshot) {

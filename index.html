@@ -1509,7 +1509,7 @@ function enter(c,g){
 }
 window.addEventListener('popstate',()=>{if(room&&!history.state?.duovaRoom)detach(true)});
 let resyncSse=()=>{},forceSseReconnect=()=>{};
-const SSE_DIAG={sseOpen:false,reconnects:0,handoffs:0,lastPingAt:0,reconnecting:false};
+const SSE_DIAG={sseOpen:false,reconnects:0,handoffs:0,lastPingAt:0,reconnecting:false,restored:false};
 let _secMod=null,_secModP=null,_accMod=null,_accModP=null;
 function loadSecMod(){
  if(_secMod)return Promise.resolve(_secMod);
@@ -1524,8 +1524,12 @@ function loadAccMod(){
 function syncNetStrip(){
  const el=$('net-strip');
  if(!el)return;
- if(!room||!navigator.onLine||!SSE_DIAG.reconnecting){el.innerHTML='';return}
- el.innerHTML='<div class="net-strip" role="status">Reconnexion temps réel en cours…</div>';
+ if(!room||!navigator.onLine||(!SSE_DIAG.reconnecting&&!SSE_DIAG.restored)){el.innerHTML='';return}
+ if(SSE_DIAG.restored){
+  el.innerHTML='<div class="net-strip-wrap"><div class="net-pill ok" role="status"><span class="net-check" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5"/></svg></span><span>Connexion rétablie</span></div></div>';
+  return;
+ }
+ el.innerHTML='<div class="net-strip-wrap"><button type="button" class="net-pill" data-a="retrysse" role="status" aria-live="polite"><span class="net-spin" aria-hidden="true"></span><span>Reconnexion…</span><span class="net-pill-act">Réessayer</span></button></div>';
 }
 let SYNC_BUSY=false;
 async function syncRoom(targetRoom=room){
@@ -1567,20 +1571,55 @@ async function subscribe(){
  clearInterval(PRES_INT);
  resyncSse=()=>{};forceSseReconnect=()=>{};
  const targetRoom=room;
- let es=null,closed=false,sseOpen=false,connecting=false,backoff=500,lastSseAt=Date.now(),hasOpened=false;
- let reconnTimer=null,watchdogTimer=null,fallbackTimer=null;
- const setState=(open,reconn)=>{
+ let es=null,closed=false,sseOpen=false,connecting=false,backoff=600,lastSseAt=Date.now(),hasOpened=false;
+ let reconnTimer=null,watchdogTimer=null,fallbackTimer=null,graceTimer=null,restoredTimer=null;
+ const clearNetTimers=()=>{clearTimeout(graceTimer);graceTimer=null;clearTimeout(restoredTimer);restoredTimer=null};
+ const setState=(open,reconn,immediate=false)=>{
+  const wasReconn=SSE_DIAG.reconnecting;
   sseOpen=open;
   SSE_DIAG.sseOpen=open;
-  SSE_DIAG.reconnecting=Boolean(reconn);
-  syncNetStrip();
+  if(open){
+   clearTimeout(graceTimer);graceTimer=null;
+   SSE_DIAG.reconnecting=false;
+   if(wasReconn){
+    SSE_DIAG.restored=true;
+    syncNetStrip();
+    clearTimeout(restoredTimer);
+    restoredTimer=setTimeout(()=>{restoredTimer=null;SSE_DIAG.restored=false;syncNetStrip()},1800);
+   }else{
+    SSE_DIAG.restored=false;
+    syncNetStrip();
+   }
+   return;
+  }
+  clearTimeout(restoredTimer);restoredTimer=null;SSE_DIAG.restored=false;
+  if(!reconn||!navigator.onLine){
+   clearTimeout(graceTimer);graceTimer=null;
+   SSE_DIAG.reconnecting=false;
+   syncNetStrip();
+   return;
+  }
+  if(immediate){
+   clearTimeout(graceTimer);graceTimer=null;
+   SSE_DIAG.reconnecting=true;
+   syncNetStrip();
+  }else if(!SSE_DIAG.reconnecting&&!graceTimer){
+   // Délai de grâce 2,5 s : évite le clignotement lors des micro-coupures ou recyclages proxy
+   graceTimer=setTimeout(()=>{
+    graceTimer=null;
+    if(!closed&&room===targetRoom&&!sseOpen&&navigator.onLine){
+     SSE_DIAG.reconnecting=true;
+     syncNetStrip();
+    }
+   },2500);
+  }
  };
  const closeEs=()=>{if(es){try{es.close()}catch{}es=null}sseOpen=false;SSE_DIAG.sseOpen=false};
  const scheduleReconnect=(delay=backoff)=>{
   if(closed||room!==targetRoom||reconnTimer)return;
   setState(false,hasOpened&&navigator.onLine);
-  const wait=Math.min(10000,delay)+Math.floor(Math.random()*260);
-  backoff=Math.min(10000,Math.round(backoff*1.7));
+  const wait=Math.min(12000,delay)+Math.floor(Math.random()*320);
+  backoff=Math.min(12000,Math.round(backoff*1.7));
   reconnTimer=setTimeout(()=>{reconnTimer=null;connectSse()},wait);
  };
  const connectSse=async()=>{
@@ -1598,7 +1637,7 @@ async function subscribe(){
    nextEs.onopen=()=>{
     if(closed||es!==nextEs)return;
     if(hasOpened)SSE_DIAG.reconnects++;
-    hasOpened=true;backoff=500;lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
+    hasOpened=true;backoff=600;lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
     setState(true,false);
     syncRoom(targetRoom);
    };
@@ -1661,6 +1700,7 @@ async function subscribe(){
    if(closed||room!==targetRoom)return;
    if(err?.status===410||err?.data?.deleted){gone(targetRoom,Boolean(err?.data?.expired));return}
    if(err?.status===404){await syncRoom(targetRoom);scheduleReconnect(1600);return}
+   if(err?.status===401){scheduleReconnect(1500);return}
    window.DUOVA_TELEMETRY?.track('sse_connect_fail',{status:err?.status||0},'system','warn');
    scheduleReconnect(err?.status===403?8000:backoff);
   }finally{
@@ -1671,9 +1711,9 @@ async function subscribe(){
  const onConnChange=()=>{
   if(closed||room!==targetRoom||LOCKED)return;
   SSE_DIAG.handoffs++;
-  backoff=500;
+  backoff=600;
   if(navigator.onLine){
-   setState(false,hasOpened);
+   setState(false,hasOpened,false);
    closeEs();
    connectSse();
    syncRoom(targetRoom);
@@ -1684,16 +1724,16 @@ async function subscribe(){
  connObj?.addEventListener?.('change',onConnChange);
  resyncSse=()=>{
   if(closed||room!==targetRoom||LOCKED||!navigator.onLine)return;
-  if(!es||es.readyState!==EventSource.OPEN||Date.now()-lastSseAt>22000){
-   backoff=500;
+  if(!es||es.readyState!==EventSource.OPEN||Date.now()-lastSseAt>38000){
+   backoff=600;
    connectSse();
   }
  };
  forceSseReconnect=()=>{
   if(closed||room!==targetRoom||LOCKED)return;
-  backoff=500;
+  backoff=600;
   SSE_DIAG.handoffs++;
-  setState(false,navigator.onLine);
+  setState(false,navigator.onLine,true);
   closeEs();
   connectSse();
   syncRoom(targetRoom);
@@ -1701,12 +1741,14 @@ async function subscribe(){
  stop=()=>{
   closed=true;resyncSse=()=>{};forceSseReconnect=()=>{};
   connObj?.removeEventListener?.('change',onConnChange);
+  clearNetTimers();
   clearTimeout(reconnTimer);reconnTimer=null;
   clearInterval(watchdogTimer);watchdogTimer=null;
   clearInterval(fallbackTimer);fallbackTimer=null;
   clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null;
   closeEs();
   SSE_DIAG.reconnecting=false;
+  SSE_DIAG.restored=false;
   syncNetStrip();
  };
  connectSse();
@@ -1714,16 +1756,16 @@ async function subscribe(){
   if(closed||room!==targetRoom||document.hidden||LOCKED||!navigator.onLine)return;
   if((!es||es.readyState===EventSource.CLOSED)&&!reconnTimer&&!connecting){
    connectSse();
-  }else if(es&&Date.now()-lastSseAt>30000&&!connecting){
-   setState(false,true);closeEs();connectSse();syncRoom(targetRoom);
+  }else if(es&&Date.now()-lastSseAt>45000&&!connecting){
+   setState(false,true,false);closeEs();connectSse();syncRoom(targetRoom);
   }
- },8000);
+ },10000);
  fallbackTimer=setInterval(()=>{
   if(closed||room!==targetRoom||document.hidden||LOCKED||!navigator.onLine)return;
   if(!sseOpen||!es||es.readyState!==EventSource.OPEN){
    syncRoom(targetRoom);
   }
- },4000);
+ },4500);
  sendPresence('online');
  PRES_INT=setInterval(()=>{sendPresence(REC?'recording':'online');updateHeader()},18000);
 }
@@ -3734,6 +3776,7 @@ const ACT={
  openwatch(){MENU=false;PLUS_MENU=false;render();window.DUOVA_FEATS?.openWatchParty?.()},
  startvoicecall(){MENU=false;PLUS_MENU=false;render();window.DUOVA_FEATS?.startCall?.()},
  opennetdiag(){MENU=false;ROOM_SET_OPEN=false;render();import('/modules/net-diag.js').then(m=>m.openNetDiagSheet(()=>({...SSE_DIAG}),()=>forceSseReconnect())).catch(()=>toast('Diagnostic indisponible'))},
+ retrysse(){forceSseReconnect()},
  async addcard(){
   const el=$('cinp'),txt=(el?.value||'').trim();
   if(txt.length<5)return toast('5 caractères minimum.');
@@ -7479,8 +7522,8 @@ function chat(){
    const senderObj=m.by!==me?g.players.find(p=>p.id===m.by):null;
    const senderHdr=grp&&m.by!==me&&!samePrev&&senderObj?`<span class="msender" style="color:${senderColor(g,m.by)}">${esc(senderObj.name)}</span>`:'';
    if(m.sticker){
-    const stkSrc=typeof m.sticker==='string'&&(m.sticker.startsWith('data:image/svg+xml;base64,')||m.sticker.startsWith('data:image/webp;base64,')||m.sticker.startsWith('data:image/png;base64,')||m.sticker.startsWith('data:image/gif;base64,'))?m.sticker:'';
-    bodyHtml=stkSrc?`<img class="msg-sticker" src="${esc(stkSrc)}" alt="${esc(m.t||'Sticker')}">`:esc(m.t||'Sticker');
+    const stkSrc=typeof m.sticker==='string'&&(m.sticker.startsWith('data:image/svg+xml;base64,')||m.sticker.startsWith('data:image/webp;base64,')||m.sticker.startsWith('data:image/png;base64,')||m.sticker.startsWith('data:image/gif;base64,')||/^\/sticker-packs\/[a-z0-9_-]{2,48}\/[a-zA-Z0-9._-]{1,40}\.(?:webp|png|gif|jpe?g)$/.test(m.sticker))?m.sticker:'';
+    bodyHtml=stkSrc?`<img class="msg-sticker" src="${esc(stkSrc)}" alt="${esc(m.t||'Sticker')}" loading="lazy">`:esc(m.t||'Sticker');
     overlayTime=true;
    }
    h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}${newCls}${sendCls}">${senderHdr}<div class="b ${m.by===me?'me':'th'}${m.sticker?' is-sticker':''}"${selAttr}>${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${m.sticker?'':BTAIL}</div>${m._sending?'':renderReacts(m,starred)}</div>`;

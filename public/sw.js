@@ -1,4 +1,4 @@
-const CACHE_NAME = 'duova-shell-v57';
+const CACHE_NAME = 'duova-shell-v60';
 const MEDIA_CACHE = 'duova-media-v1';
 const SHARE_CACHE = 'duova-share-v1';
 const NOTIF_CACHE = 'duova-notif-v1';
