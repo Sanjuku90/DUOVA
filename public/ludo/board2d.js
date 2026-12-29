@@ -1096,6 +1096,7 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
   }
 
   function handlePointerDown(e) {
+    if (e.isPrimary === false) return;
     if (e.button && e.button !== 0) return;
     const pt = pointerToLocal(e);
     const hit = findHitPawn(pt);

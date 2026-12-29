@@ -11522,6 +11522,16 @@ html.wp-immersive-land,html.wp-immersive-land body{background:#000!important}
 .ghub-row-sw b{font-size:14px;font-weight:600;color:var(--text);display:block}
 .ghub-row-sw small{font-size:12px;color:var(--muted);display:block;margin-top:2px;line-height:1.3}
 .ghub-link{background:none;border:0;color:var(--muted);font-size:13px;font-weight:500;cursor:pointer;padding:6px 8px;justify-self:center;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--border)}
+.ghub-adv-btn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:14px;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;font-size:13.5px;font-weight:600;transition:background .15s ease,transform .14s var(--ease)}
+.ghub-adv-btn:active{transform:scale(.985)}
+.ghub-adv-btn small{font-size:12px;font-weight:500;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.ghub-adv-box{border:1px solid var(--border);background:var(--surface);border-radius:16px;padding:12px 14px;display:grid;gap:12px}
+.ghub-adv-grp{display:grid;gap:6px}
+.ghub-adv-grp>small{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.ghub-chip-row{display:flex;flex-wrap:wrap;gap:6px}
+.ghub-chip{border:1px solid var(--border);background:var(--surface-2);color:var(--text);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:600;cursor:pointer;transition:transform .12s var(--ease),background .15s ease,border-color .15s ease}
+.ghub-chip:active{transform:scale(.95)}
+.ghub-chip.on{background:var(--btn);color:var(--onbtn);border-color:var(--btn)}
 
 /* ── Quiz Velours plein écran (pastel A/B/C/D) ── */
 .vel-overlay{position:fixed;inset:0;z-index:1200;display:flex;flex-direction:column;justify-content:space-between;padding:max(20px,calc(env(safe-area-inset-top,16px) + 12px)) max(22px,env(safe-area-inset-right,20px)) max(24px,calc(env(safe-area-inset-bottom,16px) + 12px)) max(22px,env(safe-area-inset-left,20px));background:var(--vel-bg,#dcd1f0);color:#141414;transition:background-color .35s ease;overflow-y:auto;-webkit-overflow-scrolling:touch}

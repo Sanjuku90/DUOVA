@@ -114,7 +114,7 @@ const authHeaders=(joinTok='')=>({'X-Duova-Pid':me,'X-Duova-Secret':PSEC,...(IS_
 const MAX_GROUP_PLAYERS=10;
 let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'',ACCESS_DENIED='';
 let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
-let SETUP=false,SETUP_GAME='',SETUP_STEP=0,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2,gagesMode:false};
+let SETUP=false,SETUP_GAME='',SETUP_STEP=0,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:0,rounds:0,jokers:2,gagesMode:false};
 let VEL_CFG={theme:'mix',count:8,mode:'guess',playMode:'room'};
 let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
 let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,HOME_JOIN_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
@@ -123,7 +123,7 @@ let HOME_ORDER=(()=>{try{const a=JSON.parse(LS.getItem('aov_room_order')||'[]');
 let ROOM_DRAG=null,BAR_DRAG=null,DRAG_RENDER_DEFERRED=false;
 let LIMITS_OPEN=false,RITUAL_OPEN=false,RITUAL_DRAFT={enabled:false,hour:20,minute:0};
 let KNOWME_ID=null,KNOWME_DRAFT={step:0,self:[],guess:[]};
-let VEL_ID=null,VEL_DRAFT=null,VEL_REVEAL=null,VEL_ADV_TIMER=0;
+let VEL_ID=null,VEL_DRAFT=null,VEL_REVEAL=null,VEL_ADV_TIMER=0,VEL_SUBMITTING=false;
 let MIRROR_ID=null,MIRROR_DRAFT={self:{},other:{}};
 let QUEST_ID=null,BET_PROOF_ID=null,BET_FORM=false,CAP_FORM=false,CAP_PRESET='1y';
 let FILM_OPEN=false,FILM_SLIDE=0,SIMUL_INT=null,BC_INT=null;
@@ -769,6 +769,35 @@ async function checkNativeApkUpdate(){
   }
  }catch{}
 }
+let PENDING_UPDATE_BUILD='',UPDATE_TOASTED=false,PRES_IN_FLIGHT=false;
+function canSafelyReload(){
+ if(REC||VREC||LOCKED||PENDING_MEDIA||room)return false;
+ if(VEL_ID||VEL_REVEAL||KNOWME_ID||MIRROR_ID||SETUP)return false;
+ const active=document.activeElement;
+ if(active&&(active.tagName==='INPUT'||active.tagName==='TEXTAREA'))return false;
+ const inp=$('msg');
+ if(inp&&inp.value.trim())return false;
+ return true;
+}
+function saveDraft(c,val){
+ if(!c)return;
+ try{
+  const s=String(val||'');
+  if(s)LS.setItem('aov_draft_'+c,s.slice(0,500));
+  else LS.removeItem('aov_draft_'+c);
+ }catch{}
+}
+function getDraft(c){
+ if(!c)return '';
+ try{return LS.getItem('aov_draft_'+c)||''}catch{return ''}
+}
+function queueSafeUpdate(build){
+ PENDING_UPDATE_BUILD=build||'sw';
+ if(!UPDATE_TOASTED){
+  UPDATE_TOASTED=true;
+  toast('Mise à jour prête · elle s’appliquera en quittant le salon');
+ }
+}
 async function checkBuildAndSyncNotif(throttled=false){
  const now=Date.now();
  if(throttled&&now-LAST_VER_CHECK<20000)return;
@@ -781,9 +810,11 @@ async function checkBuildAndSyncNotif(throttled=false){
   if(serverBuild&&APP_BUILD_ID&&serverBuild!==APP_BUILD_ID){
    if(IS_ANDROID_APK){
     window.DuovaNative?.checkOtaNow?.();
-   }else if(!REC&&!VREC&&!LOCKED){
+   }else if(canSafelyReload()){
     try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
     location.reload();
+   }else{
+    queueSafeUpdate(serverBuild);
    }
   }
  }catch{}
@@ -811,9 +842,13 @@ window.addEventListener('offline',()=>{if(ready)render()});
   const hadCtrl=!!sw.controller;
   sw.addEventListener?.('controllerchange',()=>{
    if(!IS_PREVIEW&&hadCtrl&&!swReloading){
-    swReloading=true;
-    try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
-    location.reload();
+    if(canSafelyReload()){
+     swReloading=true;
+     try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
+     location.reload();
+    }else{
+     queueSafeUpdate('sw');
+    }
    }
   });
   sw.addEventListener?.('message',e=>{
@@ -1086,7 +1121,7 @@ let PAGE_UNLOADING=false;
 window.addEventListener('pagehide',()=>{PAGE_UNLOADING=true});
 window.addEventListener('pageshow',()=>{PAGE_UNLOADING=false});
 async function api(url,opts){
- const {headers,timeoutMs=12000,_retried=false,...rest}=opts||{};
+ const {headers,timeoutMs=20000,_retried=false,...rest}=opts||{};
  const ctrl=typeof AbortController!=='undefined'?new AbortController():null;
  const timer=ctrl?setTimeout(()=>ctrl.abort(),timeoutMs):null;
  const t0=typeof performance!=='undefined'?performance.now():Date.now();
@@ -1368,7 +1403,9 @@ const S={
  async put(c,g,rev,joinTok=''){
   try{
    const rkey=getRoomKey(c),tok=joinTok||(rkey?await deriveJoinToken(rkey):''),payload=await encryptRoomState(g,rkey);
-   const d=await api('/api/rooms/'+encodeURIComponent(c),{method:'PUT',headers:authHeaders(tok),body:JSON.stringify({state:payload,rev})});
+   const bodyStr=JSON.stringify({state:payload,rev});
+   const tmo=bodyStr.length>80000?45000:25000;
+   const d=await api('/api/rooms/'+encodeURIComponent(c),{method:'PUT',timeoutMs:tmo,headers:authHeaders(tok),body:bodyStr});
    if(d?.expiration)saveRoomExp(c,d.expiration);
    cacheSaveRoom(c,g).catch(()=>{});
    return true;
@@ -1395,7 +1432,16 @@ function mut(fn,c=room,joinTok='',keyOverride='',silent=false){
    const g=ensureShape(structuredClone(cur)),rev=g.rev||0,r=fn(g);
    if(r===false)return null;if(typeof r==='string'){if(!silent)toast(r);return null}
    g.rev=rev+1;
-   if(await S.put(c,g,rev,joinTok)){if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;if(HOME)HOME[c]=g;render()}else if(HOME&&HOME[c]){HOME[c]=g}return g}
+   try{
+    if(await S.put(c,g,rev,joinTok)){if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;if(HOME)HOME[c]=g;render()}else if(HOME&&HOME[c]){HOME[c]=g}return g}
+   }catch(putErr){
+    if(putErr?.deleted)throw putErr;
+    if(i<2&&!PAGE_UNLOADING&&navigator.onLine!==false){
+     await new Promise(rs=>setTimeout(rs,650*(i+1)));
+     continue;
+    }
+    throw putErr;
+   }
   }if(!silent)toast('Réseau chargé, réessaie.')}catch(e){
    if(e?.deleted){gone(c,Boolean(e.expired));return null}
    if(!silent)toast(e.message||'Synchronisation impossible')
@@ -1418,13 +1464,15 @@ function syncPresenceMap(map){
 }
 function sendPresence(status){
  if(!room)return;
+ if(status==='typing'&&PRES_IN_FLIGHT)return;
  const target=room;
+ if(status==='typing')PRES_IN_FLIGHT=true;
  fetch('/api/rooms/'+encodeURIComponent(target)+'/presence',{
   method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},
   body:JSON.stringify({pid:me,status}),keepalive:status==='offline'
  }).then(r=>r.ok?r.json():null).then(d=>{
   if(room===target&&d?.presence)syncPresenceMap(d.presence);
- }).catch(()=>{});
+ }).catch(()=>{}).finally(()=>{if(status==='typing')PRES_IN_FLIGHT=false});
 }
 
 function apply(s){
@@ -1478,9 +1526,15 @@ function detach(fromPop=false){
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);clearInterval(SIMUL_INT);clearInterval(BC_INT);TIMER_INT=null;PRES_INT=null;SIMUL_INT=null;BC_INT=null};
  cancelRec();cancelVid();stopAudio();resetRelAccent();
  window.DUOVA_FEATS?.onRoomLeave?.();
- room=null;G=null;VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
+ room=null;G=null;VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;VEL_SUBMITTING=false;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
   UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
   if(!fromPop&&history.state?.duovaRoom){try{history.replaceState(null,'','/')}catch{}}
+  if(PENDING_UPDATE_BUILD&&canSafelyReload()){
+   PENDING_UPDATE_BUILD='';
+   try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
+   location.reload();
+   return;
+  }
   loadHome();
 }
 function enter(c,g){
@@ -1496,8 +1550,8 @@ function enter(c,g){
  HOME[c]=G;
  ACCT=false;PROF_INFO_OPEN=false;SHOW_SYNC=false;MENU=false;ROOM_SET_OPEN=false;
  if(window.DuovaNative?.setActiveRoom)try{window.DuovaNative.setActiveRoom(c)}catch{}
- VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2,gagesMode:false};
- LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;INV_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
+ VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:0,rounds:0,jokers:2,gagesMode:false};
+ LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;INV_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;VEL_SUBMITTING=false;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  const incomingShared=SHARED_MEDIA;SHARED_MEDIA=null;
  const incomingText=PENDING_QUICK_REPLY||SHARED_TEXT||'';PENDING_QUICK_REPLY='';SHARED_TEXT='';
  UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=incomingShared?{type:'img',src:incomingShared.src,once:false,cap:'',dur:0,fromCam:false}:null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
@@ -1509,7 +1563,9 @@ function enter(c,g){
  else if(history.state?.duovaRoom!==c){try{history.pushState({duovaRoom:c},'','/')}catch{}}
  subscribe();render();
  if(incomingShared){requestAnimationFrame(()=>{renderMediaPreview();syncActionBtn();})}
- if(incomingText){requestAnimationFrame(()=>{const inp=$('msg');if(inp&&!inp.value){inp.value=incomingText;syncActionBtn();inp.focus()}})}
+ const savedDraft=incomingText?'':getDraft(c);
+ if(incomingText){requestAnimationFrame(()=>{const inp=$('msg');if(inp&&!inp.value){inp.value=incomingText;saveDraft(c,incomingText);syncActionBtn();inp.focus()}})}
+ else if(savedDraft){requestAnimationFrame(()=>{const inp=$('msg');if(inp&&!inp.value){inp.value=savedDraft;syncActionBtn()}})}
  if(shouldPushMyProfile(G)){
   mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c,'','',true).catch(()=>{});
  }
@@ -1611,14 +1667,14 @@ async function subscribe(){
    SSE_DIAG.reconnecting=true;
    syncNetStrip();
   }else if(!SSE_DIAG.reconnecting&&!graceTimer){
-   // Délai de grâce 2,5 s : évite le clignotement lors des micro-coupures ou recyclages proxy
+   // Délai de grâce 4,5 s : évite le clignotement lors des bascules Wi-Fi ↔ 4G/5G mobiles
    graceTimer=setTimeout(()=>{
     graceTimer=null;
     if(!closed&&room===targetRoom&&!sseOpen&&navigator.onLine){
      SSE_DIAG.reconnecting=true;
      syncNetStrip();
     }
-   },2500);
+   },4500);
   }
  };
  const closeEs=()=>{if(es){try{es.close()}catch{}es=null}sseOpen=false;SSE_DIAG.sseOpen=false};
@@ -1814,7 +1870,7 @@ function sk(g){
  return{t,y,n,ok,by,freezes,canFreeze,urgent,timeLeft:fmtLeft(msLeft),tier:streakTier(n)};
 }
 const makeMsgId=()=>Math.random().toString(36).slice(2,9);
-const post=(g,m)=>{const msg={ts:Date.now(),...m,id:m.id||makeMsgId()};g.msgs.push(msg);if(g.msgs.length>120)g.msgs.splice(0,g.msgs.length-120);return msg};
+const post=(g,m)=>{if(m.id){const ex=g.msgs.find(x=>x.id===m.id);if(ex)return ex}const msg={ts:Date.now(),...m,id:m.id||makeMsgId()};g.msgs.push(msg);if(g.msgs.length>120)g.msgs.splice(0,g.msgs.length-120);return msg};
 function credit(g,pid){
  ensureShape(g);
  const s=g.streak,t=dayKey(g.tz),y=prev(t),yy=prev(y);
@@ -1912,8 +1968,14 @@ function recordTurnEvidence(g,pid,msg){
  if(t.duel){
   t.duelProofs=t.duelProofs||{};
   t.duelProofs[pid]=proof;
+  if(g.players.length>=2&&!t.duelClaimPid){
+   t.state='duel_vote';
+   t.duelClaimPid=pid;
+   t.duelClaimProof=proof;
+  }
  }else if(t.type==='verite'&&t.pid===pid){
   t.answer=proof;
+  finish(g,true,false,proof.text||'Réponse envoyée');
  }
 }
 function pickSafeGage(g){
@@ -2436,6 +2498,8 @@ const ACT={
   const apiObj=await ensureLudoApi();
   if(!apiObj||!G||G.players.length<2)return toast(`Attends qu’un autre membre rejoigne le salon.`);
   LUDO_RESET_ASK=false;
+  clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);clearTimeout(LUDO_ANIM_TIMER);clearTimeout(LUDO_REMOTE_SOUND_TIMER);
+  LUDO_BUSY=false;LUDO_ROLLING=false;LUDO_SPINNING=false;LUDO_ROLL_FACE=null;LUDO_OPTIMISTIC_GAME=null;LUDO_MUT_PENDING=false;LUDO_ANIM_PENDING=false;LUDO_PENDING_ANIM=null;
   let usedMode='duo';
   const ok=await mut(g=>{
    if(g.players.length<2)return `En attente d’un autre joueur.`;
@@ -2450,6 +2514,7 @@ const ACT={
     const p0=g.players[0],p1=g.players[1];
     game=apiObj.createGame({mode:'duo',playerNames:[p0.name,p1.name],playerIds:[p0.id,p1.id]});
    }
+   game.updatedAt=Date.now();
    g.ludo=game;
    const lastMsg=g.msgs[g.msgs.length-1];
    if(lastMsg&&lastMsg.k==='ludo'){
@@ -2459,92 +2524,136 @@ const ACT={
    }
    credit(g,me);
   });
-  if(ok){LUDO_OPTIMISTIC_GAME=null;LUDO_LAST_SEQ=0;LUDO_LOCAL_SEQ=-1;window.DUOVA_TELEMETRY?.track('ludo_start',{mode:usedMode},'game','info');render()}
+  if(ok){LUDO_GAME_ID=ok.ludo?.id||'';LUDO_OPTIMISTIC_GAME=null;LUDO_LAST_SEQ=0;LUDO_LOCAL_SEQ=-1;window.DUOVA_TELEMETRY?.track('ludo_start',{mode:usedMode},'game','info');render()}
+  else{toast('Impossible de lancer le Ludo, réessaie.')}
  },
  async ludoroll(){
   const apiObj=await ensureLudoApi();
-  if(!apiObj||!G?.ludo||LUDO_BUSY)return;
+  if(!apiObj||!G?.ludo||LUDO_BUSY||LUDO_MUT_PENDING)return;
   if(G.ludo.phase!=='roll'||G.ludo.players[G.ludo.turnSeat]?.pid!==me)return;
-  clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);
+  const gameId=G.ludo.id,baseSeq=G.ludo.seq||0,seatIdx=G.ludo.turnSeat;
+  const optGame=structuredClone(G.ludo);
+  const optRes=apiObj.rollDice(optGame);
+  if(!optRes.ok)return;
+  const rolledVal=optRes.value,targetSeq=optGame.seq;
+  optGame.updatedAt=Date.now();
+  clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);clearTimeout(LUDO_REMOTE_SOUND_TIMER);
+  const opToken=++LUDO_OP_TOKEN;
   LUDO_BUSY=true;
+  LUDO_MUT_PENDING=true;
   LUDO_ROLLING=true;
   LUDO_SPINNING=true;
-  LUDO_ROLL_FACE=null;
+  LUDO_ROLL_FACE=rolledVal;
+  LUDO_OPTIMISTIC_GAME=optGame;
+  LUDO_LOCAL_SEQ=targetSeq;
   apiObj.playDiceRoll();
   render();
-  const spinStart=performance.now();
-  let rollSeq=-1,rolledVal=null;
-  const ok=await mut(g=>{
-   if(!g.ludo||g.ludo.phase!=='roll'||g.ludo.players[g.ludo.turnSeat]?.pid!==me)return false;
-   const r=apiObj.rollDice(g.ludo);
-   if(!r.ok)return false;
-   rollSeq=g.ludo.seq;
-   rolledVal=r.value;
-   LUDO_LOCAL_SEQ=rollSeq;
-  });
-  if(!ok||!rolledVal){
-   LUDO_SPINNING=false;LUDO_ROLLING=false;LUDO_BUSY=false;LUDO_ROLL_FACE=null;
+  const settleRoll=()=>{
+   if(opToken!==LUDO_OP_TOKEN)return;
+   if(LUDO_ROLLING||LUDO_SPINNING||LUDO_MUT_PENDING)return;
+   LUDO_BUSY=false;
    if(room&&VIEW==='ludo')render();
-   return;
-  }
-  LUDO_ROLL_FACE=rolledVal;
-  const waitSpin=Math.max(0,360-(performance.now()-spinStart));
+  };
   LUDO_ROLL_TIMER=setTimeout(()=>{
+   if(opToken!==LUDO_OP_TOKEN)return;
    LUDO_SPINNING=false;
    if(room&&VIEW==='ludo')render();
    LUDO_ROLL_END_TIMER=setTimeout(()=>{
+    if(opToken!==LUDO_OP_TOKEN)return;
     LUDO_ROLLING=false;
-    LUDO_BUSY=false;
-    if(room&&VIEW==='ludo')render();
-   },280);
-  },waitSpin);
+    settleRoll();
+   },260);
+  },360);
+  let ok=null;
+  try{
+   ok=await mut(g=>{
+    if(!g.ludo||g.ludo.id!==gameId)return false;
+    if(g.ludo.lastRoll?.seq===targetSeq&&g.ludo.lastRoll?.seatIdx===seatIdx)return;
+    if(g.ludo.phase!=='roll'||g.ludo.players[g.ludo.turnSeat]?.pid!==me||(g.ludo.seq||0)!==baseSeq)return false;
+    const r=apiObj.rollDice(g.ludo,rolledVal);
+    if(!r.ok)return false;
+    g.ludo.updatedAt=Date.now();
+   });
+  }finally{
+   if(opToken===LUDO_OP_TOKEN){
+    LUDO_MUT_PENDING=false;
+    if(LUDO_OPTIMISTIC_GAME===optGame)LUDO_OPTIMISTIC_GAME=null;
+   }
+  }
+  if(opToken!==LUDO_OP_TOKEN)return;
+  if(!ok){
+   clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);
+   LUDO_SPINNING=false;LUDO_ROLLING=false;LUDO_BUSY=false;LUDO_ROLL_FACE=null;LUDO_LOCAL_SEQ=-1;
+   toast('Lancer non synchronisé — réessaie.');
+   if(room&&VIEW==='ludo')render();
+   return;
+  }
+  settleRoll();
  },
  async ludomove(pawnIdx){
   const apiObj=await ensureLudoApi();
-  if(!apiObj||!G?.ludo||LUDO_BUSY)return;
+  if(!apiObj||!G?.ludo||LUDO_BUSY||LUDO_MUT_PENDING)return;
   if(G.ludo.phase!=='move'||G.ludo.players[G.ludo.turnSeat]?.pid!==me)return;
+  const gameId=G.ludo.id,baseSeq=G.ludo.seq||0,seatIdx=G.ludo.turnSeat;
   const optGame=structuredClone(G.ludo);
   const optRes=apiObj.applyMove(optGame,pawnIdx);
   if(!optRes.ok)return;
-  const mv=optGame.lastMove;
+  const mv=optGame.lastMove,targetSeq=optGame.seq;
+  optGame.updatedAt=Date.now();
+  clearTimeout(LUDO_ANIM_TIMER);clearTimeout(LUDO_REMOTE_SOUND_TIMER);
+  const opToken=++LUDO_OP_TOKEN;
   LUDO_BUSY=true;
   LUDO_MUT_PENDING=true;
   LUDO_ANIM_PENDING=true;
   LUDO_OPTIMISTIC_GAME=optGame;
-  LUDO_LOCAL_SEQ=optGame.seq;
+  LUDO_LOCAL_SEQ=targetSeq;
   LUDO_PENDING_ANIM=mv;
   if(mv?.fromStep<0)apiObj.playHop(0);
   render();
   const steps=mv.fromStep<0?1:Math.max(1,mv.toStep-mv.fromStep);
-  const ms=Math.min(steps*128+120,920);
+  const ms=Math.min(steps*124+120,900);
   const finishMove=()=>{
+   if(opToken!==LUDO_OP_TOKEN)return;
    if(LUDO_MUT_PENDING||LUDO_ANIM_PENDING)return;
    LUDO_BUSY=false;
    if(room&&VIEW==='ludo')render();
   };
-  setTimeout(()=>{
+  LUDO_ANIM_TIMER=setTimeout(()=>{
+   if(opToken!==LUDO_OP_TOKEN)return;
    LUDO_ANIM_PENDING=false;
    if(optRes.captures.length)apiObj.playCapture();
    if(optRes.reachedGoal)apiObj.playGoal();
-   if(optRes.gameOver){apiObj.playWin();celebrate();window.DUOVA_TELEMETRY?.track('ludo_win',{mode:'duo'},'game','info')}
+   if(optRes.gameOver){apiObj.playWin();celebrate();window.DUOVA_TELEMETRY?.track('ludo_win',{mode:optGame.mode||'duo'},'game','info')}
    finishMove();
   },ms);
-  const ok=await mut(g=>{
-   if(!g.ludo||g.ludo.phase!=='move'||g.ludo.players[g.ludo.turnSeat]?.pid!==me)return false;
-   const r=apiObj.applyMove(g.ludo,pawnIdx);
-   if(!r.ok)return false;
-   LUDO_LOCAL_SEQ=g.ludo.seq;
-   credit(g,me);
-   if(r.gameOver){
-    const champ=g.ludo.players[g.ludo.winners[0]];
-    post(g,{k:'recap',game:'ludo',t:`${champ.name} remporte le Ludo 2D`,scores:g.ludo.players.map(pl=>({name:pl.name,score:pl.pawns.filter(s=>s===apiObj.GOAL_STEP).length}))});
+  let ok=null;
+  try{
+   ok=await mut(g=>{
+    if(!g.ludo||g.ludo.id!==gameId)return false;
+    if(g.ludo.lastMove?.seq===targetSeq&&g.ludo.lastMove?.seatIdx===seatIdx)return;
+    if(g.ludo.phase!=='move'||g.ludo.players[g.ludo.turnSeat]?.pid!==me||(g.ludo.seq||0)!==baseSeq)return false;
+    const r=apiObj.applyMove(g.ludo,pawnIdx);
+    if(!r.ok)return false;
+    g.ludo.updatedAt=Date.now();
+    credit(g,me);
+    if(r.gameOver){
+     const champ=g.ludo.players[g.ludo.winners[0]];
+     post(g,{k:'recap',game:'ludo',t:`${champ.name} remporte le Ludo 2D`,scores:g.ludo.players.map(pl=>({name:pl.name,score:pl.pawns.filter(s=>s===apiObj.GOAL_STEP).length}))});
+    }
+   });
+  }finally{
+   if(opToken===LUDO_OP_TOKEN){
+    LUDO_MUT_PENDING=false;
+    if(LUDO_OPTIMISTIC_GAME===optGame)LUDO_OPTIMISTIC_GAME=null;
    }
-  });
-  LUDO_MUT_PENDING=false;
-  if(LUDO_OPTIMISTIC_GAME===optGame)LUDO_OPTIMISTIC_GAME=null;
+  }
+  if(opToken!==LUDO_OP_TOKEN)return;
   if(!ok){
+   clearTimeout(LUDO_ANIM_TIMER);
    LUDO_ANIM_PENDING=false;
    LUDO_BUSY=false;
+   LUDO_LOCAL_SEQ=-1;
+   toast('Coup non synchronisé — réessaie.');
    if(room&&VIEW==='ludo')render();
    return;
   }
@@ -3742,9 +3851,18 @@ const ACT={
   if(!raw||!room)return;
   const targetRoom=room;
   const sl=raw.match(/^\/(action|v[ée]rit[ée])\s+(.{5,140})$/i);
-  el.value='';PLUS_MENU=false;syncActionBtn();clearTimeout(TYPE_TO);
+  el.value='';saveDraft(targetRoom,'');PLUS_MENU=false;syncActionBtn();clearTimeout(TYPE_TO);
   const wasTyping=TYPING_LIVE;TYPING_LIVE=false;LAST_TYPING_AT=0;
   const rep=REPLY;REPLY=null;
+  const restoreOnFail=()=>{
+   saveDraft(targetRoom,raw);
+   if(room===targetRoom){
+    const liveEl=$('msg');
+    if(liveEl&&!liveEl.value){liveEl.value=raw;syncActionBtn()}
+    if(!REPLY&&rep)REPLY=rep;
+    render();
+   }
+  };
   if(sl){
    const r=await mut(g=>{
     const k=sl[1].toLowerCase()==='action'?'action':'verite';
@@ -3752,7 +3870,7 @@ const ACT={
     g.custom[k].push(sl[2]);
     post(g,{k:'sys',t:'Une carte a été ajoutée au jeu.'});
    },targetRoom);
-   if(!r){if(el&&!el.value)el.value=raw;render()}
+   if(!r)restoreOnFail();
    else if(wasTyping&&room===targetRoom)sendPresence('online');
    return;
   }
@@ -3771,9 +3889,7 @@ const ACT={
    PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==mid);
   }
   if(!r){
-   if(el&&!el.value)el.value=raw;
-   if(!REPLY&&rep)REPLY=rep;
-   render();
+   restoreOnFail();
   }else if(wasTyping&&room===targetRoom){
    sendPresence('online');
   }
@@ -3863,7 +3979,7 @@ const ACT={
   SETUP_GAME='';SETUP_STEP=0;render();
  },
  setupstep(d){
-  const maxByGame={aov:3,velours:2,pool:0,ludo:0,blackcard:0};
+  const maxByGame={aov:0,velours:2,pool:0,ludo:0,blackcard:0};
   const max=maxByGame[SETUP_GAME]??0;
   SETUP_STEP=Math.max(0,Math.min(max,SETUP_STEP+(Number(d)||0)));
   render();
@@ -4159,6 +4275,7 @@ const ACT={
   if(VEL_CFG.playMode==='local'){
    VEL_ID='local';
    VEL_REVEAL=null;
+   VEL_SUBMITTING=false;
    VEL_DRAFT={local:true,mode,theme,questions:qs,idx:0,subPhase:'self',turn:0,handoff:false,selfA:Array(qs.length).fill(-1),guessA:Array(qs.length).fill(-1),selfB:Array(qs.length).fill(-1),guessB:Array(qs.length).fill(-1),nameA:name||'Joueur 1',nameB:otherName(G)||'Joueur 2'};
    render();
    return;
@@ -4169,19 +4286,21 @@ const ACT={
    createdId=cm.id;
   });
   if(ok&&createdId)ACT.openvelours(createdId);
+  else if(!ok)toast('Impossible de lancer le quiz, réessaie.');
  },
  openvelours(msgId){
   const m=G?.msgs?.find(x=>x.id===msgId&&x.k==='velours');
   if(!m)return;
   const qs=m.questions||[];
   VEL_REVEAL=null;
+  VEL_SUBMITTING=false;
   VEL_ID=msgId;
   VEL_DRAFT={local:false,mode:m.mode==='self'?'self':'guess',theme:m.theme||'mix',questions:qs,idx:0,subPhase:'self',self:Array(qs.length).fill(-1),guess:Array(qs.length).fill(-1)};
   render();
  },
  cancelvelours(){
   clearTimeout(VEL_ADV_TIMER);
-  VEL_ID=null;VEL_DRAFT=null;
+  VEL_ID=null;VEL_DRAFT=null;VEL_SUBMITTING=false;
   render();
  },
  velhandoff(){
@@ -4190,7 +4309,7 @@ const ACT={
   render();
  },
  velpick(optStr){
-  if(!VEL_DRAFT||VEL_DRAFT.handoff)return;
+  if(!VEL_DRAFT||VEL_DRAFT.handoff||VEL_SUBMITTING)return;
   const opt=Number(optStr);
   if(!(opt>=0&&opt<4))return;
   clearTimeout(VEL_ADV_TIMER);
@@ -4207,7 +4326,7 @@ const ACT={
   const atLast=d.idx>=n-1&&(!isGuess||d.subPhase==='guess');
   if(!atLast){
    VEL_ADV_TIMER=setTimeout(()=>{
-    if(!VEL_DRAFT||VEL_DRAFT!==d)return;
+    if(!VEL_DRAFT||VEL_DRAFT!==d||VEL_SUBMITTING)return;
     if(isGuess&&d.subPhase==='self'){d.subPhase='guess'}
     else{d.idx=Math.min(n-1,d.idx+1);d.subPhase='self'}
     render();
@@ -4215,7 +4334,7 @@ const ACT={
   }
  },
  velstep(deltaStr){
-  if(!VEL_DRAFT||VEL_DRAFT.handoff)return;
+  if(!VEL_DRAFT||VEL_DRAFT.handoff||VEL_SUBMITTING)return;
   clearTimeout(VEL_ADV_TIMER);
   const d=VEL_DRAFT,delta=Number(deltaStr)||0,n=d.questions.length;
   if(delta<0){
@@ -4228,33 +4347,50 @@ const ACT={
   render();
  },
  async submitvelours(){
-  if(!VEL_DRAFT)return;
+  if(!VEL_DRAFT||VEL_SUBMITTING)return;
+  clearTimeout(VEL_ADV_TIMER);
   const d=VEL_DRAFT,n=d.questions.length;
+  const miss=velFirstMissing(d);
+  if(miss){
+   d.idx=miss.idx;
+   d.subPhase=miss.subPhase;
+   render();
+   return toast(`Complète la question ${miss.idx+1}${miss.subPhase==='guess'?' (devine l’autre)':''}.`);
+  }
   if(d.local){
    if(d.turn===0){
-    if(d.selfA.some(x=>x<0)||(d.mode==='guess'&&d.guessA.some(x=>x<0)))return toast('Réponds à toutes les questions avant de passer.');
     d.handoff=true;render();return;
    }
-   if(d.selfB.some(x=>x<0)||(d.mode==='guess'&&d.guessB.some(x=>x<0)))return toast('Réponds à toutes les questions pour révéler.');
    VEL_REVEAL={local:true,mode:d.mode,questions:d.questions,idx:0,p1:{name:d.nameA,self:d.selfA,guess:d.guessA},p2:{name:d.nameB,self:d.selfB,guess:d.guessB}};
-   VEL_ID=null;VEL_DRAFT=null;
+   VEL_ID=null;VEL_DRAFT=null;VEL_SUBMITTING=false;
    render();
    return;
   }
-  if(d.self.some(x=>x<0)||(d.mode==='guess'&&d.guess.some(x=>x<0)))return toast('Réponds à toutes les questions avant de valider.');
   const msgId=VEL_ID;
   const sub={self:d.self.slice(0,n),guess:d.mode==='guess'?d.guess.slice(0,n):[],name,ts:Date.now()};
-  VEL_ID=null;VEL_DRAFT=null;
-  await mut(g=>{
-   const msg=g.msgs.find(x=>x.id===msgId&&x.k==='velours');if(!msg)return false;
-   msg.submissions=msg.submissions||{};
-   msg.submissions[me]=sub;
-   if(g.players.length>=2&&g.players.every(p=>msg.submissions[p.id])&&!msg.revealAt){
-    msg.revealAt=Date.now()+3000;
-   }
-   addEntityXp(g,12);
-   credit(g,me);
-  });
+  VEL_SUBMITTING=true;
+  render();
+  let ok=null;
+  try{
+   ok=await mut(g=>{
+    const msg=g.msgs.find(x=>x.id===msgId&&x.k==='velours');
+    if(!msg)return 'Quiz introuvable dans le salon.';
+    msg.submissions=msg.submissions||{};
+    msg.submissions[me]=sub;
+    if(g.players.length>=2&&g.players.every(p=>msg.submissions[p.id])&&!msg.revealAt){
+     msg.revealAt=Date.now()+3000;
+    }
+    addEntityXp(g,12);
+    credit(g,me);
+   });
+  }finally{
+   VEL_SUBMITTING=false;
+  }
+  if(ok){
+   VEL_ID=null;VEL_DRAFT=null;
+   toast('Réponses verrouillées !');
+  }
+  render();
  },
  openvelreveal(msgId){
   const m=G?.msgs?.find(x=>x.id===msgId&&x.k==='velours');
@@ -5411,14 +5547,15 @@ document.addEventListener('input',e=>{
  if(e.target.id==='msg'){
   syncActionBtn();
   if(room){
+   saveDraft(room,e.target.value);
    if(e.target.value.trim()){
     const now=Date.now();
-    if(!TYPING_LIVE||now-LAST_TYPING_AT>=2000){
+    if(!TYPING_LIVE||now-LAST_TYPING_AT>=4000){
      LAST_TYPING_AT=now;TYPING_LIVE=true;
      sendPresence('typing');
     }
     clearTimeout(TYPE_TO);
-    TYPE_TO=setTimeout(()=>{if(TYPING_LIVE){TYPING_LIVE=false;LAST_TYPING_AT=0;sendPresence('online')}},2600);
+    TYPE_TO=setTimeout(()=>{if(TYPING_LIVE){TYPING_LIVE=false;LAST_TYPING_AT=0;sendPresence('online')}},3200);
    }else{
     clearTimeout(TYPE_TO);
     if(TYPING_LIVE){TYPING_LIVE=false;LAST_TYPING_AT=0;sendPresence('online')}
@@ -5703,7 +5840,7 @@ document.addEventListener('visibilitychange',()=>{
  }
 });
 window.addEventListener('blur',()=>{
- if(IN_FRAME)return;
+ if(IN_FRAME||TOUCH_KB||window.innerWidth<860||isChatEditing())return;
  HIDDEN_AT=Date.now();
  lockOnLeave();
  setPrivacyBlur(true);
@@ -6244,7 +6381,7 @@ let WAS_DESK_SPLIT=window.innerWidth>=860;
 window.addEventListener('resize',()=>{
  syncChatViewport();
  const nowSplit=isDeskSplit();
- if(nowSplit!==WAS_DESK_SPLIT){WAS_DESK_SPLIT=nowSplit;render()}
+ if(nowSplit!==WAS_DESK_SPLIT&&!isChatEditing()){WAS_DESK_SPLIT=nowSplit;render()}
 });
 window.addEventListener('orientationchange',()=>{FULL_VH=0;scheduleViewportSync()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleViewportSync()});
@@ -6393,15 +6530,26 @@ function render(){
  }
 }
 
-let LUDO_BOARD=null,LUDO_HOST=null,LUDO_LAST_SEQ=-1,LUDO_LOCAL_SEQ=-1,LUDO_BUSY=false,LUDO_ROLLING=false,LUDO_SPINNING=false,LUDO_ROLL_FACE=null,LUDO_ROLL_TIMER=0,LUDO_ROLL_END_TIMER=0,LUDO_PENDING_ANIM=null,LUDO_RESET_ASK=false,LUDO_OPTIMISTIC_GAME=null,LUDO_MUT_PENDING=false,LUDO_ANIM_PENDING=false;
+let LUDO_BOARD=null,LUDO_HOST=null,LUDO_GAME_ID='',LUDO_LAST_SEQ=-1,LUDO_LOCAL_SEQ=-1,LUDO_OP_TOKEN=0,LUDO_BUSY=false,LUDO_ROLLING=false,LUDO_SPINNING=false,LUDO_ROLL_FACE=null,LUDO_ROLL_TIMER=0,LUDO_ROLL_END_TIMER=0,LUDO_ANIM_TIMER=0,LUDO_REMOTE_SOUND_TIMER=0,LUDO_POLL_INT=null,LUDO_PENDING_ANIM=null,LUDO_RESET_ASK=false,LUDO_OPTIMISTIC_GAME=null,LUDO_MUT_PENDING=false,LUDO_ANIM_PENDING=false;
 function ensureLudoApi(){
  if(window.DUOVA_LUDO)return Promise.resolve(window.DUOVA_LUDO);
  return import('/ludo/duo-bridge.js').then(m=>m.DUOVA_LUDO||window.DUOVA_LUDO);
 }
+function ensureLudoPoll(){
+ if(LUDO_POLL_INT)return;
+ LUDO_POLL_INT=setInterval(()=>{
+  if(!room||VIEW!=='ludo'){clearInterval(LUDO_POLL_INT);LUDO_POLL_INT=null;return}
+  if(!document.hidden&&navigator.onLine!==false&&!SSE_DIAG.sseOpen&&!LUDO_MUT_PENDING)syncRoom(room);
+ },4000);
+}
 function disposeLudoBoard(){
- clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);LUDO_ROLL_TIMER=0;LUDO_ROLL_END_TIMER=0;LUDO_BUSY=false;LUDO_ROLLING=false;LUDO_SPINNING=false;LUDO_ROLL_FACE=null;LUDO_PENDING_ANIM=null;LUDO_RESET_ASK=false;LUDO_OPTIMISTIC_GAME=null;LUDO_MUT_PENDING=false;LUDO_ANIM_PENDING=false;
+ LUDO_OP_TOKEN++;
+ clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);clearTimeout(LUDO_ANIM_TIMER);clearTimeout(LUDO_REMOTE_SOUND_TIMER);
+ if(LUDO_POLL_INT){clearInterval(LUDO_POLL_INT);LUDO_POLL_INT=null}
+ LUDO_ROLL_TIMER=0;LUDO_ROLL_END_TIMER=0;LUDO_ANIM_TIMER=0;LUDO_REMOTE_SOUND_TIMER=0;
+ LUDO_BUSY=false;LUDO_ROLLING=false;LUDO_SPINNING=false;LUDO_ROLL_FACE=null;LUDO_PENDING_ANIM=null;LUDO_RESET_ASK=false;LUDO_OPTIMISTIC_GAME=null;LUDO_MUT_PENDING=false;LUDO_ANIM_PENDING=false;
  if(LUDO_BOARD){try{LUDO_BOARD.dispose()}catch{}LUDO_BOARD=null}
- LUDO_HOST=null;LUDO_LAST_SEQ=-1;LUDO_LOCAL_SEQ=-1;
+ LUDO_HOST=null;LUDO_GAME_ID='';LUDO_LAST_SEQ=-1;LUDO_LOCAL_SEQ=-1;
 }
 function isDarkStudio(){
  return THEME_MODE==='dark'||(!THEME_MODE&&window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -6440,9 +6588,22 @@ function ludoView(){
  }
  if(LUDO_BOARD)LUDO_BOARD.setStudioTheme(isDarkStudio()?'obsidian':'alabaster');
 
+ ensureLudoPoll();
  const p0=g.players[0],p1=g.players[1];
  const baseGame=g.ludo;
+ if(baseGame&&LUDO_OPTIMISTIC_GAME&&(LUDO_OPTIMISTIC_GAME.id!==baseGame.id||(baseGame.seq||0)>=LUDO_OPTIMISTIC_GAME.seq)){
+  LUDO_OPTIMISTIC_GAME=null;
+ }
  const game=(LUDO_OPTIMISTIC_GAME&&baseGame&&LUDO_OPTIMISTIC_GAME.id===baseGame.id&&LUDO_OPTIMISTIC_GAME.seq>(baseGame.seq||0))?LUDO_OPTIMISTIC_GAME:baseGame;
+ if(game&&game.id!==LUDO_GAME_ID){
+  LUDO_OP_TOKEN++;
+  clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);clearTimeout(LUDO_ANIM_TIMER);clearTimeout(LUDO_REMOTE_SOUND_TIMER);
+  LUDO_ROLL_TIMER=0;LUDO_ROLL_END_TIMER=0;LUDO_ANIM_TIMER=0;LUDO_REMOTE_SOUND_TIMER=0;
+  LUDO_BUSY=false;LUDO_ROLLING=false;LUDO_SPINNING=false;LUDO_ROLL_FACE=null;LUDO_MUT_PENDING=false;LUDO_ANIM_PENDING=false;LUDO_PENDING_ANIM=null;
+  LUDO_GAME_ID=game.id;
+  LUDO_LAST_SEQ=game.seq||0;
+  LUDO_LOCAL_SEQ=-1;
+ }
 
  const renderPips=(done,out=0)=>{
   let h='';
@@ -6491,8 +6652,8 @@ function ludoView(){
  const mySeat=game.players.findIndex(pl=>pl.pid===me);
  const curPlayer=game.players[game.turnSeat];
  const isMyTurn=game.phase!=='over'&&curPlayer?.pid===me;
- const canRoll=!LUDO_BUSY&&isMyTurn&&game.phase==='roll';
- const canPick=!LUDO_BUSY&&isMyTurn&&game.phase==='move';
+ const canRoll=!LUDO_BUSY&&!LUDO_MUT_PENDING&&isMyTurn&&game.phase==='roll';
+ const canPick=!LUDO_BUSY&&!LUDO_MUT_PENDING&&isMyTurn&&game.phase==='move';
  const legal=game.phase==='move'?apiObj.getLegalMoves(game):[];
 
  if(pBox){
@@ -6516,28 +6677,35 @@ function ludoView(){
   if(game.lastMove&&game.lastMove.seq===curSeq){
    animMove=game.lastMove;
    if(animMove.fromStep<0)apiObj.playHop(0);
-   setTimeout(()=>{
-    if(animMove.capturesCount>0)apiObj.playCapture();
-    if(animMove.reachedGoal)apiObj.playGoal();
-    if(animMove.gameOver){apiObj.playWin();celebrate()}
-   },460);
+   clearTimeout(LUDO_REMOTE_SOUND_TIMER);
+   const sndMove=animMove;
+   LUDO_REMOTE_SOUND_TIMER=setTimeout(()=>{
+    LUDO_REMOTE_SOUND_TIMER=0;
+    if(!room||VIEW!=='ludo')return;
+    if(sndMove.capturesCount>0)apiObj.playCapture();
+    if(sndMove.reachedGoal)apiObj.playGoal();
+    if(sndMove.gameOver){apiObj.playWin();celebrate()}
+   },440);
   }else if(game.lastRoll&&game.lastRoll.seq===curSeq){
    clearTimeout(LUDO_ROLL_TIMER);clearTimeout(LUDO_ROLL_END_TIMER);
    LUDO_ROLLING=true;
    LUDO_SPINNING=true;
    LUDO_ROLL_FACE=game.lastRoll.value;
    apiObj.playDiceRoll();
+   const rTok=LUDO_OP_TOKEN;
    LUDO_ROLL_TIMER=setTimeout(()=>{
+    if(rTok!==LUDO_OP_TOKEN)return;
     LUDO_SPINNING=false;
-    render();
+    if(room&&VIEW==='ludo')render();
     LUDO_ROLL_END_TIMER=setTimeout(()=>{
+     if(rTok!==LUDO_OP_TOKEN)return;
      LUDO_ROLLING=false;
-     render();
-    },300);
-   },360);
+     if(room&&VIEW==='ludo')render();
+    },260);
+   },320);
   }
  }
- LUDO_LAST_SEQ=curSeq;
+ if(curSeq>LUDO_LAST_SEQ)LUDO_LAST_SEQ=curSeq;
 
  if(LUDO_BOARD){
   LUDO_BOARD.syncState(game,isMyTurn?legal:[],{
@@ -6562,7 +6730,8 @@ function ludoView(){
    const curName=g.players.find(x=>x.id===curPlayer?.pid)?.name||curPlayer?.name||'Joueur';
    const titleTxt=isMyTurn?(game.phase==='roll'?'À toi · Lancer le dé':'À toi · Choisis un pion'):`Tour de ${curName}`;
    const turnPrefix=game.turnCount>0?`Tour ${game.turnCount} · `:'';
-   const subTxt=turnPrefix+(game.lastEvent||'Touche le dé pour jouer');
+   const syncTag=LUDO_MUT_PENDING?' · Synchro…':(!SSE_DIAG.sseOpen?' · Reconnexion…':'');
+   const subTxt=turnPrefix+(game.lastEvent||'Touche le dé pour jouer')+syncTag;
    const isReady=canRoll&&!LUDO_ROLLING;
    const isSix=!LUDO_SPINNING&&dieVal===6;
    let dieBtn=$('ludo-die-btn');
@@ -7425,31 +7594,27 @@ function setupSheetHtml(){
  const optRow=(on,act,title,desc='')=>`<button type="button" class="ghub-opt${on?' on':''}" data-a="${act}"><span class="ghub-opt-txt"><b>${esc(title)}</b>${desc?`<small>${esc(desc)}</small>`:''}</span><span class="ghub-opt-chk" aria-hidden="true">${on?'✓':''}</span></button>`;
  let title=gamesMeta[SETUP_GAME]?.title||'Jeu',stepIdx=SETUP_STEP,totalSteps=1,stepHtml='',footHtml='';
  if(SETUP_GAME==='aov'){
-  totalSteps=4;
-  if(stepIdx===0){
-   const ambKeys=piqOk?['leger','profond','fou','piquant']:['leger','profond','fou'];
-   const opts=ambKeys.map(k=>optRow(SETUP_CFG.ambiance===k,`setambiance:${k}`,AMBIANCES[k].label,AMBIANCES[k].desc||'')).join('')
-    +optRow(SETUP_CFG.ambiance==='progressive','setambiance:progressive','Progressive','Monte en intensité au fil des manches')
-    +optRow(SETUP_CFG.ambiance==='surprise','setambiance:surprise','Surprise','Mélange aléatoire à chaque carte');
-   stepHtml=`<h3 class="ghub-q">Quelle ambiance ?</h3><div class="ghub-opts">${opts}</div><button type="button" class="ghub-link" data-a="openlimits">${isCouple&&!piqOk?'Limites & Mode Piquant ›':'Confort & limites ›'}</button>`;
-   footHtml=`<button class="btn" data-a="setupstep:1">Suivant ›</button>`;
-  }else if(stepIdx===1){
-   const desc={0:'Prendre son temps sans pression',30:'Rythme vif et spontané',60:'Équilibré pour la plupart des défis',90:'Confortable pour les grands défis'};
-   stepHtml=`<h3 class="ghub-q">Chrono par tour ?</h3><div class="ghub-opts">${TIMERS.map(sec=>optRow(SETUP_CFG.timer===sec,`settimer:${sec}`,sec?`${sec} secondes`:'Sans chrono',desc[sec]||'')).join('')}</div>`;
-   footHtml=`<button class="btn" data-a="setupstep:1">Suivant ›</button>`;
-  }else if(stepIdx===2){
-   const desc={0:'On s’arrête quand on veut',6:'Partie express (10 min)',10:'Format idéal pour ce soir',16:'Grande session complète'};
-   stepHtml=`<h3 class="ghub-q">Combien de manches ?</h3><div class="ghub-opts">${ROUNDS.map(n=>optRow(SETUP_CFG.rounds===n,`setrounds:${n}`,n?`${n} manches`:'Illimité',desc[n]||'')).join('')}</div>`;
-   footHtml=`<button class="btn" data-a="setupstep:1">Suivant ›</button>`;
-  }else{
-   const ambLbl=SETUP_CFG.ambiance==='surprise'?'Surprise':SETUP_CFG.ambiance==='progressive'?'Progressive':(AMBIANCES[SETUP_CFG.ambiance]?.label||'Léger');
-   const sum=`${ambLbl} · ${SETUP_CFG.timer?SETUP_CFG.timer+' s':'Sans chrono'} · ${SETUP_CFG.rounds?SETUP_CFG.rounds+' manches':'Illimité'} · ${SETUP_CFG.jokers} joker${SETUP_CFG.jokers>1?'s':''}${SETUP_CFG.gagesMode?' · Gages':''}`;
-   stepHtml=`<h3 class="ghub-q">Jokers &amp; gages</h3>
-    <div class="ghub-opts">${JOKERS_OPT.map(n=>optRow(SETUP_CFG.jokers===n,`setjokers:${n}`,`${n} joker${n>1?'s':''} par joueur`,n===1?'Pour les joueurs courageux':n===2?'Équilibre recommandé':'Pour garder la main')).join('')}</div>
-    <div class="ghub-row-sw"><div><b>Mode gages bonus</b><small>Propose un gage facultatif quand tu passes une carte.</small></div><button type="button" class="ios-sw${SETUP_CFG.gagesMode?' on':''}" data-a="togglegages" role="switch" aria-checked="${!!SETUP_CFG.gagesMode}"><span></span></button></div>
-    <p class="ghub-summary">${esc(sum)}</p>`;
-   footHtml=`<button class="btn" data-a="startgame">Lancer la partie</button>`;
-  }
+  totalSteps=1;
+  const ambKeys=piqOk?['leger','profond','fou','piquant']:['leger','profond','fou'];
+  const ambOpts=ambKeys.map(k=>`<button type="button" class="ghub-opt${SETUP_CFG.ambiance===k?' on':''}" data-a="setambiance:${k}"><span class="ghub-opt-txt"><b>${esc(AMBIANCES[k].label)}</b></span></button>`).join('')
+   +`<button type="button" class="ghub-opt${SETUP_CFG.ambiance==='progressive'?' on':''}" data-a="setambiance:progressive"><span class="ghub-opt-txt"><b>Progressive</b></span></button>`
+   +`<button type="button" class="ghub-opt${SETUP_CFG.ambiance==='surprise'?' on':''}" data-a="setambiance:surprise"><span class="ghub-opt-txt"><b>Surprise</b></span></button>`;
+  const advChip=(on,act,lbl)=>`<button type="button" class="ghub-chip${on?' on':''}" data-a="${act}">${esc(lbl)}</button>`;
+  const advSummary=`${SETUP_CFG.timer?SETUP_CFG.timer+' s':'Sans chrono'} · ${SETUP_CFG.rounds?SETUP_CFG.rounds+' manches':'Illimité'} · ${SETUP_CFG.jokers} joker${SETUP_CFG.jokers>1?'s':''}${SETUP_CFG.gagesMode?' · Gages':''}`;
+  const advHtml=SETUP_OPTS_OPEN
+   ?`<div class="ghub-adv-box">
+     <div class="ghub-adv-grp"><small>Chrono par tour</small><div class="ghub-chip-row">${TIMERS.map(sec=>advChip(SETUP_CFG.timer===sec,`settimer:${sec}`,sec?`${sec}s`:'Sans')).join('')}</div></div>
+     <div class="ghub-adv-grp"><small>Manches</small><div class="ghub-chip-row">${ROUNDS.map(n=>advChip(SETUP_CFG.rounds===n,`setrounds:${n}`,n?`${n}`:'Illimité')).join('')}</div></div>
+     <div class="ghub-adv-grp"><small>Jokers</small><div class="ghub-chip-row">${JOKERS_OPT.map(n=>advChip(SETUP_CFG.jokers===n,`setjokers:${n}`,`${n}`)).join('')}</div></div>
+     <div class="ghub-row-sw"><div><b>Mode gages bonus</b><small>Propose un gage facultatif quand tu passes.</small></div><button type="button" class="ios-sw${SETUP_CFG.gagesMode?' on':''}" data-a="togglegages" role="switch" aria-checked="${!!SETUP_CFG.gagesMode}"><span></span></button></div>
+    </div>`
+   :'';
+  stepHtml=`<h3 class="ghub-q">Quelle ambiance ?</h3>
+   <div class="ghub-opts cols2">${ambOpts}</div>
+   <button type="button" class="ghub-adv-btn" data-a="togglesetupopts" aria-expanded="${!!SETUP_OPTS_OPEN}"><span>${SETUP_OPTS_OPEN?'Masquer les options':'Options'}</span><small>${esc(advSummary)} ${SETUP_OPTS_OPEN?'▴':'▾'}</small></button>
+   ${advHtml}
+   <button type="button" class="ghub-link" data-a="openlimits">${isCouple&&!piqOk?'Limites & Mode Piquant ›':'Confort & limites ›'}</button>`;
+  footHtml=`<button class="btn" data-a="startgame">Lancer la partie</button>`;
  }else if(SETUP_GAME==='velours'){
   totalSteps=3;
   const rel=g.relation||'couple';
@@ -7536,6 +7701,31 @@ function roomSettingsSheetHtml(){
  </div></div>`;
 }
 
+function velFirstMissing(d){
+ if(!d)return null;
+ const n=(d.questions||[]).length;
+ const isGuess=d.mode==='guess';
+ const sArr=d.local?(d.turn===0?d.selfA:d.selfB):d.self;
+ const gArr=d.local?(d.turn===0?d.guessA:d.guessB):d.guess;
+ for(let i=0;i<n;i++){
+  if(!(sArr[i]>=0))return{idx:i,subPhase:'self'};
+  if(isGuess&&!(gArr[i]>=0))return{idx:i,subPhase:'guess'};
+ }
+ return null;
+}
+function velMissingCount(d){
+ if(!d)return 0;
+ const n=(d.questions||[]).length;
+ const isGuess=d.mode==='guess';
+ const sArr=d.local?(d.turn===0?d.selfA:d.selfB):d.self;
+ const gArr=d.local?(d.turn===0?d.guessA:d.guessB):d.guess;
+ let c=0;
+ for(let i=0;i<n;i++){
+  if(!(sArr[i]>=0))c++;
+  if(isGuess&&!(gArr[i]>=0))c++;
+ }
+ return c;
+}
 function veloursSheetHtml(){
  if(!VEL_ID||!VEL_DRAFT)return '';
  const d=VEL_DRAFT,qs=d.questions||[],n=qs.length;
@@ -7565,9 +7755,10 @@ function veloursSheetHtml(){
  const selfLbl=d.local?(d.turn===0?d.nameA:d.nameB):'Pour toi';
  const kicker=isGuess?(d.subPhase==='guess'?`Devine pour ${otherLbl}`:(d.local?`Tour de ${selfLbl} · Sur toi`:'Pour toi')):(d.local?`Tour de ${selfLbl}`:'');
  const atLast=d.idx>=n-1&&(!isGuess||d.subPhase==='guess');
- const allDone=!sArr.some(x=>x<0)&&(!isGuess||!gArr.some(x=>x<0));
- const submitLbl=d.local?(d.turn===0?'Passer à l’autre':'Voir les résultats'):'Verrouiller mes réponses';
- const optsHtml=q.opts.slice(0,4).map((o,oi)=>`<button type="button" class="vel-opt${picked===oi?' on':''}" data-a="velpick:${oi}"><span class="vel-ltr">${letters[oi]}</span><span class="vel-lbl">${esc(o)}</span></button>`).join('');
+ const missing=velMissingCount(d);
+ const baseSubmitLbl=d.local?(d.turn===0?'Passer à l’autre':'Voir les résultats'):'Verrouiller mes réponses';
+ const submitLbl=VEL_SUBMITTING?'Envoi…':(missing>0?`Compléter (${missing} restante${missing>1?'s':''})`:baseSubmitLbl);
+ const optsHtml=q.opts.slice(0,4).map((o,oi)=>`<button type="button" class="vel-opt${picked===oi?' on':''}" data-a="velpick:${oi}"${VEL_SUBMITTING?' disabled':''}><span class="vel-ltr">${letters[oi]}</span><span class="vel-lbl">${esc(o)}</span></button>`).join('');
  return `<div class="vel-overlay" style="--vel-bg:${esc(bg)}">
   <div class="vel-top">
    <div class="vel-prog"><i style="transform:scaleX(${pct.toFixed(3)})"></i></div>
@@ -7580,10 +7771,10 @@ function veloursSheetHtml(){
    <div class="vel-opts">${optsHtml}</div>
   </div>
   <div class="vel-foot">
-   <button type="button" class="vel-nav-btn" data-a="velstep:-1"${curStep===0?' disabled':''}>‹ Préc.</button>
+   <button type="button" class="vel-nav-btn" data-a="velstep:-1"${curStep===0||VEL_SUBMITTING?' disabled':''}>‹ Préc.</button>
    ${atLast
-    ?`<button type="button" class="vel-nav-btn prim" data-a="submitvelours"${allDone?'':' disabled'}>${esc(submitLbl)}</button>`
-    :`<button type="button" class="vel-nav-btn prim" data-a="velstep:1"${picked<0?' disabled':''}>Suivant ›</button>`}
+    ?`<button type="button" class="vel-nav-btn prim" data-a="submitvelours"${VEL_SUBMITTING?' disabled':''}>${esc(submitLbl)}</button>`
+    :`<button type="button" class="vel-nav-btn prim" data-a="velstep:1"${picked<0||VEL_SUBMITTING?' disabled':''}>Suivant ›</button>`}
   </div>
  </div>`;
 }
@@ -8233,8 +8424,7 @@ function chat(){
      p+=`<p class="mut ctr" style="font-size:12px;color:var(--ok,#34d399)">✓ Preuve prête : ${esc(myProof.text.slice(0,48))}</p>`;
      p+=`<button class="btn" data-a="dueldone">Demander la validation</button>`;
     }else{
-     p+=`<p class="mut ctr" style="font-size:12px">Envoie ta preuve dans le chat (texte, photo, vidéo ou vocal) pour valider ce duel.</p>`;
-     p+=`<button class="btn line" data-a="dueldone" aria-disabled="true">Preuve requise pour valider</button>`;
+     p+=`<p class="mut ctr" style="font-size:12px">Envoie ta preuve dans le chat — elle part direct en validation.</p>`;
     }
     p+=`<div class="qacts"><button class="link" data-a="replycard:img">${ICO.cam} Photo</button><button class="link" data-a="replycard:video">${ICO.video} Vidéo</button><button class="link" data-a="replycard:audio">${ICO.mic} Vocal</button>${t.pid===me?`<button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button>`:''}</div>`;
     if(t.pid===me)p+=`<div class="qacts"><button class="link" data-a="pass">Passer (gratuit)</button>${canOfferGage?`<button class="link" data-a="pass:gage">Passer + gage bonus</button>`:''}</div>`;
@@ -8248,10 +8438,9 @@ function chat(){
       p+=`<p class="mut ctr" style="font-size:12px;color:var(--ok,#34d399)">✓ Réponse enregistrée : ${esc(ans.text.slice(0,48))}</p>`;
       p+=`<div class="grid2"><button class="btn" data-a="done">Valider ma réponse</button><button class="btn line" data-a="pass">Passer (gratuit)</button></div>`;
      }else{
-      p+=`<p class="mut ctr" style="font-size:12px">Réponds dans le chat (texte, photo, vidéo ou vocal) pour valider.</p>`;
-      p+=`<div class="grid2"><button class="btn line" data-a="done" aria-disabled="true">Réponse requise</button><button class="btn line" data-a="pass">Passer (gratuit)</button></div>`;
+      p+=`<p class="mut ctr" style="font-size:12px">Réponds dans le chat (texte, photo, vidéo ou vocal) — validé direct !</p>`;
      }
-     p+=`<div class="qacts"><button class="link" data-a="replycard:img">${ICO.cam} Photo</button><button class="link" data-a="replycard:video">${ICO.video} Vidéo</button><button class="link" data-a="replycard:audio">${ICO.mic} Vocal</button>${canOfferGage?`<button class="link" data-a="pass:gage">Gage bonus</button>`:''}<button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
+     p+=`<div class="qacts"><button class="link" data-a="replycard:img">${ICO.cam} Photo</button><button class="link" data-a="replycard:video">${ICO.video} Vidéo</button><button class="link" data-a="replycard:audio">${ICO.mic} Vocal</button>${!ans?`<button class="link" data-a="pass">Passer</button>`:''}${canOfferGage?`<button class="link" data-a="pass:gage">Gage bonus</button>`:''}<button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
     }else{
      p+=`<div class="grid2"><button class="btn" data-a="done">C’est fait</button><button class="btn line" data-a="pass">Passer (gratuit)</button></div>`;
      p+=`<div class="qacts"><button class="link" data-a="replycard:img">${ICO.cam} Photo</button><button class="link" data-a="replycard:video">${ICO.video} Vidéo</button><button class="link" data-a="replycard:audio">${ICO.mic} Vocal</button>${canOfferGage?`<button class="link" data-a="pass:gage">Gage bonus</button>`:''}<button class="link" data-a="joker"${myJokers<=0?' disabled':''}>${ICO.joker} Joker (${myJokers})</button></div>`;
@@ -8285,7 +8474,7 @@ function chat(){
  }else if(cb){
   const repHtml=REPLY?`<div class="repbar"><span>Réponse à <b>${esc(REPLY.who)}</b> : ${esc(REPLY.preview)}</span><button class="ibtn" data-a="cancelreply">✕</button></div>`:'';
   const plusHtml=PLUS_MENU?`<div id="plus-pop" class="plus-pop"><button data-a="pickmedia">${ICO.cam} Photo ou vidéo</button><button data-a="vidstart">${ICO.video} Caméra vidéo (15s)</button><button data-a="openstickers">${ICO.spark} Stickers</button><button data-a="openwatch">${ICO.film} Watch Party</button></div>`:'';
-  const prevMsg=curInp?.value||'';
+  const prevMsg=curInp?.value||(room?getDraft(room):'');
   const hasMsg=prevMsg.trim().length>0;
   let cmpHtml='';
   if(REC){
@@ -8317,6 +8506,8 @@ window.__duovaAndroidBack=()=>{
  if(LIMITS_OPEN){ACT.cancellimits();return 'handled'}
  if(RITUAL_OPEN){ACT.cancelritual();return 'handled'}
  if(MEMBERS_OPEN){ACT.cancelmembers();return 'handled'}
+ if(VEL_ID){ACT.cancelvelours();return 'handled'}
+ if(VEL_REVEAL){ACT.closevelreveal();return 'handled'}
  if(KNOWME_ID){ACT.cancelknowme();return 'handled'}
  if(MIRROR_ID){ACT.cancelmirror();return 'handled'}
  if(QUEST_ID){QUEST_ID=null;render();return 'handled'}
@@ -8330,7 +8521,7 @@ window.__duovaAndroidBack=()=>{
  if(PROF_INFO_OPEN){ACT.cancelprofinfo();return 'handled'}
  if(EXP_OPEN){ACT.cancelexp();return 'handled'}
  if(ROOM_SET_OPEN){ACT.cancelroomset();return 'handled'}
- if(SETUP){SETUP=false;render();return 'handled'}
+ if(SETUP){if(SETUP_GAME){ACT.setupback()}else{ACT.cancelsetup()}return 'handled'}
  if(PLUS_MENU){PLUS_MENU=false;render();return 'handled'}
  if(MENU){MENU=false;render();return 'handled'}
  if(DEL_ASK){closeRoomSwipe();return 'handled'}
@@ -8382,11 +8573,11 @@ window.addEventListener('hashchange',()=>{
 window.__duovaResyncFromNative=()=>{if(ready&&!LOCKED)resyncActive()};
 window.__duovaOnOtaReady=build=>{
  if(!build||build===APP_BUILD_ID)return;
- try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
- if(!REC&&!VREC&&!LOCKED){
+ if(canSafelyReload()){
+  try{sessionStorage.setItem('duova_sw_updated','1')}catch{}
   location.reload();
  }else{
-  toast('Mise à jour appliquée au prochain chargement');
+  queueSafeUpdate(build);
  }
 };
 window.__duovaReceiveSharedMedia=payload=>{
