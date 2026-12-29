@@ -15,7 +15,7 @@
   --blur: blur(18px) saturate(175%);
   --text: #f5f4f0;
   --muted: #989aa4;
-  --accent: #d8b878;
+  --accent: #5ea8ff;
   --accent-ink: #0a0b0e;
   --seg: rgba(255, 255, 255, 0.07);
   --seg-on: rgba(255, 255, 255, 0.16);
@@ -41,7 +41,7 @@
   --lg-glow: rgba(255, 255, 255, 0.42);
   --text: #14161c;
   --muted: #626672;
-  --accent: #a67c37;
+  --accent: #2563eb;
   --accent-ink: #ffffff;
   --seg: rgba(20, 22, 28, 0.06);
   --seg-on: #ffffff;
@@ -859,7 +859,7 @@ a:focus-visible {
   --blur: none;
   --text: #f3f2ee;
   --muted: #9d9ca3;
-  --accent: #d7b574;
+  --accent: #5ea8ff;
   --accent-ink: #101012;
   --seg: #222227;
   --seg-on: #17171a;
@@ -878,7 +878,7 @@ a:focus-visible {
   --blur: none;
   --text: #161618;
   --muted: #5e5e63;
-  --accent: #94682a;
+  --accent: #1d4ed8;
   --accent-ink: #ffffff;
   --seg: #ebe8e1;
   --seg-on: #ffffff;

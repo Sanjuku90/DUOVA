@@ -13,6 +13,8 @@
   // ═══════════════════════════════════════════════════════════
   const wp = {
     open: false,
+    room: '',
+    detached: false,
     minimized: false,
     dockBottom: false,
     landscape: false,
@@ -105,7 +107,7 @@
     pos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5-5 5 5M7 14l5 5 5-5"/></svg>',
     cc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10.5 10.2a2 2 0 1 0 0 3.6M16.5 10.2a2 2 0 1 0 0 3.6"/></svg>',
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
-    brand: '<svg viewBox="0 0 512 512" aria-hidden="true"><path d="M389 138A186 186 0 0 0 81 320L48 416L176 312A96 96 0 0 1 322 199Z" fill="#f5f5f7"/><path d="M123 374A186 186 0 0 0 431 192L464 96L336 200A96 96 0 0 1 190 313Z" fill="#f5f5f7"/><rect x="228" y="228" width="56" height="56" transform="rotate(45 256 256)" fill="#d8b878"/></svg>',
+    brand: '<svg viewBox="0 0 512 512" aria-hidden="true"><path d="M389 138A186 186 0 0 0 81 320L48 416L176 312A96 96 0 0 1 322 199Z" fill="#f5f5f7"/><path d="M123 374A186 186 0 0 0 431 192L464 96L336 200A96 96 0 0 1 190 313Z" fill="#f5f5f7"/><rect x="228" y="228" width="56" height="56" transform="rotate(45 256 256)" fill="#5ea8ff"/></svg>',
     userMini: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8.2" r="4.1"/><path d="M4.5 19.6c0-3.5 3.3-5.8 7.5-5.8s7.5 2.3 7.5 5.8a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg>',
     chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14a3 3 0 0 1-3 3H8l-4 3.5V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3z"/></svg>',
@@ -137,13 +139,16 @@
     'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/wav', 'audio/webm', 'audio/aac',
   ]);
 
+  const getWpRoom = () => wp.room || ctx?.getRoom?.() || '';
+  const sendWpSignal = (payload, roomOverride) => sendSignal('watch', payload, roomOverride || getWpRoom());
+
   function clearWpLocalMedia(deleteRemote) {
     if (wp.blobUrl) {
       try { URL.revokeObjectURL(wp.blobUrl); } catch {}
       wp.blobUrl = '';
     }
     if (deleteRemote && wp.mediaId) {
-      const code = ctx?.getRoom?.();
+      const code = getWpRoom();
       const mid = wp.mediaId;
       wp.mediaId = '';
       if (code) {
@@ -192,11 +197,12 @@
 
   async function uploadWatchPartyFile(file) {
     if (!file) return;
-    const code = ctx?.getRoom?.();
+    const code = getWpRoom();
     const rkey = code ? ctx?.getRoomKey?.(code) : '';
     if (!code || !rkey || typeof deriveE2eeKey !== 'function') {
       return toast('Rejoins d’abord un salon chiffré.');
     }
+    if (!wp.room) wp.room = code;
     if (file.size > WP_MAX_FILE_BYTES) {
       return toast('Vidéo trop lourde (max 38 Mo). Choisis un clip plus court.');
     }
@@ -255,7 +261,7 @@
       wp.mediaId = data.id;
       wp.uploading = '';
       wp.uploadPct = 0;
-      await sendSignal('watch', {
+      await sendWpSignal({
         action: 'load_media',
         mediaId: data.id,
         mime,
@@ -274,13 +280,15 @@
     }
   }
 
-  async function downloadWatchPartyMedia(msg) {
-    const code = ctx?.getRoom?.();
+  async function downloadWatchPartyMedia(msg, roomOverride = '') {
+    const code = roomOverride || getWpRoom();
     const rkey = code ? ctx?.getRoomKey?.(code) : '';
     if (!code || !rkey || !msg?.mediaId || typeof deriveE2eeKey !== 'function') return;
     if (wp.mediaId === msg.mediaId && wp.blobUrl) return;
     clearWpLocalMedia(false);
     wp.open = true;
+    wp.room = code;
+    wp.detached = Boolean(code && ctx?.getRoom?.() !== code);
     wp.minimized = false;
     wp.kind = msg.kind === 'audio' ? 'audio' : 'video';
     wp.title = String(msg.title || (wp.kind === 'audio' ? 'Audio partagé' : 'Vidéo partagée')).slice(0, 32);
@@ -392,12 +400,12 @@
     for (const pid of wp.viewers.keys()) {
       if (pid === me) continue;
       const m = map.get(pid);
-      out.push(m ? { ...m, isMe: false } : { id: pid, name: 'Ami', color: '#d8b878', img: '', online: true, isMe: false });
+      out.push(m ? { ...m, isMe: false } : { id: pid, name: 'Ami', color: '#5ea8ff', img: '', online: true, isMe: false });
     }
     return out;
   }
 
-  function renderWpViewers() {
+  function renderWpViewers(forceDetached = false) {
     const viewers = getActiveWpViewers();
     const count = Math.max(1, viewers.length);
     const hallCount = document.getElementById('wp-hall-count');
@@ -423,7 +431,10 @@
     }).join('');
     const extra = viewers.length > 4 ? `<span class="wp-av wp-av-more">+${viewers.length - 4}</span>` : '';
     const lbl = count === 1 ? '1 personne regarde' : `${count} personnes regardent`;
-    wrap.innerHTML = `<span class="wp-av-stack">${avHtml}${extra}</span><span class="wp-vcount">${lbl}</span>`;
+    const activeRoom = ctx?.getRoom?.() || '';
+    const isDetached = forceDetached || Boolean(wp.room && (wp.detached || activeRoom !== wp.room));
+    const detachedPrefix = wp.room && isDetached ? `Salon ${esc(wp.room)} · ` : '';
+    wrap.innerHTML = `<span class="wp-av-stack">${avHtml}${extra}</span><span class="wp-vcount">${detachedPrefix}${lbl}</span>`;
   }
 
   function fmtWpMsgTime(ts) {
@@ -538,7 +549,7 @@
     if (!item) return false;
     wp.queue.push(item);
     wp.queueOpen = true;
-    if (broadcast) sendSignal('watch', { action: 'queue_add', item });
+    if (broadcast) sendWpSignal({ action: 'queue_add', item });
     toast('Ajouté à la file d’attente.');
     syncWpSettingsPop();
     renderWpQueueBadge();
@@ -549,7 +560,7 @@
     const idx = wp.queue.findIndex((x) => x.id === id);
     if (idx < 0) return false;
     const [item] = wp.queue.splice(idx, 1);
-    if (broadcast) sendSignal('watch', { action: 'queue_sync', queue: wp.queue });
+    if (broadcast) sendWpSignal({ action: 'queue_sync', queue: wp.queue });
     loadWatchPartyUrl(item.url, item.title);
     renderWpQueueBadge();
     return true;
@@ -559,7 +570,7 @@
     const prev = wp.queue.length;
     wp.queue = wp.queue.filter((x) => x.id !== id);
     if (wp.queue.length !== prev) {
-      if (broadcast) sendSignal('watch', { action: 'queue_remove', id });
+      if (broadcast) sendWpSignal({ action: 'queue_remove', id });
       syncWpSettingsPop();
       renderWpQueueBadge();
     }
@@ -568,7 +579,7 @@
   function playNextFromQueue() {
     if (!wp.queue.length) return false;
     const next = wp.queue.shift();
-    sendSignal('watch', { action: 'queue_sync', queue: wp.queue });
+    sendWpSignal({ action: 'queue_sync', queue: wp.queue });
     loadWatchPartyUrl(next.url, next.title, true);
     renderWpQueueBadge();
     return true;
@@ -708,6 +719,9 @@
     const inp = document.getElementById('wp-hall-inp');
     const txt = String(inp?.value || '').trim();
     if (!txt) return;
+    if (wp.room && ctx?.getRoom?.() !== wp.room) {
+      return toast(`Retourne dans le salon ${wp.room} pour écrire.`);
+    }
     if (inp) inp.value = '';
     const ok = await ctx?.sendWatchChat?.(txt);
     if (!ok && inp && !inp.value) {
@@ -1094,7 +1108,7 @@
   }
 
   function sendWpPing() {
-    if (!wp.open || !ctx?.getRoom?.()) return;
+    if (!wp.open || !getWpRoom()) return;
     const media = document.getElementById('wp-media');
     const t = media ? media.currentTime : wp.time;
     const payload = { action: 'ping', viewing: true, playing: Boolean(wp.playing), time: t || 0 };
@@ -1107,7 +1121,7 @@
       payload.url = wp.url;
       payload.title = wp.title || undefined;
     }
-    sendSignal('watch', payload);
+    sendWpSignal(payload);
   }
 
   function ensureWpTimers() {
@@ -1312,7 +1326,7 @@
           updateWpHeaderMeta();
           if (!isWpSuppressed()) {
             wp.lastSyncAt = Date.now();
-            sendSignal('watch', {
+            sendWpSignal({
               action: 'load',
               url: wp.url,
               title: wp.title,
@@ -1338,7 +1352,7 @@
       if (!isWpSuppressed() && Date.now() - wp.lastSyncAt > 900 && prev > 0 && Math.abs(cur - prev) > 2.5) {
         wp.lastSyncAt = Date.now();
         wp.time = cur;
-        sendSignal('watch', { action: 'seek', time: cur });
+        sendWpSignal({ action: 'seek', time: cur });
       } else {
         wp.time = cur;
       }
@@ -1360,7 +1374,7 @@
       wp.playing = true;
       if (!wasPlaying && !isWpSuppressed()) {
         wp.lastSyncAt = Date.now();
-        sendSignal('watch', { action: 'play', time: wp.time });
+        sendWpSignal({ action: 'play', time: wp.time });
       }
       updateWpShieldState();
       renderWatchStatus();
@@ -1370,7 +1384,7 @@
       wp.playing = false;
       if (wasPlaying && !isWpSuppressed()) {
         wp.lastSyncAt = Date.now();
-        sendSignal('watch', { action: 'pause', time: wp.time });
+        sendWpSignal({ action: 'pause', time: wp.time });
       }
       updateWpShieldState();
       renderWatchStatus();
@@ -1467,8 +1481,10 @@
     setTimeout(() => item.remove(), dur + 40);
   }
 
-  function applyWpMediaAction(msg, fromPid = '') {
+  function applyWpMediaAction(msg, fromPid = '', targetRoom = '') {
     if (!msg) return;
+    if (targetRoom && !wp.room) wp.room = targetRoom;
+    if (targetRoom && wp.room && wp.room !== targetRoom) return;
     if (fromPid && fromPid !== ctx?.getMe?.()) {
       if (msg.action === 'leave' || msg.action === 'close') {
         wp.viewers.delete(fromPid);
@@ -1482,7 +1498,7 @@
       // Synchronisation automatique si on ouvre une Watch Party vide alors qu'un ami regarde déjà
       if (wp.open && !wp.url && !wp.mediaId && !wp.loadingRemote) {
         if (msg.mediaId) {
-          downloadWatchPartyMedia(msg);
+          downloadWatchPartyMedia(msg, targetRoom);
           return;
         }
         if (msg.url) {
@@ -1629,11 +1645,11 @@
     if (msg.action === 'sync_req' && wp.open && (wp.url || wp.mediaId)) {
       const t = media ? media.currentTime : wp.time;
       if (wp.mediaId) {
-        sendSignal('watch', { action: 'load_media', mediaId: wp.mediaId, mime: wp.mime || undefined, kind: wp.kind, title: wp.title || undefined, playing: wp.playing, time: t });
+        sendWpSignal({ action: 'load_media', mediaId: wp.mediaId, mime: wp.mime || undefined, kind: wp.kind, title: wp.title || undefined, playing: wp.playing, time: t });
       } else {
-        sendSignal('watch', { action: 'load', url: wp.url, title: wp.title || undefined, playing: wp.playing, time: t });
+        sendWpSignal({ action: 'load', url: wp.url, title: wp.title || undefined, playing: wp.playing, time: t });
       }
-      if (wp.queue.length) sendSignal('watch', { action: 'queue_sync', queue: wp.queue });
+      if (wp.queue.length) sendWpSignal({ action: 'queue_sync', queue: wp.queue });
       return;
     }
     if (msg.action === 'play' || msg.action === 'pause' || msg.action === 'seek') {
@@ -1746,11 +1762,22 @@
   }
 
   function openWatchParty() {
+    const activeRoom = ctx?.getRoom?.() || '';
+    if (wp.open && wp.room && activeRoom && wp.room !== activeRoom) {
+      sendWpSignal({ action: 'leave' }, wp.room);
+      clearWpLocalMedia(false);
+      wp.url = ''; wp.kind = ''; wp.title = ''; wp.embedId = ''; wp.playing = false; wp.duration = 0; wp.time = 0;
+      wp.ytPrevTime = 0; wp.pendingYtStart = 0; wp.pendingYtPlay = false; wp.ytStarted = false; wp.ytNeedTap = false; wp.seeking = false;
+      wp.queue = []; wp.queueOpen = false;
+      wp.viewers.clear();
+    }
+    if (activeRoom) wp.room = activeRoom;
+    wp.detached = false;
     wp.open = true;
     wp.minimized = false;
     wp.settingsOpen = false;
     ensureWpTimers();
-    sendSignal('watch', { action: 'sync_req' });
+    sendWpSignal({ action: 'sync_req' });
     sendWpPing();
     renderWatchOverlay();
   }
@@ -1778,7 +1805,7 @@
     wp.ambImgId = '';
     wp.minimized = false;
     ensureWpTimers();
-    sendSignal('watch', { action: 'load', url: parsed.url, title: wp.title, playing: Boolean(autoPlay), time: 0 });
+    sendWpSignal({ action: 'load', url: parsed.url, title: wp.title, playing: Boolean(autoPlay), time: 0 });
     renderWatchOverlay();
   }
 
@@ -1902,7 +1929,7 @@
         wp.playing = true;
         wp.time = media.currentTime || 0;
         updateWpShieldState();
-        sendSignal('watch', { action: 'play', time: wp.time });
+        sendWpSignal({ action: 'play', time: wp.time });
         renderWatchStatus();
         kickWpHud(true);
       };
@@ -1912,7 +1939,7 @@
         wp.playing = false;
         wp.time = media.currentTime || 0;
         updateWpShieldState();
-        sendSignal('watch', { action: 'pause', time: wp.time });
+        sendWpSignal({ action: 'pause', time: wp.time });
         renderWatchStatus();
         kickWpHud(false);
       };
@@ -1921,7 +1948,7 @@
         if (isWpSuppressed() || Date.now() - wp.lastSyncAt < 350) return;
         wp.lastSyncAt = Date.now();
         wp.time = media.currentTime || 0;
-        sendSignal('watch', { action: 'seek', time: wp.time });
+        sendWpSignal({ action: 'seek', time: wp.time });
       };
       media.onended = () => {
         wp.playing = false;
@@ -1952,7 +1979,7 @@
         suppressWp(700);
         if (media) { try { media.currentTime = v; } catch {} }
         else { postYtCmd(document.getElementById('wp-yt'), 'seekTo', [v, true]); }
-        sendSignal('watch', { action: 'seek', time: v });
+        sendWpSignal({ action: 'seek', time: v });
         renderWatchStatus();
       };
       const endSeek = () => { wp.seeking = false; };
@@ -2002,7 +2029,7 @@
           else postYtCmd(document.getElementById('wp-yt'), 'seekTo', [nextT, true]);
           suppressWp(650);
           wp.lastSyncAt = Date.now();
-          sendSignal('watch', { action: 'seek', time: nextT });
+          sendWpSignal({ action: 'seek', time: nextT });
           showWpSeekRipple(side, delta > 0 ? '+10 s' : '−10 s');
           renderWatchStatus();
           kickWpHud(true);
@@ -2034,7 +2061,7 @@
         }
         suppressWp(650);
         wp.lastSyncAt = Date.now();
-        sendSignal('watch', { action: next ? 'play' : 'pause', time: t });
+        sendWpSignal({ action: next ? 'play' : 'pause', time: t });
         updateWpShieldState();
         renderWatchStatus();
         kickWpHud(next);
@@ -2243,12 +2270,13 @@
       if (media?.requestFullscreen) media.requestFullscreen().catch(() => {});
       else if (media?.webkitEnterFullscreen) try { media.webkitEnterFullscreen(); } catch {}
     } else if (act === 'wp-close') {
+      const closingRoom = getWpRoom();
       clearWpLocalMedia(true);
       stopWpTimers();
       try { screen.orientation?.unlock?.(); } catch {}
-      wp.open = false; wp.minimized = false; wp.hall = false; wp.hallMoreReacts = false; wp.landscape = false; wp.settingsOpen = false; wp.url = ''; wp.kind = ''; wp.title = ''; wp.embedId = ''; wp.loadingRemote = false; wp.uploading = ''; wp.uploadPct = 0; wp.playing = false; wp.duration = 0; wp.portrait = false; wp.aspect = 0; wp.time = 0; wp.ytPrevTime = 0; wp.pendingYtStart = 0; wp.pendingYtPlay = false; wp.ytStarted = false; wp.ytNeedTap = false; wp.ambColors = null; wp.ambImgId = ''; wp.ambPaletteId = ''; wp.ambTainted = false;
+      wp.open = false; wp.room = ''; wp.detached = false; wp.minimized = false; wp.hall = false; wp.hallMoreReacts = false; wp.landscape = false; wp.settingsOpen = false; wp.url = ''; wp.kind = ''; wp.title = ''; wp.embedId = ''; wp.loadingRemote = false; wp.uploading = ''; wp.uploadPct = 0; wp.playing = false; wp.duration = 0; wp.portrait = false; wp.aspect = 0; wp.time = 0; wp.ytPrevTime = 0; wp.pendingYtStart = 0; wp.pendingYtPlay = false; wp.ytStarted = false; wp.ytNeedTap = false; wp.ambColors = null; wp.ambImgId = ''; wp.ambPaletteId = ''; wp.ambTainted = false;
       wp.viewers.clear();
-      sendSignal('watch', { action: 'leave' });
+      if (closingRoom) sendWpSignal({ action: 'leave' }, closingRoom);
       renderWatchOverlay();
     } else if (act === 'wp-change') {
       clearWpLocalMedia(true);
@@ -2257,7 +2285,7 @@
       renderWatchOverlay();
     } else if (act === 'wp-sync-req') {
       wp.settingsOpen = false;
-      sendSignal('watch', { action: 'sync_req' });
+      sendWpSignal({ action: 'sync_req' });
       toast('Synchronisation envoyée.');
       syncWpSettingsPop();
     } else if (act === 'wp-toggle') {
@@ -2274,7 +2302,7 @@
       }
       suppressWp(650);
       wp.lastSyncAt = Date.now();
-      sendSignal('watch', { action: next ? 'play' : 'pause', time: t });
+      sendWpSignal({ action: next ? 'play' : 'pause', time: t });
       updateWpShieldState();
       renderWatchStatus();
       kickWpHud(next);
@@ -2291,7 +2319,7 @@
       }
       suppressWp(650);
       wp.lastSyncAt = Date.now();
-      sendSignal('watch', { action: 'seek', time: nextT });
+      sendWpSignal({ action: 'seek', time: nextT });
       showWpSeekRipple(delta > 0 ? 'right' : 'left', delta > 0 ? '+10 s' : '−10 s');
       renderWatchStatus();
       kickWpHud(wp.playing);
@@ -2316,7 +2344,7 @@
     } else if (act === 'wp-react') {
       const myName = ctx?.getMyName?.() || '';
       spawnWpReaction(arg, true, myName);
-      sendSignal('watch', { action: 'react', em: arg, name: myName });
+      sendWpSignal({ action: 'react', em: arg, name: myName });
     }
   });
 
@@ -2386,7 +2414,7 @@
         else postYtCmd(document.getElementById('wp-yt'), 'seekTo', [nextT, true]);
         suppressWp(650);
         wp.lastSyncAt = Date.now();
-        sendSignal('watch', { action: 'seek', time: nextT });
+        sendWpSignal({ action: 'seek', time: nextT });
         showWpSeekRipple(delta > 0 ? 'right' : 'left', delta > 0 ? '+10 s' : '−10 s');
         renderWatchStatus();
         kickWpHud(wp.playing);
@@ -2411,20 +2439,35 @@
     openWatchParty,
     applyWpMediaAction,
     isOpen: () => wp.open,
-    onState() { if (wp.open && wp.hall) renderWpHallChat(); },
-    onRoomLeave() {
-      if (wp.open) {
-        sendSignal('watch', { action: 'leave' });
-        clearWpLocalMedia(false);
-        stopWpTimers();
-        try { screen.orientation?.unlock?.(); } catch {}
-        wp.open = false; wp.minimized = false; wp.hall = false; wp.hallMoreReacts = false; wp.landscape = false; wp.settingsOpen = false;
-        wp.url = ''; wp.kind = ''; wp.title = ''; wp.embedId = ''; wp.playing = false; wp.duration = 0; wp.time = 0;
-        wp.ytPrevTime = 0; wp.pendingYtStart = 0; wp.pendingYtPlay = false; wp.ytStarted = false; wp.ytNeedTap = false; wp.seeking = false;
-        wp.queue = []; wp.queueOpen = false;
-        wp.viewers.clear();
-        renderWatchOverlay();
+    getRoom: () => (wp.open ? wp.room : ''),
+    onState() {
+      if (!wp.open) return;
+      const activeRoom = ctx?.getRoom?.() || '';
+      const wasDetached = wp.detached;
+      wp.detached = Boolean(wp.room && activeRoom !== wp.room);
+      if (wasDetached && !wp.detached && activeRoom === wp.room) {
+        sendWpPing();
       }
+      renderWpViewers();
+      if (wp.hall && activeRoom === wp.room) renderWpHallChat();
+    },
+    onRoomLeave() {
+      if (!wp.open) return;
+      // Garde la Watch Party ouverte et active en quittant la salle
+      wp.detached = true;
+      if (wp.hall || wp.landscape) {
+        wp.hall = false;
+        wp.hallMoreReacts = false;
+        wp.landscape = false;
+        wp.settingsOpen = false;
+        try { screen.orientation?.unlock?.(); } catch {}
+        const b = document.getElementById('duova-wp-box');
+        b?.classList.remove('is-hall', 'is-landscape', 'is-hud-hidden');
+        syncWpSettingsPop();
+        updateWpAmbilight({ drawNow: true });
+        setTimeout(syncWpAmbilightRect, 140);
+      }
+      renderWpViewers(true);
     },
   };
 })();

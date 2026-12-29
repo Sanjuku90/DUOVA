@@ -164,7 +164,7 @@ const PROF_STYLES=[
 const PROF_COLORS={
  violet:{label:'Violet',hex:'#7c3aed',hi:'#a855f7',ring:'linear-gradient(135deg,#60a5fa,#a855f7 48%,#ec4899 82%,#fbbf24)'},
  ruby:{label:'Rubis',hex:'#e11d48',hi:'#fb7185',ring:'linear-gradient(135deg,#fb7185,#e11d48 52%,#f97316)'},
- gold:{label:'Bronze',hex:'#b98a40',hi:'#e2c182',ring:'linear-gradient(135deg,#f5e1b5,#c99a4c 50%,#8c6329)'},
+ gold:{label:'Bronze',hex:'#b98a40',hi:'#e2c182',ring:'linear-gradient(135deg,#f5e1b5,#c99a4c 50%,#2563eb)'},
  ocean:{label:'Océan',hex:'#2563eb',hi:'#38bdf8',ring:'linear-gradient(135deg,#38bdf8,#3b82f6 52%,#8b5cf6)'},
  emerald:{label:'Émeraude',hex:'#059669',hi:'#34d399',ring:'linear-gradient(135deg,#34d399,#10b981 52%,#06b6d4)'},
  sunset:{label:'Soleil',hex:'#ea580c',hi:'#fb923c',ring:'linear-gradient(135deg,#fde047,#f97316 50%,#ec4899)'},
@@ -845,7 +845,7 @@ window.addEventListener('offline',()=>{if(ready)render()});
 function celebrate(){
  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  const layer=document.createElement('div');layer.className='confetti-layer';
- const cols=['var(--gold)','var(--ok)','#f5f5f7','#d8b878'];
+ const cols=['var(--gold)','var(--ok)','#f5f5f7','#5ea8ff'];
  for(let i=0;i<26;i++){
   const bit=document.createElement('span');bit.className='confetti-bit';
   bit.style.left=(Math.random()*100).toFixed(1)+'vw';
@@ -7162,7 +7162,7 @@ function filmOverlayHtml(){
  const cur=slides[FILM_SLIDE]||slides[0];
  const segs=slides.map((_,i)=>`<div class="film-seg${i<=FILM_SLIDE?' on':''}"><span></span></div>`).join('');
  return `<div class="film-overlay">
-  <div style="display:grid;gap:12px"><div class="film-prog">${segs}</div><div style="display:flex;justify-content:space-between;align-items:center"><span class="eyebrow" style="color:#d8b878">${esc(cur.tag)}</span><button class="lb-btn" data-a="cancelfilm" aria-label="Fermer">✕</button></div></div>
+  <div style="display:grid;gap:12px"><div class="film-prog">${segs}</div><div style="display:flex;justify-content:space-between;align-items:center"><span class="eyebrow" style="color:#5ea8ff">${esc(cur.tag)}</span><button class="lb-btn" data-a="cancelfilm" aria-label="Fermer">✕</button></div></div>
   <div class="film-stage"><p class="q">${esc(cur.title)}</p><p style="color:rgba(255,255,255,.78);font-size:15px;line-height:1.45">${esc(cur.sub)}</p></div>
   <div class="grid2">${FILM_SLIDE>0?'<button class="btn line" style="color:#fff;border-color:rgba(255,255,255,.28)" data-a="filmstep:-1">Précédent</button>':'<button class="btn line" style="color:#fff;border-color:rgba(255,255,255,.28)" data-a="cancelfilm">Fermer</button>'}${FILM_SLIDE<3?'<button class="btn" data-a="filmstep:1">Suivant ›</button>':'<button class="btn" data-a="nextseason">Nouvelle saison</button>'}</div>
  </div>`;

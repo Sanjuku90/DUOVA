@@ -230,8 +230,8 @@
   // ═══════════════════════════════════════════════════════════
   // 2. SIGNALISATION E2EE (APPELS + WATCH PARTY + RÉACTIONS)
   // ═══════════════════════════════════════════════════════════
-  async function sendSignal(kind, payload) {
-    const room = ctx?.getRoom?.();
+  async function sendSignal(kind, payload, targetRoom) {
+    const room = targetRoom || ctx?.getRoom?.();
     const rkey = room ? ctx?.getRoomKey?.(room) : '';
     if (!room || !rkey || typeof window.encryptSignalPayload !== 'function') return false;
     try {
@@ -626,7 +626,12 @@
     syncAndroidWidget,
     onState: handleIncomingState,
     async onSignal(ev, targetRoom) {
-      if (!ev || targetRoom !== ctx?.getRoom?.()) return;
+      if (!ev || !targetRoom) return;
+      const activeRoom = ctx?.getRoom?.();
+      const loadedWatch = getLoadedMod('watch');
+      const isWatchForActive = ev.kind === 'watch' && targetRoom === activeRoom;
+      const isWatchForDetached = ev.kind === 'watch' && loadedWatch?.getRoom?.() === targetRoom;
+      if (targetRoom !== activeRoom && !isWatchForDetached) return;
       const rkey = ctx?.getRoomKey?.(targetRoom);
       if (!rkey || typeof window.decryptSignalPayload !== 'function') return;
       const data = await window.decryptSignalPayload(ev.env, rkey);
@@ -634,13 +639,14 @@
       if (ev.kind === 'call') {
         const mod = await loadFxModule('calls', '/modules/fx-calls.js').catch(() => null);
         mod?.handleCallSignal?.(data, ev.from);
-      } else if (ev.kind === 'watch' && ev.from !== ctx?.getMe?.()) {
-        const loaded = getLoadedMod('watch');
-        if (loaded) {
-          loaded.applyWpMediaAction(data, ev.from);
+      } else if ((isWatchForActive || isWatchForDetached) && ev.from !== ctx?.getMe?.()) {
+        if (loadedWatch) {
+          if (isWatchForDetached || !loadedWatch.getRoom?.() || loadedWatch.getRoom?.() === targetRoom) {
+            loadedWatch.applyWpMediaAction(data, ev.from, targetRoom);
+          }
         } else if (['load', 'load_media', 'play', 'queue_add', 'queue_sync'].includes(data.action)) {
           const mod = await loadFxModule('watch', '/modules/fx-watch.js').catch(() => null);
-          mod?.applyWpMediaAction?.(data, ev.from);
+          mod?.applyWpMediaAction?.(data, ev.from, targetRoom);
         }
       }
     },

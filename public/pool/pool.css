@@ -14,7 +14,7 @@
   --blur: blur(18px) saturate(175%);
   --text: #f5f4f0;
   --muted: #989aa4;
-  --accent: #d8b878;
+  --accent: #5ea8ff;
   --accent-ink: #0a0b0e;
   --ok: #38d399;
   --ko: #f05a52;
@@ -40,7 +40,7 @@
   --lg-glow: rgba(255, 255, 255, 0.42);
   --text: #14161c;
   --muted: #626672;
-  --accent: #a67c37;
+  --accent: #2563eb;
   --accent-ink: #ffffff;
   --ok: #10b981;
   --ko: #dc2626;
@@ -61,7 +61,7 @@ body {
   height: 100dvh;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 78% 54% at 50% 42%, rgba(216, 184, 120, 0.085) 0%, rgba(22, 82, 119, 0.06) 44%, transparent 74%),
+    radial-gradient(ellipse 78% 54% at 50% 42%, rgba(94, 168, 255, 0.085) 0%, rgba(22, 82, 119, 0.06) 44%, transparent 74%),
     var(--bg);
   color: var(--text);
   font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -70,7 +70,7 @@ body {
 
 :root[data-studio="alabaster"] body {
   background:
-    radial-gradient(ellipse 80% 56% at 50% 42%, rgba(255, 255, 255, 0.72) 0%, rgba(166, 124, 55, 0.055) 48%, transparent 76%),
+    radial-gradient(ellipse 80% 56% at 50% 42%, rgba(255, 255, 255, 0.72) 0%, rgba(37, 99, 235, 0.055) 48%, transparent 76%),
     var(--bg);
 }
 
@@ -525,7 +525,7 @@ a:focus-visible,
   height: 40%;
   border-radius: 0 0 4px 4px;
   background: linear-gradient(90deg, #3a241b 0%, #191311 55%, #2b1b15 100%);
-  border-bottom: 3px solid #d8b878;
+  border-bottom: 3px solid #5ea8ff;
   flex: none;
 }
 
@@ -1190,11 +1190,11 @@ a:focus-visible,
 }
 
 .finish-obsidian {
-  background: linear-gradient(135deg, #272935 0 52%, #d8b878 54% 100%);
+  background: linear-gradient(135deg, #272935 0 52%, #5ea8ff 54% 100%);
 }
 
 .finish-alabaster {
-  background: linear-gradient(135deg, #faf8f4 0 52%, #a67c37 54% 100%);
+  background: linear-gradient(135deg, #faf8f4 0 52%, #2563eb 54% 100%);
   border-color: rgba(20, 22, 28, 0.22);
 }
 
@@ -1366,7 +1366,7 @@ a:focus-visible,
   --blur: none;
   --text: #f3f2ee;
   --muted: #9d9ca3;
-  --accent: #d7b574;
+  --accent: #5ea8ff;
   --accent-ink: #101012;
   --seg: #222227;
   --seg-on: #17171a;
@@ -1382,7 +1382,7 @@ a:focus-visible,
   --border: rgba(22, 22, 24, 0.12);
   --text: #161618;
   --muted: #5e5e63;
-  --accent: #94682a;
+  --accent: #1d4ed8;
   --accent-ink: #ffffff;
   --seg: #ebe8e1;
   --seg-on: #ffffff;

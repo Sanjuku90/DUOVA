@@ -890,7 +890,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
       const a = worldToCanvas(0, 0);
       const b = worldToCanvas(HEAD_X, TABLE_H);
       ctx.save();
-      ctx.fillStyle = 'rgba(216, 184, 120, 0.08)';
+      ctx.fillStyle = 'rgba(94, 168, 255, 0.08)';
       ctx.fillRect(
         Math.min(a.x, b.x),
         Math.min(a.y, b.y),
@@ -924,7 +924,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
         ctx.save();
         ctx.beginPath();
         ctx.arc(bp.x, bp.y, BALL_R * scale * 1.24, 0, Math.PI * 2);
-        ctx.strokeStyle = b.id === 8 ? `rgba(216, 184, 120, ${pulse + 0.2})` : `rgba(255, 255, 255, ${pulse * 0.5})`;
+        ctx.strokeStyle = b.id === 8 ? `rgba(94, 168, 255, ${pulse + 0.2})` : `rgba(255, 255, 255, ${pulse * 0.5})`;
         ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.restore();
@@ -942,7 +942,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
         ctx.save();
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
-        ctx.strokeStyle = selected ? '#38d399' : hovered ? '#f6d37a' : 'rgba(216, 184, 120, 0.72)';
+        ctx.strokeStyle = selected ? '#38d399' : hovered ? '#f6d37a' : 'rgba(94, 168, 255, 0.72)';
         ctx.lineWidth = selected ? 3 : 2;
         if (!selected) ctx.setLineDash([6, 5]);
         ctx.stroke();
@@ -1145,7 +1145,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
       const wrapLen = (cueLen - buttStart) * 0.34;
       ctx.fillStyle = 'rgba(12, 12, 14, 0.78)';
       ctx.fillRect(wrapStart, -buttW * 0.46, wrapLen, buttW * 0.92);
-      ctx.fillStyle = '#d8b878';
+      ctx.fillStyle = '#5ea8ff';
       ctx.fillRect(cueLen - 16 * scale, -buttW * 0.49, 7 * scale, buttW * 0.98);
       ctx.fillStyle = '#0c0c0e';
       ctx.fillRect(cueLen - 9 * scale, -buttW * 0.48, 9 * scale, buttW * 0.96);
@@ -1329,7 +1329,7 @@ export function createPoolBoard2D(container, callbacks = {}) {
       ctx.roundRect(bx, by, boxW, boxH, 12);
       ctx.fillStyle = 'rgba(10, 12, 18, 0.82)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(216, 184, 120, 0.45)';
+      ctx.strokeStyle = 'rgba(94, 168, 255, 0.45)';
       ctx.lineWidth = 1;
       ctx.stroke();
       ctx.fillStyle = '#f6f3eb';

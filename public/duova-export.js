@@ -30,10 +30,10 @@ async function shareRecapPng(msgId) {
   grd.addColorStop(1, '#0b0b0e');
   ctx.fillStyle = grd;
   ctx.fillRect(0, 0, 900, 1160);
-  ctx.strokeStyle = rel.accent || '#d8b878';
+  ctx.strokeStyle = rel.accent || '#5ea8ff';
   ctx.lineWidth = 4;
   ctx.strokeRect(36, 36, 828, 1088);
-  ctx.fillStyle = rel.accent || '#d8b878';
+  ctx.fillStyle = rel.accent || '#5ea8ff';
   ctx.font = '700 28px "Plus Jakarta Sans",sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('DUOVA · ' + rel.label.toUpperCase(), 450, 118);
@@ -55,7 +55,7 @@ async function shareRecapPng(msgId) {
       ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 2;
       ctx.strokeRect(bx, 320, bw, 190);
-      ctx.fillStyle = rel.accent || '#d8b878';
+      ctx.fillStyle = rel.accent || '#5ea8ff';
       ctx.font = '700 66px "Plus Jakarta Sans",sans-serif';
       ctx.fillText(String(s.score || 0) + ' pts', bx + bw / 2, 425);
       ctx.fillStyle = '#ffffff';
@@ -81,7 +81,7 @@ async function shareRecapPng(msgId) {
       ctx.strokeStyle = 'rgba(255,255,255,0.12)';
       ctx.lineWidth = 2;
       ctx.strokeRect(bx, by, bw, bh);
-      ctx.fillStyle = rel.accent || '#d8b878';
+      ctx.fillStyle = rel.accent || '#5ea8ff';
       ctx.font = bh >= 100 ? '700 40px "Plus Jakarta Sans",sans-serif' : '700 30px "Plus Jakarta Sans",sans-serif';
       ctx.fillText(String(s.score || 0) + ' pts', bx + bw / 2, by + (bh >= 100 ? 54 : 40));
       ctx.fillStyle = '#ffffff';
@@ -92,7 +92,7 @@ async function shareRecapPng(msgId) {
   }
   const trophies = m.trophies || [];
   if (trophies.length) {
-    ctx.fillStyle = rel.accent || '#d8b878';
+    ctx.fillStyle = rel.accent || '#5ea8ff';
     ctx.font = '700 22px "Plus Jakarta Sans",sans-serif';
     ctx.fillText('TROPHÉES DE LA PARTIE', 450, trophiesTop);
     const maxTrophies = trophiesTop > 650 ? Math.min(trophies.length, 2) : trophies.length;
@@ -214,7 +214,7 @@ function exportBookPdf() {
     const ctx = cv.getContext('2d');
     ctx.fillStyle = '#111115';
     ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = rel.accent || '#d8b878';
+    ctx.strokeStyle = rel.accent || '#5ea8ff';
     ctx.lineWidth = 4;
     ctx.strokeRect(48, 48, W - 96, H - 96);
     drawFn(ctx);
@@ -225,7 +225,7 @@ function exportBookPdf() {
   pages.push(
     mkPage((ctx) => {
       ctx.textAlign = 'center';
-      ctx.fillStyle = rel.accent || '#d8b878';
+      ctx.fillStyle = rel.accent || '#5ea8ff';
       ctx.font = '700 32px "Plus Jakarta Sans",sans-serif';
       ctx.fillText('LE LIVRE DU LIEN · DUOVA', W / 2, 180);
       ctx.fillStyle = '#ffffff';
@@ -238,7 +238,7 @@ function exportBookPdf() {
         ? g.players.map((p) => p.name).join(' & ')
         : g.players.map((p) => p.name).join(', ');
       const nextY = drawWrappedText(ctx, namesStr, W / 2, 440, W - 260, 44, 3);
-      ctx.fillStyle = rel.accent || '#d8b878';
+      ctx.fillStyle = rel.accent || '#5ea8ff';
       ctx.font = '600 28px "Plus Jakarta Sans",sans-serif';
       ctx.fillText(`${rel.label} · Niveau ${lvl.label}`, W / 2, Math.max(530, nextY + 34));
       const boxes = [
@@ -257,7 +257,7 @@ function exportBookPdf() {
         ctx.strokeStyle = 'rgba(255,255,255,0.12)';
         ctx.lineWidth = 2;
         ctx.strokeRect(x, y, 440, 180);
-        ctx.fillStyle = rel.accent || '#d8b878';
+        ctx.fillStyle = rel.accent || '#5ea8ff';
         ctx.font = '700 52px "Plus Jakarta Sans",sans-serif';
         ctx.fillText(b[1], x + 220, y + 96);
         ctx.fillStyle = 'rgba(255,255,255,0.68)';
@@ -272,7 +272,7 @@ function exportBookPdf() {
   pages.push(
     mkPage((ctx) => {
       ctx.textAlign = 'left';
-      ctx.fillStyle = rel.accent || '#d8b878';
+      ctx.fillStyle = rel.accent || '#5ea8ff';
       ctx.font = '700 28px "Plus Jakarta Sans",sans-serif';
       ctx.fillText('NOS MEILLEURS MOMENTS & MÉMOIRES', 110, 145);
       let y = 220;
@@ -288,7 +288,7 @@ function exportBookPdf() {
       items.forEach((it) => {
         ctx.fillStyle = 'rgba(255,255,255,0.05)';
         ctx.fillRect(100, y, W - 200, 175);
-        ctx.fillStyle = rel.accent || '#d8b878';
+        ctx.fillStyle = rel.accent || '#5ea8ff';
         ctx.font = '700 20px "Plus Jakarta Sans",sans-serif';
         ctx.fillText(it.tag, 130, y + 42);
         ctx.fillStyle = '#ffffff';
@@ -301,7 +301,7 @@ function exportBookPdf() {
   pages.push(
     mkPage((ctx) => {
       ctx.textAlign = 'left';
-      ctx.fillStyle = rel.accent || '#d8b878';
+      ctx.fillStyle = rel.accent || '#5ea8ff';
       ctx.font = '700 28px "Plus Jakarta Sans",sans-serif';
       ctx.fillText('DATES, ENVIES & PROJETS', 110, 145);
       let y = 220;

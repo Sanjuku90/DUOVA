@@ -195,7 +195,7 @@ async function run() {
     await page.waitForSelector('[data-a^="copymsg:"]', { timeout: 4000 });
     console.log('✓ [4/5] Création de salon, chat E2EE et action Copier dans le menu message');
 
-    // 5. Ouverture Watch Party (charge fx-watch.js à la demande) + vérification contrôles & réduction
+    // 5. Ouverture Watch Party (charge fx-watch.js à la demande), persistance en quittant la salle + réduction
     await page.evaluate(() => window.DUOVA_FEATS.openWatchParty());
     await page.waitForSelector('#duova-wp-box', { timeout: 6000 });
     const wpState = await page.evaluate(() => ({
@@ -205,11 +205,27 @@ async function run() {
     assert.equal(wpState.watchLoaded, true, 'fx-watch.js chargé à la demande');
     assert.equal(wpState.hasInp, true, 'Champ lien Watch Party affiché');
 
+    // Quitter la salle : la Watch Party doit rester ouverte
+    await page.click('[data-a="leave"]');
+    await page.waitForSelector('[data-a="create"]', { timeout: 6000 });
+    await page.waitForTimeout(200);
+    const afterLeave = await page.evaluate(() => ({
+      stillOpen: Boolean(document.getElementById('duova-wp-box')),
+      viewersTxt: document.getElementById('wp-viewers')?.textContent || '',
+    }));
+    assert.equal(afterLeave.stillOpen, true, 'Watch Party reste ouverte après avoir quitté la salle');
+    assert.match(afterLeave.viewersTxt, /Salon [A-Z0-9]{5}/, 'Indicateur du salon détaché affiché');
+
     await page.click('[data-fx="wp-min"]');
     await page.waitForTimeout(150);
     const isMin = await page.evaluate(() => document.getElementById('duova-wp-box')?.classList.contains('is-min'));
     assert.equal(isMin, true, 'Dock Watch Party réduit correctement');
-    console.log('✓ [5/5] Watch Party lazy-loadée, ouverte et réduite sur mobile');
+
+    await page.click('.wp-hd [data-fx="wp-close"]');
+    await page.waitForTimeout(150);
+    const afterClose = await page.evaluate(() => Boolean(document.getElementById('duova-wp-box')));
+    assert.equal(afterClose, false, 'Watch Party fermée proprement avec la croix');
+    console.log('✓ [5/5] Watch Party lazy-loadée, maintenue après sortie de salle, réduite puis fermée');
 
     assert.equal(pageErrors.length, 0, `Erreurs JS page : ${pageErrors.join(' | ')}`);
     assert.equal(consoleErrors.length, 0, `Erreurs console : ${consoleErrors.join(' | ')}`);

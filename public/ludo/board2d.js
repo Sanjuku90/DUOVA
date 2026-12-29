@@ -18,7 +18,7 @@ const THEMES = {
     frameInner: '#0d1017',
     frameBevelHi: 'rgba(255, 255, 255, 0.14)',
     frameBevelLo: 'rgba(0, 0, 0, 0.72)',
-    brassLine: 'rgba(216, 184, 120, 0.36)',
+    brassLine: 'rgba(94, 168, 255, 0.36)',
     well: '#090b10',
     tileTop: '#1e2330',
     tileBot: '#181c27',
@@ -28,15 +28,15 @@ const THEMES = {
     tileLine: 'rgba(0, 0, 0, 0.48)',
     safeTileTop: '#292521',
     safeTileBot: '#211d19',
-    safeTileBorder: 'rgba(216, 184, 120, 0.36)',
+    safeTileBorder: 'rgba(94, 168, 255, 0.36)',
     yardInner: '#10131b',
     dockTop: '#080a0f',
     dockRim: 'rgba(255, 255, 255, 0.12)',
     dockShadow: 'rgba(0, 0, 0, 0.78)',
     starStroke: 'rgba(232, 212, 168, 0.85)',
-    starFill: 'rgba(216, 184, 120, 0.20)',
+    starFill: 'rgba(94, 168, 255, 0.20)',
     centerBg: '#10131b',
-    medallion: '#d8b878',
+    medallion: '#5ea8ff',
     medallionDark: '#8b6e38',
     focusRing: '#f6efe0',
     captureRing: '#ff5d55',
@@ -49,7 +49,7 @@ const THEMES = {
     frameInner: '#f4efe4',
     frameBevelHi: 'rgba(255, 255, 255, 0.95)',
     frameBevelLo: 'rgba(35, 28, 18, 0.16)',
-    brassLine: 'rgba(166, 124, 55, 0.34)',
+    brassLine: 'rgba(37, 99, 235, 0.34)',
     well: '#e5dfd1',
     tileTop: '#ffffff',
     tileBot: '#f8f4eb',
@@ -59,15 +59,15 @@ const THEMES = {
     tileLine: 'rgba(42, 34, 24, 0.13)',
     safeTileTop: '#faf3e4',
     safeTileBot: '#f1e6cf',
-    safeTileBorder: 'rgba(166, 124, 55, 0.42)',
+    safeTileBorder: 'rgba(37, 99, 235, 0.42)',
     yardInner: '#fdfcf8',
     dockTop: '#e3dccd',
     dockRim: 'rgba(42, 34, 24, 0.15)',
     dockShadow: 'rgba(42, 34, 24, 0.2)',
     starStroke: 'rgba(130, 96, 40, 0.82)',
-    starFill: 'rgba(166, 124, 55, 0.20)',
+    starFill: 'rgba(37, 99, 235, 0.20)',
     centerBg: '#fcfaf4',
-    medallion: '#a67c37',
+    medallion: '#2563eb',
     medallionDark: '#785722',
     focusRing: '#1b1814',
     captureRing: '#dc3b34',
@@ -116,7 +116,7 @@ export function renderDieSvg(value, { highlight = false } = {}) {
     .map(([x, y]) => {
       const r = value === 1 ? 3.2 : 2.25;
       const accent = value === 1 || (value === 6 && highlight);
-      const fill = accent ? 'var(--gold, var(--accent, #d8b878))' : 'currentColor';
+      const fill = accent ? 'var(--gold, var(--accent, #5ea8ff))' : 'currentColor';
       return `<circle cx="${x}" cy="${y + 0.4}" r="${r}" fill="rgba(0,0,0,0.22)"/><circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
     })
     .join('');
@@ -336,7 +336,7 @@ export function createLudoBoard2D(container, { onPawnClick, onCenterClick } = {}
         onHopStep: opts.onHopStep || null,
         finishCol: points[points.length - 1][0],
         finishRow: points[points.length - 1][1],
-        finishColor: COLORS[m.colorIdx]?.css || '#d8b878',
+        finishColor: COLORS[m.colorIdx]?.css || '#5ea8ff',
         capturedOrGoal: Boolean(m.capturesCount > 0 || m.reachedGoal),
       };
     }

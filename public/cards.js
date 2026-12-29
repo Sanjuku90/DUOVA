@@ -6,7 +6,7 @@ const RELATIONS = {
     piggyLabel: 'Tirelire projet',
     datesLabel: 'Retrouvailles',
     emoji: '♥',
-    accent: '#c89b4b',
+    accent: '#3b82f6',
     levels: ['Étincelle', 'Complices', 'Fusion', 'Inséparables']
   },
   potes: {
