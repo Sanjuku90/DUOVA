@@ -7925,6 +7925,51 @@ window.DUOVA_FEATS?.init?.({
    return {id:p.id,name:p.id===me?(name||'Toi'):(p.name||'Ami'),color:col.hex,img,online};
   });
  },
+ getWatchMessages:()=>{
+  if(!G)return [];
+  const members=new Map((Array.isArray(G.players)?G.players:[]).map(p=>{
+   const prof=p.id===me?MY_PROFILE:(playerProfile(G,p.id)||null);
+   const col=PROF_COLORS[prof?.color||'violet']||PROF_COLORS.violet;
+   const img=prof?.img?safeMediaSrc(prof.img,'img'):'';
+   return [p.id,{name:p.id===me?(name||'Toi'):(p.name||'Ami'),color:col.hex,img}];
+  }));
+  const rawMsgs=Array.isArray(G.msgs)?G.msgs:[];
+  const pending=PENDING_OUTBOX.filter(x=>x.room===room&&x.msg).map(x=>x.msg);
+  const seen=new Set(rawMsgs.map(m=>m.id));
+  const combined=[...rawMsgs,...pending.filter(m=>!seen.has(m.id))];
+  return combined.filter(m=>m&&m.k==='m').slice(-40).map(m=>{
+   const info=members.get(m.by)||{name:m.by===me?(name||'Toi'):'Ami',color:'#a78bfa',img:''};
+   const mediaKind=m.sticker?'sticker':m.img?'img':m.video?'video':m.audio?'audio':'text';
+   return {
+    id:String(m.id||''),
+    by:String(m.by||''),
+    isMe:m.by===me,
+    name:info.name,
+    color:info.color,
+    img:info.img,
+    ts:Number(m.ts)||0,
+    text:String(m.t||''),
+    sticker:m.sticker?safeMediaSrc(m.sticker,'img'):'',
+    mediaKind,
+   };
+  });
+ },
+ async sendWatchChat(text){
+  const raw=String(text||'').trim().slice(0,500);
+  if(!raw||!room||!G)return false;
+  const targetRoom=room,mid=makeMsgId();
+  const draft={id:mid,k:'m',by:me,ts:Date.now(),t:raw};
+  PENDING_OUTBOX.push({room:targetRoom,msg:draft});
+  window.DUOVA_FEATS?.onState?.(G,targetRoom);
+  let r=null;
+  try{
+   r=await mut(g=>{post(g,{...draft});credit(g,me)},targetRoom);
+  }finally{
+   PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==mid);
+   window.DUOVA_FEATS?.onState?.(G,targetRoom);
+  }
+  return Boolean(r);
+ },
  authHeaders:jt=>authHeaders(jt),
  toast:m=>toast(m),
  mutateRoom:(fn,kOverride)=>mut(fn,room,'',kOverride||''),
