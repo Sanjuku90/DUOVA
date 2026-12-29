@@ -7523,7 +7523,7 @@ function chat(){
    const senderHdr=grp&&m.by!==me&&!samePrev&&senderObj?`<span class="msender" style="color:${senderColor(g,m.by)}">${esc(senderObj.name)}</span>`:'';
    if(m.sticker){
     const stkSrc=typeof m.sticker==='string'&&(m.sticker.startsWith('data:image/svg+xml;base64,')||m.sticker.startsWith('data:image/webp;base64,')||m.sticker.startsWith('data:image/png;base64,')||m.sticker.startsWith('data:image/gif;base64,')||/^\/sticker-packs\/[a-z0-9_-]{2,48}\/[a-zA-Z0-9._-]{1,40}\.(?:webp|png|gif|jpe?g)$/.test(m.sticker))?m.sticker:'';
-    bodyHtml=stkSrc?`<img class="msg-sticker" src="${esc(stkSrc)}" alt="${esc(m.t||'Sticker')}" loading="lazy">`:esc(m.t||'Sticker');
+    bodyHtml=stkSrc?`<img class="msg-sticker" data-stk-id="${esc(m.id)}" src="${esc(stkSrc)}" alt="${esc(m.t||'Sticker')}" width="138" height="138" decoding="sync" draggable="false">`:esc(m.t||'Sticker');
     overlayTime=true;
    }
    h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}${newCls}${sendCls}">${senderHdr}<div class="b ${m.by===me?'me':'th'}${m.sticker?' is-sticker':''}"${selAttr}>${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${m.sticker?'':BTAIL}</div>${m._sending?'':renderReacts(m,starred)}</div>`;
@@ -7698,9 +7698,17 @@ function chat(){
  }else UNREAD_BELOW=0;
  LAST_MSG_COUNT=dispMsgs.length;
  if(th.dataset.sig!==h){
+  const liveStks=new Map();
+  th.querySelectorAll('img.msg-sticker[data-stk-id]').forEach(el=>{if(el.complete&&el.naturalWidth>0)liveStks.set(el.dataset.stkId,el)});
   th.dataset.sig=h;
   th.innerHTML=h;
-  th.querySelectorAll('img').forEach(i=>i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()});
+  if(liveStks.size){
+   th.querySelectorAll('img.msg-sticker[data-stk-id]').forEach(el=>{
+    const prev=liveStks.get(el.dataset.stkId);
+    if(prev&&prev.getAttribute('src')===el.getAttribute('src'))el.replaceWith(prev);
+   });
+  }
+  th.querySelectorAll('img').forEach(i=>{if(!i.complete)i.onload=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()}});
   th.querySelectorAll('video').forEach(v=>v.onloadedmetadata=()=>{if(nb)th.scrollTop=th.scrollHeight;updateScrollBtn()});
   if(nb)th.scrollTop=th.scrollHeight;
  }

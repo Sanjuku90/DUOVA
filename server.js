@@ -195,6 +195,10 @@ app.use(
         res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
       } else if (filePath.endsWith('sw.js') || filePath.endsWith('.css') || filePath.endsWith('.js')) {
         res.setHeader('Cache-Control', 'no-cache');
+      } else if (filePath.includes(`${path.sep}sticker-packs${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      } else if (filePath.includes(`${path.sep}banners${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=86400');
       }
     },
   })

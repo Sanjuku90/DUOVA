@@ -471,6 +471,8 @@
     rate: 1,
     time: 0,
     duration: 0,
+    portrait: false,
+    aspect: 0,
     reactions: [],
     suppress: false,
     suppressUntil: 0,
@@ -623,6 +625,8 @@
     wp.playing = false;
     wp.time = 0;
     wp.duration = 0;
+    wp.portrait = false;
+    wp.aspect = 0;
     wp.minimized = false;
     wp.uploading = 'Chiffrement…';
     wp.uploadPct = 10;
@@ -698,6 +702,8 @@
     wp.playing = Boolean(msg.playing);
     wp.time = Number(msg.time) || 0;
     wp.duration = 0;
+    wp.portrait = false;
+    wp.aspect = 0;
     wp.loadingRemote = true;
     renderWatchOverlay();
 
@@ -846,6 +852,14 @@
     const cntEl = document.getElementById('wp-hall-msgcount');
     if (cntEl) cntEl.textContent = msgs.length > 0 ? String(msgs.length) : '';
     if (!listEl) return;
+    const sig = msgs.length
+      ? msgs.map((m) => `${m.id}|${m.ts}|${m.mediaKind}|${m.sticker ? m.sticker.length : 0}|${m.text}`).join('§')
+      : '__empty__';
+    if (listEl.dataset.sig === sig) return;
+    const liveStks = new Map();
+    listEl.querySelectorAll('img.wp-hmsg-stk[data-stk-id]').forEach((el) => {
+      if (el.complete && el.naturalWidth > 0) liveStks.set(el.dataset.stkId, el);
+    });
     const nearBottom = (listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight) < 84 || !listEl.dataset.seeded;
     if (!msgs.length) {
       listEl.innerHTML = `<div class="wp-hall-empty"><span class="wp-hall-empty-ico">${WP_ICO.chat}</span><b>Le salon est calme</b><span>Envoie le premier message pour lancer la discussion.</span></div>`;
@@ -858,7 +872,7 @@
           : `<span class="wp-hmsg-av" style="${avStyle}">${ini}</span>`;
         let bodyHtml = '';
         if (m.mediaKind === 'sticker' && m.sticker) {
-          bodyHtml = `<img class="wp-hmsg-stk" src="${esc(m.sticker)}" alt="${esc(m.text || 'Sticker')}">`;
+          bodyHtml = `<img class="wp-hmsg-stk" data-stk-id="${esc(m.id)}" src="${esc(m.sticker)}" alt="${esc(m.text || 'Sticker')}" width="64" height="64" decoding="sync" draggable="false">`;
         } else if (m.mediaKind === 'img') {
           bodyHtml = `<span class="wp-hmsg-txt">${m.text ? esc(m.text) : '📷 Photo'}</span>`;
         } else if (m.mediaKind === 'video') {
@@ -870,10 +884,21 @@
         }
         return `<div class="wp-hmsg">${avHtml}<div class="wp-hmsg-b"><div class="wp-hmsg-meta"><b style="color:${esc(m.color || '#f5f5f7')}">${esc(m.name)}</b><span>${fmtWpMsgTime(m.ts)}</span></div>${bodyHtml}</div></div>`;
       }).join('');
+      if (liveStks.size) {
+        listEl.querySelectorAll('img.wp-hmsg-stk[data-stk-id]').forEach((el) => {
+          const prev = liveStks.get(el.dataset.stkId);
+          if (prev && prev.getAttribute('src') === el.getAttribute('src')) el.replaceWith(prev);
+        });
+      }
     }
+    listEl.dataset.sig = sig;
     listEl.dataset.seeded = '1';
     if (nearBottom) {
-      requestAnimationFrame(() => { listEl.scrollTop = listEl.scrollHeight; });
+      const stickToBottom = () => { listEl.scrollTop = listEl.scrollHeight; };
+      requestAnimationFrame(stickToBottom);
+      listEl.querySelectorAll('img.wp-hmsg-stk').forEach((img) => {
+        if (!img.complete) img.addEventListener('load', stickToBottom, { once: true });
+      });
     }
   }
 
@@ -1060,6 +1085,45 @@
     } catch {}
   }
 
+  function syncWpTitleMarquee() {
+    requestAnimationFrame(() => {
+      const meta = document.querySelector('#duova-wp-box .wp-hall-vmeta');
+      const track = meta?.querySelector('.wp-now-track');
+      const titleEl = document.getElementById('wp-hall-vtitle');
+      if (!meta || !track || !titleEl) return;
+      meta.classList.toggle('is-playing', Boolean(wp.playing && !wp.ytNeedTap));
+      const overflow = Math.max(0, titleEl.scrollWidth - track.clientWidth);
+      if (overflow > 8) {
+        const dist = overflow + 18;
+        const dur = Math.max(6, Math.min(18, Math.round(dist / 22)));
+        titleEl.style.setProperty('--wp-dx', `-${dist}px`);
+        titleEl.style.setProperty('--wp-tdur', `${dur}s`);
+        meta.classList.add('is-marquee');
+      } else {
+        titleEl.style.removeProperty('--wp-dx');
+        titleEl.style.removeProperty('--wp-tdur');
+        meta.classList.remove('is-marquee');
+      }
+    });
+  }
+
+  function applyWpStageAspect(media) {
+    const box = document.getElementById('duova-wp-box');
+    const stage = box?.querySelector('.wp-stage');
+    if (media && media.videoWidth > 0 && media.videoHeight > 0) {
+      const ratio = media.videoWidth / media.videoHeight;
+      wp.portrait = ratio < 0.88;
+      wp.aspect = Math.max(0.48, Math.min(2.2, ratio));
+    }
+    const isPortrait = Boolean(wp.portrait && wp.kind !== 'audio');
+    const ar = wp.aspect > 0 ? wp.aspect : (isPortrait ? 9 / 16 : 16 / 9);
+    if (stage) {
+      stage.classList.toggle('is-portrait', isPortrait);
+      stage.style.setProperty('--wp-ar', ar.toFixed(4));
+    }
+    box?.classList.toggle('is-portrait-stage', isPortrait);
+  }
+
   function updateWpHeaderMeta() {
     const stageTitle = wp.title || (wp.kind === 'youtube' ? 'YouTube' : wp.kind === 'audio' ? 'Audio' : wp.kind === 'video' ? 'Vidéo' : 'Watch Party');
     const titleEl = document.getElementById('wp-title');
@@ -1072,6 +1136,7 @@
     if (extEl && wp.kind === 'youtube' && wp.embedId) {
       extEl.href = `https://www.youtube.com/watch?v=${encodeURIComponent(wp.embedId)}`;
     }
+    syncWpTitleMarquee();
   }
 
   window.addEventListener('message', (ev) => {
@@ -1212,15 +1277,17 @@
     const host = u.hostname.toLowerCase().replace(/^(www|m)\./, '');
     if (host === 'youtube.com' || host === 'youtu.be' || host === 'youtube-nocookie.com') {
       let id = '';
+      let isShorts = false;
       if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
       else if (u.pathname.startsWith('/embed/')) id = u.pathname.split('/')[2] || '';
-      else if (u.pathname.startsWith('/shorts/')) id = u.pathname.split('/')[2] || '';
+      else if (u.pathname.startsWith('/shorts/')) { id = u.pathname.split('/')[2] || ''; isShorts = true; }
       else if (u.pathname.startsWith('/live/')) id = u.pathname.split('/')[2] || '';
       else id = u.searchParams.get('v') || '';
       if (YT_ID_RE.test(id)) {
         return {
           kind: 'youtube',
           embedId: id,
+          portrait: isShorts,
           url: buildYtEmbedUrl(id),
         };
       }
@@ -1359,6 +1426,8 @@
       wp.time = t;
       wp.ytPrevTime = t;
       wp.duration = 0;
+      wp.portrait = Boolean(parsed.portrait);
+      wp.aspect = parsed.portrait ? (9 / 16) : 0;
       wp.ytStarted = false;
       wp.ytNeedTap = false;
       wp.settingsOpen = false;
@@ -1392,6 +1461,8 @@
       wp.uploadPct = 0;
       wp.playing = false;
       wp.duration = 0;
+      wp.portrait = false;
+      wp.aspect = 0;
       wp.time = 0;
       wp.ytPrevTime = 0;
       wp.pendingYtStart = 0;
@@ -1454,6 +1525,8 @@
     if (dot) dot.classList.toggle('on', Boolean(wp.playing && !wp.ytNeedTap));
     const hallDot = document.getElementById('wp-hall-dot');
     if (hallDot) hallDot.classList.toggle('on', Boolean(wp.playing && !wp.ytNeedTap));
+    const hallMetaEl = document.querySelector('#duova-wp-box .wp-hall-vmeta');
+    if (hallMetaEl) hallMetaEl.classList.toggle('is-playing', Boolean(wp.playing && !wp.ytNeedTap));
     const pp = document.getElementById('wp-playbtn');
     if (pp) {
       const targetIco = wp.playing ? WP_ICO.pause : WP_ICO.play;
@@ -1550,6 +1623,8 @@
     wp.ytNeedTap = false;
     wp.settingsOpen = false;
     wp.duration = 0;
+    wp.portrait = Boolean(parsed.portrait);
+    wp.aspect = parsed.portrait ? (9 / 16) : 0;
     wp.minimized = false;
     ensureWpTimers();
     sendSignal('watch', { action: 'load', url: parsed.url, title: wp.title, playing: false, time: 0 });
@@ -1569,7 +1644,9 @@
       document.body.appendChild(box);
     }
 
-    box.className = `wp-dock${wp.dockBottom ? ' is-bottom' : ''}${wp.minimized ? ' is-min' : ''}${wp.hall ? ' is-hall' : ''}${wp.landscape ? ' is-landscape' : ''}${!wp.hudVisible && wp.landscape ? ' is-hud-hidden' : ''}${!wp.hallChatOpen ? ' is-chat-collapsed' : ''}`;
+    const isPortraitNow = Boolean(wp.portrait && wp.kind !== 'audio');
+    const stageArStyle = ` style="--wp-ar:${(wp.aspect > 0 ? wp.aspect : (isPortraitNow ? 9 / 16 : 16 / 9)).toFixed(4)}"`;
+    box.className = `wp-dock${wp.dockBottom ? ' is-bottom' : ''}${wp.minimized ? ' is-min' : ''}${wp.hall ? ' is-hall' : ''}${wp.landscape ? ' is-landscape' : ''}${!wp.hudVisible && wp.landscape ? ' is-hud-hidden' : ''}${!wp.hallChatOpen ? ' is-chat-collapsed' : ''}${isPortraitNow ? ' is-portrait-stage' : ''}`;
     const stageTitle = wp.title || (wp.kind === 'youtube' ? 'YouTube' : wp.kind === 'audio' ? 'Audio' : wp.kind === 'video' ? 'Vidéo' : 'Watch Party');
     const hallCount = Math.max(1, getActiveWpViewers().length);
     const headerHtml = `<div class="wp-hd"><button type="button" class="wp-hd-expand" data-fx="wp-expand"><span class="wp-dot${wp.playing ? ' on' : ''}" id="wp-live-dot"></span><span class="wp-hd-txt"><span class="wp-hd-top"><b id="wp-title">${esc(wp.url ? stageTitle : 'Watch Party')}</b><span class="wp-lock-ico" title="Chiffré de bout en bout">${WP_ICO.lock}</span></span><span class="wp-viewers" id="wp-viewers"></span><span class="wp-mini-st" id="wp-mini-st">${esc(wp.uploading || (wp.playing ? 'En lecture' : 'En pause'))}</span></span></button>${wp.url ? `<button type="button" class="wp-ibtn wp-mini-play" data-fx="wp-toggle" aria-label="${wp.playing ? 'Pause' : 'Lecture'}">${wp.playing ? WP_ICO.pause : WP_ICO.play}</button>` : ''}<button type="button" class="wp-ibtn wp-hide-min" data-fx="wp-hall-toggle" title="Ouvrir la grande salle" aria-label="Grande salle">${WP_ICO.clapper}</button><button type="button" class="wp-ibtn wp-hide-min" data-fx="wp-min" title="Réduire (garder le chat)" aria-label="Réduire">${WP_ICO.min}</button><button type="button" class="wp-ibtn" data-fx="wp-close" title="Fermer" aria-label="Fermer">${WP_ICO.close}</button></div>`;
@@ -1577,7 +1654,7 @@
       ? `<button type="button" class="wp-hall-circle wp-hall-more${wp.settingsOpen ? ' is-on' : ''}" data-fx="wp-settings" title="Paramètres" aria-label="Paramètres">${WP_ICO.more}</button>`
       : `<button type="button" class="wp-hall-circle wp-hall-more" data-fx="wp-close" title="Fermer" aria-label="Fermer">${WP_ICO.close}</button>`;
     const hallHeaderHtml = `<div class="wp-hall-hd"><button type="button" class="wp-hall-circle" data-fx="wp-hall-toggle" title="Retour au mini lecteur" aria-label="Retour">${WP_ICO.back}</button><div class="wp-hall-brand"><span class="wp-hall-logo">${WP_ICO.brand}</span><b>DUOVA</b></div><div class="wp-hall-right"><span class="wp-hall-live"><span class="wp-dot${wp.playing && !wp.ytNeedTap ? ' on' : ''}" id="wp-hall-dot"></span><span class="wp-hall-avs" id="wp-hall-avs"></span><span class="wp-hall-live-txt">En direct</span><em id="wp-hall-count">${hallCount}</em></span>${hallRightBtn}</div></div>`;
-    const hallMetaHtml = `<div class="wp-hall-vmeta"${wp.url ? '' : ' hidden'}><span class="wp-lock-ico" title="Chiffré de bout en bout">${WP_ICO.lock}</span><span id="wp-hall-vtitle">${esc(stageTitle)}</span></div>`;
+    const hallMetaHtml = `<div class="wp-hall-vmeta${wp.playing && !wp.ytNeedTap ? ' is-playing' : ''}"${wp.url ? '' : ' hidden'}><span class="wp-now-eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="wp-now-track"><span id="wp-hall-vtitle">${esc(stageTitle)}</span></span><span class="wp-lock-ico" title="Chiffré de bout en bout">${WP_ICO.lock}</span></div>`;
 
     const uploadBarHtml = `<div class="wp-up-wrap" id="wp-up-wrap"${wp.uploading ? '' : ' hidden'}><div class="wp-up-track"><div class="wp-up-bar" id="wp-prog-bar" style="width:${wp.uploadPct || 0}%"></div></div></div>`;
 
@@ -1607,10 +1684,10 @@
             </div>
           </div>`
         : wp.kind === 'youtube'
-          ? `<div class="wp-stage is-yt${!wp.playing ? ' is-paused' : ''}${wp.ytNeedTap ? ' is-passthrough' : ''}"><iframe id="wp-yt" src="${esc(wp.url)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>${shieldHtml}${hallFullBtn}${reactLayer}</div>`
+          ? `<div class="wp-stage is-yt${isPortraitNow ? ' is-portrait' : ''}${!wp.playing ? ' is-paused' : ''}${wp.ytNeedTap ? ' is-passthrough' : ''}"${stageArStyle}><iframe id="wp-yt" src="${esc(wp.url)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>${shieldHtml}${hallFullBtn}${reactLayer}</div>`
           : wp.kind === 'audio'
             ? `<div class="wp-stage is-audio"><div class="wp-eq${wp.playing ? ' on' : ''}" id="wp-eq"><span></span><span></span><span></span><span></span><span></span></div><div class="wp-audio-name">${esc(stageTitle)}</div><audio id="wp-media" src="${esc(wp.url)}" preload="metadata"></audio>${reactLayer}</div>`
-            : `<div class="wp-stage${!wp.playing ? ' is-paused' : ''}"><video id="wp-media" src="${esc(wp.url)}" playsinline preload="metadata"></video>${shieldHtml}${hallFullBtn}${reactLayer}</div>`;
+            : `<div class="wp-stage${isPortraitNow ? ' is-portrait' : ''}${!wp.playing ? ' is-paused' : ''}"${stageArStyle}><video id="wp-media" src="${esc(wp.url)}" playsinline preload="metadata"></video>${shieldHtml}${hallFullBtn}${reactLayer}</div>`;
 
     const maxSeek = wp.duration > 0 ? wp.duration : Math.max(100, wp.time || 0);
     const pctSeek = maxSeek > 0 ? Math.max(0, Math.min(100, (wp.time / maxSeek) * 100)) : 0;
@@ -1631,7 +1708,10 @@
 
     box.innerHTML = `${hallHeaderHtml}${headerHtml}${uploadBarHtml}${hallMetaHtml}${stageHtml}${controlsHtml}${hallChatHtml}`;
     renderWpViewers();
-    if (wp.hall) renderWpHallChat();
+    if (wp.hall) {
+      renderWpHallChat();
+      syncWpTitleMarquee();
+    }
 
     const media = document.getElementById('wp-media');
     if (media) {
@@ -1640,6 +1720,7 @@
       media.playbackRate = wp.rate;
       media.onloadedmetadata = () => {
         wp.duration = Number.isFinite(media.duration) ? media.duration : 0;
+        applyWpStageAspect(media);
         renderWatchStatus();
       };
       media.ontimeupdate = () => {
@@ -2545,12 +2626,16 @@
       b?.classList.toggle('is-hall', wp.hall);
       syncWpSettingsPop();
       renderWpViewers();
-      if (wp.hall) renderWpHallChat();
+      if (wp.hall) {
+        renderWpHallChat();
+        syncWpTitleMarquee();
+      }
     } else if (act === 'wp-hall-chat-toggle') {
       wp.hallChatOpen = !wp.hallChatOpen;
       document.getElementById('duova-wp-box')?.classList.toggle('is-chat-collapsed', !wp.hallChatOpen);
       const tgl = document.querySelector('#duova-wp-box [data-fx="wp-hall-chat-toggle"]');
       if (tgl) tgl.setAttribute('aria-expanded', wp.hallChatOpen ? 'true' : 'false');
+      syncWpTitleMarquee();
     } else if (act === 'wp-hall-send') {
       submitWpHallChat();
     } else if (act === 'wp-hall-stickers') {
@@ -2637,14 +2722,14 @@
       clearWpLocalMedia(true);
       stopWpTimers();
       try { screen.orientation?.unlock?.(); } catch {}
-      wp.open = false; wp.minimized = false; wp.hall = false; wp.hallMoreReacts = false; wp.landscape = false; wp.settingsOpen = false; wp.url = ''; wp.kind = ''; wp.title = ''; wp.embedId = ''; wp.loadingRemote = false; wp.uploading = ''; wp.uploadPct = 0; wp.playing = false; wp.duration = 0; wp.time = 0; wp.ytPrevTime = 0; wp.pendingYtStart = 0; wp.pendingYtPlay = false; wp.ytStarted = false; wp.ytNeedTap = false;
+      wp.open = false; wp.minimized = false; wp.hall = false; wp.hallMoreReacts = false; wp.landscape = false; wp.settingsOpen = false; wp.url = ''; wp.kind = ''; wp.title = ''; wp.embedId = ''; wp.loadingRemote = false; wp.uploading = ''; wp.uploadPct = 0; wp.playing = false; wp.duration = 0; wp.portrait = false; wp.aspect = 0; wp.time = 0; wp.ytPrevTime = 0; wp.pendingYtStart = 0; wp.pendingYtPlay = false; wp.ytStarted = false; wp.ytNeedTap = false;
       wp.viewers.clear();
       sendSignal('watch', { action: 'leave' });
       renderWatchOverlay();
     } else if (act === 'wp-change') {
       clearWpLocalMedia(true);
       try { screen.orientation?.unlock?.(); } catch {}
-      wp.landscape = false; wp.settingsOpen = false; wp.hallMoreReacts = false; wp.url = ''; wp.kind = ''; wp.title = ''; wp.embedId = ''; wp.loadingRemote = false; wp.uploading = ''; wp.uploadPct = 0; wp.playing = false; wp.duration = 0; wp.time = 0; wp.ytPrevTime = 0; wp.pendingYtStart = 0; wp.pendingYtPlay = false; wp.ytStarted = false; wp.ytNeedTap = false;
+      wp.landscape = false; wp.settingsOpen = false; wp.hallMoreReacts = false; wp.url = ''; wp.kind = ''; wp.title = ''; wp.embedId = ''; wp.loadingRemote = false; wp.uploading = ''; wp.uploadPct = 0; wp.playing = false; wp.duration = 0; wp.portrait = false; wp.aspect = 0; wp.time = 0; wp.ytPrevTime = 0; wp.pendingYtStart = 0; wp.pendingYtPlay = false; wp.ytStarted = false; wp.ytNeedTap = false;
       renderWatchOverlay();
     } else if (act === 'wp-sync-req') {
       wp.settingsOpen = false;

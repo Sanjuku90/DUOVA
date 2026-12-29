@@ -10520,7 +10520,7 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 
 /* ── Stickers dans le fil de discussion ── */
 .b.is-sticker{background:transparent!important;box-shadow:none!important;border:none!important;padding:2px!important}
-.msg-sticker{width:138px;height:138px;object-fit:contain;display:block;filter:drop-shadow(0 6px 14px rgba(0,0,0,.18));transition:transform .16s ease}
+.msg-sticker{width:138px;height:138px;object-fit:contain;display:block;filter:drop-shadow(0 6px 14px rgba(0,0,0,.18));transform:translateZ(0);-webkit-backface-visibility:hidden;backface-visibility:hidden;transition:transform .16s ease}
 .msg-sticker:active{transform:scale(.94)}
 
 /* ── Modales génériques (Stickers / Diagnostic) ── */
@@ -10620,8 +10620,10 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 .wp-empty-dot{color:rgba(235,235,245,.36);font-size:13px;line-height:1}
 
 .wp-stage{position:relative;width:100%;aspect-ratio:16/9;background:#000;overflow:hidden}
+.wp-stage.is-portrait{aspect-ratio:var(--wp-ar,9/16);width:auto;max-width:100%;max-height:280px;margin:0 auto;border-radius:14px}
 .wp-stage iframe,.wp-stage video{width:100%;height:100%;border:0;display:block;background:#000;object-fit:contain}
 .wp-stage.is-yt iframe{position:absolute;top:50%;left:50%;width:100%;height:calc(100% + 280px);transform:translate(-50%,-50%);pointer-events:none}
+.wp-stage.is-yt.is-portrait iframe{top:0;left:0;width:100%;height:100%;transform:none}
 .wp-stage.is-yt.is-passthrough iframe{pointer-events:auto}
 .wp-shield{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;cursor:pointer;background:transparent;transition:background .22s ease;touch-action:manipulation}
 .wp-shield.is-paused{background:rgba(4,5,8,.36)}
@@ -10718,7 +10720,7 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 .wp-dock.is-hall:not(.is-landscape){position:fixed;inset:0;top:0;left:0;right:0;bottom:0;transform:none;width:100%;height:100dvh;max-width:100%;max-height:none;border-radius:0;border:0;box-shadow:none;z-index:1120;animation:wpHallIn .28s var(--ease,cubic-bezier(.16,1,.3,1));background:radial-gradient(ellipse 96% 44% at 50% -8%,rgba(232,199,130,.19),rgba(196,154,84,.055) 42%,transparent 72%),radial-gradient(ellipse 70% 30% at 14% 26%,rgba(216,184,120,.06),transparent 60%),radial-gradient(ellipse 78% 36% at 50% 106%,rgba(216,184,120,.09),transparent 64%),#050507;overflow:hidden;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);box-sizing:border-box}
 @keyframes wpHallIn{from{opacity:0;transform:scale(.982)}to{opacity:1;transform:scale(1)}}
 .wp-dock.is-hall:not(.is-landscape) .wp-hd{display:none}
-.wp-dock.is-hall:not(.is-landscape) .wp-hall-hd{display:flex;align-items:center;gap:10px;padding:10px 14px 6px;min-height:56px;width:100%;min-width:0;box-sizing:border-box;flex:0 0 auto;background:transparent}
+.wp-dock.is-hall:not(.is-landscape) .wp-hall-hd{display:flex;align-items:center;gap:10px;padding:6px 12px 2px;min-height:46px;width:100%;min-width:0;box-sizing:border-box;flex:0 0 auto;background:transparent}
 .wp-hall-circle{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.045));backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);color:#f5f5f7;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 20px -6px rgba(0,0,0,.55);transition:background .16s,border-color .16s,color .16s,transform .16s var(--spring,cubic-bezier(.22,1.22,.36,1))}
 .wp-hall-circle:hover{background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.08));border-color:rgba(255,255,255,.24)}
 .wp-hall-circle.is-on{background:linear-gradient(180deg,rgba(232,199,130,.28),rgba(200,162,88,.14));border-color:rgba(232,199,130,.5);color:#f3dca4}
@@ -10740,18 +10742,34 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 .wp-hall-live em{font-style:normal;font-variant-numeric:tabular-nums;color:#f3dca4;font-weight:700;padding-left:2px}
 @media (max-width: 390px){.wp-hall-live-txt{display:none}}
 
-.wp-dock.is-hall:not(.is-landscape) .wp-hall-vmeta{display:flex;align-items:center;gap:6px;width:calc(100% - 28px);max-width:100%;margin:2px 14px 5px;font-size:12px;font-weight:600;color:rgba(245,245,247,.72);letter-spacing:.005em;flex:0 0 auto;min-width:0}
+.wp-dock.is-hall:not(.is-landscape) .wp-hall-vmeta{display:flex;align-items:center;gap:8px;width:fit-content;max-width:calc(100% - 28px);min-width:0;height:30px;margin:2px 14px 7px;padding:0 11px 0 9px;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.03));border:1px solid rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.1);font-size:12.5px;font-weight:700;color:#f5f5f7;letter-spacing:-.01em;flex:0 0 auto;box-sizing:border-box;align-self:center}
 .wp-dock.is-hall:not(.is-landscape) .wp-hall-vmeta[hidden]{display:none}
-.wp-dock.is-hall:not(.is-landscape) .wp-hall-vmeta .wp-lock-ico{color:rgba(216,184,120,.82);display:inline-flex}
-.wp-dock.is-hall:not(.is-landscape) .wp-hall-vmeta > span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wp-dock.is-hall:not(.is-landscape) .wp-hall-vmeta .wp-lock-ico{color:rgba(232,199,130,.72);display:inline-flex;flex:0 0 auto}
+.wp-now-eq{display:inline-flex;align-items:flex-end;gap:2px;height:12px;flex:0 0 auto}
+.wp-now-eq i{display:block;width:2.5px;height:4px;border-radius:999px;background:rgba(232,199,130,.6);font-style:normal;transition:height .2s ease}
+.wp-now-eq i:nth-child(2){height:7px}
+.wp-now-eq i:nth-child(3){height:5px}
+.wp-hall-vmeta.is-playing .wp-now-eq i{background:linear-gradient(180deg,#fae6b8,#d8b878);animation:wpNowEq .78s ease-in-out infinite alternate}
+.wp-hall-vmeta.is-playing .wp-now-eq i:nth-child(2){animation-delay:.22s}
+.wp-hall-vmeta.is-playing .wp-now-eq i:nth-child(3){animation-delay:.44s}
+@keyframes wpNowEq{0%{height:3px}50%{height:11px}100%{height:5px}}
+.wp-now-track{display:block;flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap}
+.wp-hall-vmeta.is-marquee .wp-now-track{-webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 10px,#000 calc(100% - 14px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0%,#000 10px,#000 calc(100% - 14px),transparent 100%)}
+#wp-hall-vtitle{display:inline-block;white-space:nowrap;will-change:transform}
+.wp-hall-vmeta.is-marquee #wp-hall-vtitle{padding-right:6px;animation:wpTitleSlide var(--wp-tdur,9s) ease-in-out infinite alternate}
+.wp-hall-vmeta.is-marquee:not(.is-playing) #wp-hall-vtitle{animation-play-state:paused}
+@keyframes wpTitleSlide{0%,16%{transform:translateX(0)}84%,100%{transform:translateX(var(--wp-dx,0px))}}
 
 .wp-dock.is-hall:not(.is-landscape) .wp-empty{width:calc(100% - 24px);max-width:400px;align-self:center;margin:8px 12px 12px;padding:12px 4px;box-sizing:border-box;background:none;border:none;box-shadow:none;flex:0 0 auto}
 .wp-dock.is-hall.is-chat-collapsed:not(.is-landscape) .wp-empty{margin:auto 12px;padding:16px 4px}
 
-.wp-dock.is-hall:not(.is-landscape) .wp-stage{flex:0 0 auto;width:calc(100% - 24px);margin:0 12px;border-radius:22px 22px 0 0;background:#000;box-shadow:0 0 0 1px rgba(255,255,255,.11),0 -12px 46px -10px rgba(216,184,120,.16)}
-.wp-dock.is-hall.is-chat-collapsed:not(.is-landscape) .wp-stage{margin-top:auto}
+.wp-dock.is-hall:not(.is-landscape) .wp-stage{flex:0 1 auto;width:calc(100% - 24px);max-height:clamp(142px,26dvh,220px);min-height:110px;margin:0 12px;border-radius:20px 20px 0 0;background:#000;box-shadow:0 0 0 1px rgba(255,255,255,.11),0 -12px 46px -10px rgba(216,184,120,.16)}
+.wp-dock.is-hall:not(.is-landscape) .wp-stage.is-portrait{aspect-ratio:var(--wp-ar,9/16);width:auto;height:clamp(192px,34dvh,280px);max-height:clamp(192px,34dvh,280px);max-width:calc(100% - 24px);min-height:160px;align-self:center;margin:0 auto 8px;border-radius:22px;box-shadow:0 0 0 1px rgba(255,255,255,.14),0 14px 40px -10px rgba(0,0,0,.78),0 0 36px -8px rgba(216,184,120,.2)}
+.wp-dock.is-hall.is-chat-collapsed:not(.is-landscape) .wp-stage{flex:0 0 auto;max-height:none;margin-top:auto}
+.wp-dock.is-hall.is-chat-collapsed:not(.is-landscape) .wp-stage.is-portrait{height:clamp(280px,54dvh,520px);max-height:clamp(280px,54dvh,520px);width:auto;max-width:calc(100% - 24px);margin:0 auto 10px}
 .wp-dock.is-hall.is-chat-collapsed:not(.is-landscape) .wp-hall-vmeta{margin-top:auto}
 .wp-dock.is-hall.is-chat-collapsed:not(.is-landscape) .wp-hall-vmeta:not([hidden]) + .wp-stage{margin-top:0}
+.wp-dock.is-hall.is-portrait-stage:not(.is-landscape) .wp-deck::before{border-radius:18px}
 .wp-dock.is-hall:not(.is-landscape) .wp-stage.is-audio{border-radius:22px 22px 0 0}
 .wp-dock.is-hall:not(.is-landscape) .wp-hall-fullbtn{position:absolute;top:11px;right:11px;z-index:6;width:36px;height:36px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(10,10,14,.56);backdrop-filter:blur(16px) saturate(160%);-webkit-backdrop-filter:blur(16px) saturate(160%);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 8px 20px rgba(0,0,0,.48);transition:background .15s,transform .16s var(--spring,cubic-bezier(.22,1.22,.36,1))}
 .wp-dock.is-hall:not(.is-landscape) .wp-hall-fullbtn:hover{background:rgba(16,16,22,.82)}
@@ -10759,26 +10777,26 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 .wp-dock.is-hall:not(.is-landscape) .wp-hall-fullbtn:focus-visible{outline:2px solid var(--gold,#d8b878);outline-offset:-2px}
 .wp-dock.is-hall:not(.is-landscape) .wp-hall-fullbtn svg{width:16px;height:16px}
 
-.wp-dock.is-hall:not(.is-landscape) .wp-deck{position:relative;width:calc(100% - 24px);margin:0 12px 10px;padding:0;background:transparent;border-radius:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:0 6px;flex:0 0 auto;box-sizing:border-box}
-.wp-dock.is-hall:not(.is-landscape) .wp-deck::before{content:'';position:absolute;top:0;left:0;right:0;height:50px;border-radius:0 0 22px 22px;background:linear-gradient(180deg,rgba(18,17,22,.97),rgba(10,10,14,.99));box-shadow:0 0 0 1px rgba(255,255,255,.11),0 22px 48px -12px rgba(0,0,0,.88),inset 0 1px 0 rgba(255,255,255,.06);pointer-events:none;z-index:0}
+.wp-dock.is-hall:not(.is-landscape) .wp-deck{position:relative;width:calc(100% - 24px);margin:0 12px 7px;padding:0;background:transparent;border-radius:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:0 6px;flex:0 0 auto;box-sizing:border-box}
+.wp-dock.is-hall:not(.is-landscape) .wp-deck::before{content:'';position:absolute;top:0;left:0;right:0;height:42px;border-radius:0 0 20px 20px;background:linear-gradient(180deg,rgba(18,17,22,.97),rgba(10,10,14,.99));box-shadow:0 0 0 1px rgba(255,255,255,.11),0 22px 48px -12px rgba(0,0,0,.88),inset 0 1px 0 rgba(255,255,255,.06);pointer-events:none;z-index:0}
 .wp-dock.is-chat-collapsed.is-hall:not(.is-landscape) .wp-deck{margin-bottom:auto}
 .wp-dock.is-hall:not(.is-landscape) .wp-ctrls,.wp-dock.is-hall:not(.is-landscape) .wp-transport,.wp-dock.is-hall:not(.is-landscape) .wp-tools{display:contents}
 .wp-dock.is-hall:not(.is-landscape) .wp-deck .wp-skip,.wp-dock.is-hall:not(.is-landscape) .wp-deck .wp-st,.wp-dock.is-hall:not(.is-landscape) .wp-deck #wp-rot-btn,.wp-dock.is-hall:not(.is-landscape) .wp-deck [data-fx="wp-settings"]{display:none}
-.wp-dock.is-hall:not(.is-landscape) .wp-play-fab{grid-column:1;grid-row:1;position:relative;z-index:1;width:38px;height:50px;margin-left:8px;background:transparent;color:#f7f7fa;box-shadow:none;border-radius:12px}
+.wp-dock.is-hall:not(.is-landscape) .wp-play-fab{grid-column:1;grid-row:1;position:relative;z-index:1;width:36px;height:42px;margin-left:6px;background:transparent;color:#f7f7fa;box-shadow:none;border-radius:10px}
 .wp-dock.is-hall:not(.is-landscape) .wp-play-fab:hover{background:rgba(255,255,255,.08)}
-.wp-dock.is-hall:not(.is-landscape) .wp-play-fab svg{width:20px;height:20px}
-.wp-dock.is-hall:not(.is-landscape) .wp-seek-row{grid-column:2;grid-row:1;position:relative;z-index:1;display:flex;align-items:center;gap:10px;padding:0;height:50px;min-width:0}
+.wp-dock.is-hall:not(.is-landscape) .wp-play-fab svg{width:19px;height:19px}
+.wp-dock.is-hall:not(.is-landscape) .wp-seek-row{grid-column:2;grid-row:1;position:relative;z-index:1;display:flex;align-items:center;gap:8px;padding:0;height:42px;min-width:0}
 .wp-dock.is-hall:not(.is-landscape) .wp-seek{flex:1;min-width:0;height:4px;background:linear-gradient(90deg,#b88e43 0%,#f3dca4 var(--wp-pct,0%),rgba(255,255,255,.18) var(--wp-pct,0%));box-shadow:0 0 12px rgba(232,199,130,.28)}
 .wp-dock.is-hall:not(.is-landscape) .wp-seek:hover,.wp-dock.is-hall:not(.is-landscape) .wp-seek:active{height:6px}
-.wp-dock.is-hall:not(.is-landscape) .wp-seek::-webkit-slider-thumb{width:14px;height:14px;background:#fffaf0;box-shadow:0 0 0 3px rgba(232,199,130,.55),0 2px 12px rgba(0,0,0,.72)}
-.wp-dock.is-hall:not(.is-landscape) .wp-seek::-moz-range-thumb{width:14px;height:14px;background:#fffaf0;box-shadow:0 0 0 3px rgba(232,199,130,.55)}
-.wp-dock.is-hall:not(.is-landscape) .wp-time{order:-1;font-size:11.5px;font-weight:600;color:rgba(245,245,247,.84);font-variant-numeric:tabular-nums;white-space:nowrap}
-.wp-dock.is-hall:not(.is-landscape) #wp-mutebtn{grid-column:3;grid-row:1;position:relative;z-index:1;width:38px;height:50px;margin-right:8px;border-radius:12px}
-.wp-dock.is-hall:not(.is-landscape) .wp-reacts{grid-column:1 / -1;justify-self:center;display:inline-flex;align-items:center;border:1px solid rgba(255,255,255,.13);margin:12px 0 0;padding:5px 10px;border-radius:999px;background:linear-gradient(180deg,rgba(32,30,38,.86),rgba(18,18,24,.92));backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:0 16px 34px -10px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.16);gap:2px}
-.wp-dock.is-hall:not(.is-landscape) .wp-reacts button{flex:0 0 auto;font-size:22px;padding:6px 8px;min-width:40px;min-height:40px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;transition:transform .16s var(--spring,cubic-bezier(.22,1.22,.36,1)),background .14s}
+.wp-dock.is-hall:not(.is-landscape) .wp-seek::-webkit-slider-thumb{width:13px;height:13px;background:#fffaf0;box-shadow:0 0 0 3px rgba(232,199,130,.55),0 2px 12px rgba(0,0,0,.72)}
+.wp-dock.is-hall:not(.is-landscape) .wp-seek::-moz-range-thumb{width:13px;height:13px;background:#fffaf0;box-shadow:0 0 0 3px rgba(232,199,130,.55)}
+.wp-dock.is-hall:not(.is-landscape) .wp-time{order:-1;font-size:11px;font-weight:600;color:rgba(245,245,247,.84);font-variant-numeric:tabular-nums;white-space:nowrap}
+.wp-dock.is-hall:not(.is-landscape) #wp-mutebtn{grid-column:3;grid-row:1;position:relative;z-index:1;width:36px;height:42px;margin-right:6px;border-radius:10px}
+.wp-dock.is-hall:not(.is-landscape) .wp-reacts{grid-column:1 / -1;justify-self:center;display:inline-flex;align-items:center;border:1px solid rgba(255,255,255,.13);margin:7px 0 0;padding:3px 8px;border-radius:999px;background:linear-gradient(180deg,rgba(32,30,38,.86),rgba(18,18,24,.92));backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:0 12px 28px -10px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.16);gap:2px}
+.wp-dock.is-hall:not(.is-landscape) .wp-reacts button{flex:0 0 auto;font-size:20px;padding:4px 7px;min-width:34px;min-height:34px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;transition:transform .16s var(--spring,cubic-bezier(.22,1.22,.36,1)),background .14s}
 .wp-dock.is-hall:not(.is-landscape) .wp-reacts button:hover{background:rgba(255,255,255,.1);transform:translateY(-2px)}
 .wp-dock.is-hall:not(.is-landscape) .wp-reacts button:active{transform:scale(1.42) translateY(-4px)}
-.wp-dock.is-hall:not(.is-landscape) .wp-react-extra-btn{display:none}
+.wp-dock.is-hall:not(.is-landscape) .wp-reacts button.wp-react-extra-btn{display:none}
 .wp-dock.is-hall:not(.is-landscape) .wp-react-sep{display:inline-block;width:1px;height:20px;background:rgba(255,255,255,.15);margin:0 5px;flex:0 0 auto}
 .wp-dock.is-hall:not(.is-landscape) .wp-react-plus{flex:0 0 34px!important;display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;min-width:34px!important;min-height:34px!important;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.08);color:#f5f5f7;padding:0;margin-left:2px}
 .wp-dock.is-hall:not(.is-landscape) .wp-react-plus:hover{background:rgba(232,199,130,.24);border-color:rgba(232,199,130,.4);color:#f3dca4;transform:none}
@@ -10792,9 +10810,9 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 .wp-dock.is-hall:not(.is-landscape) .wp-pop-chip.is-active{background:rgba(232,199,130,.2);color:#f3dca4}
 .wp-dock.is-hall:not(.is-landscape) .wp-pop-chip.is-active svg{color:#f3dca4}
 
-.wp-dock.is-hall:not(.is-landscape) .wp-hall-body{display:flex;flex-direction:column;gap:10px;flex:1 1 auto;min-height:0;padding:2px 12px calc(12px + env(safe-area-inset-bottom,0px));background:transparent;border-top:none;box-sizing:border-box}
-.wp-hall-chat{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border-radius:24px;border:1px solid rgba(255,255,255,.11);background:linear-gradient(180deg,rgba(26,25,32,.84),rgba(11,11,15,.95));backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);box-shadow:0 22px 48px -14px rgba(0,0,0,.84),inset 0 1px 0 rgba(255,255,255,.12);overflow:hidden}
-.wp-hall-chat-hd{display:flex;align-items:center;gap:10px;padding:0 16px;min-height:50px;width:100%;box-sizing:border-box;border:none;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.01));border-bottom:1px solid rgba(255,255,255,.07);color:#f7f7fa;font-size:14px;font-weight:700;letter-spacing:.005em;cursor:pointer;text-align:left;flex:0 0 auto;transition:background .15s}
+.wp-dock.is-hall:not(.is-landscape) .wp-hall-body{display:flex;flex-direction:column;gap:7px;flex:1 1 auto;min-height:0;padding:0 12px calc(8px + env(safe-area-inset-bottom,0px));background:transparent;border-top:none;box-sizing:border-box}
+.wp-hall-chat{flex:1 1 auto;min-height:110px;display:flex;flex-direction:column;border-radius:20px;border:1px solid rgba(255,255,255,.11);background:linear-gradient(180deg,rgba(26,25,32,.84),rgba(11,11,15,.95));backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);box-shadow:0 22px 48px -14px rgba(0,0,0,.84),inset 0 1px 0 rgba(255,255,255,.12);overflow:hidden}
+.wp-hall-chat-hd{display:flex;align-items:center;gap:9px;padding:0 14px;min-height:40px;width:100%;box-sizing:border-box;border:none;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.01));border-bottom:1px solid rgba(255,255,255,.07);color:#f7f7fa;font-size:13.5px;font-weight:700;letter-spacing:.005em;cursor:pointer;text-align:left;flex:0 0 auto;transition:background .15s}
 .wp-hall-chat-hd:hover{background:rgba(255,255,255,.06)}
 .wp-hall-chat-hd:focus-visible{outline:2px solid var(--gold,#d8b878);outline-offset:-2px}
 .wp-hall-chat-ico{display:inline-flex;color:#e8c782}
@@ -10805,36 +10823,36 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
 .wp-hall-chev{display:inline-flex;color:#e8c782;transition:transform .24s var(--ease,cubic-bezier(.16,1,.3,1))}
 .wp-hall-chev svg{width:18px;height:18px}
 .wp-dock.is-chat-collapsed.is-hall:not(.is-landscape) .wp-hall-body{flex:0 0 auto;margin-top:auto;padding-top:10px}
-.wp-dock.is-chat-collapsed .wp-hall-chat{flex:0 0 auto;border-radius:999px;background:linear-gradient(180deg,rgba(32,30,38,.9),rgba(18,18,24,.94));border-color:rgba(255,255,255,.14);box-shadow:0 16px 36px -8px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.16)}
+.wp-dock.is-chat-collapsed .wp-hall-chat{flex:0 0 auto;min-height:0;border-radius:999px;background:linear-gradient(180deg,rgba(32,30,38,.9),rgba(18,18,24,.94));border-color:rgba(255,255,255,.14);box-shadow:0 16px 36px -8px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.16)}
 .wp-dock.is-chat-collapsed .wp-hall-chat-hd{border-bottom:none;background:transparent;min-height:50px;padding:0 20px}
 .wp-dock.is-chat-collapsed .wp-hall-chev{transform:rotate(180deg)}
 .wp-dock.is-chat-collapsed .wp-hall-msgs,.wp-dock.is-chat-collapsed .wp-hall-compose{display:none}
-.wp-hall-msgs{flex:1 1 auto;min-height:0;overflow-y:auto;padding:16px 16px 14px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent;-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 18px,#000 100%);mask-image:linear-gradient(180deg,transparent 0%,#000 18px,#000 100%)}
-.wp-hall-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:rgba(235,235,245,.48);font-size:12.5px;text-align:center;margin:auto;padding:20px 16px;max-width:260px;line-height:1.45}
-.wp-hall-empty-ico{width:46px;height:46px;border-radius:16px;background:radial-gradient(circle at 30% 25%,rgba(232,199,130,.28),rgba(216,184,120,.08));border:1px solid rgba(232,199,130,.26);color:#f3dca4;display:inline-flex;align-items:center;justify-content:center;margin-bottom:4px;box-shadow:0 10px 26px -8px rgba(216,184,120,.32),inset 0 1px 0 rgba(255,255,255,.18)}
-.wp-hall-empty-ico svg{width:20px;height:20px}
-.wp-hall-empty b{color:#f5f5f7;font-size:14.5px;font-weight:700;letter-spacing:-.01em}
-.wp-hmsg{display:flex;align-items:flex-start;gap:11px;animation:wpMsgIn .18s var(--ease,cubic-bezier(.16,1,.3,1))}
+.wp-hall-msgs{flex:1 1 auto;min-height:0;overflow-y:auto;padding:10px 14px 10px;display:flex;flex-direction:column;gap:10px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent;-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 8px,#000 100%);mask-image:linear-gradient(180deg,transparent 0%,#000 8px,#000 100%)}
+.wp-hall-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:rgba(235,235,245,.48);font-size:12.5px;text-align:center;margin:auto;padding:14px 16px;max-width:260px;line-height:1.45}
+.wp-hall-empty-ico{width:42px;height:42px;border-radius:14px;background:radial-gradient(circle at 30% 25%,rgba(232,199,130,.28),rgba(216,184,120,.08));border:1px solid rgba(232,199,130,.26);color:#f3dca4;display:inline-flex;align-items:center;justify-content:center;margin-bottom:2px;box-shadow:0 10px 26px -8px rgba(216,184,120,.32),inset 0 1px 0 rgba(255,255,255,.18)}
+.wp-hall-empty-ico svg{width:19px;height:19px}
+.wp-hall-empty b{color:#f5f5f7;font-size:14px;font-weight:700;letter-spacing:-.01em}
+.wp-hmsg{display:flex;align-items:flex-start;gap:10px;animation:wpMsgIn .18s var(--ease,cubic-bezier(.16,1,.3,1))}
 @keyframes wpMsgIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
-.wp-hmsg-av{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:700;color:#fff;flex:0 0 auto;overflow:hidden;box-shadow:0 0 0 1.5px rgba(255,255,255,.16),0 4px 12px rgba(0,0,0,.4)}
+.wp-hmsg-av{width:30px;height:30px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;color:#fff;flex:0 0 auto;overflow:hidden;box-shadow:0 0 0 1.5px rgba(255,255,255,.16),0 4px 12px rgba(0,0,0,.4)}
 .wp-hmsg-av img{width:100%;height:100%;object-fit:cover;display:block}
 .wp-hmsg-b{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .wp-hmsg-meta{display:flex;align-items:baseline;gap:7px}
-.wp-hmsg-meta b{font-size:12.5px;font-weight:700;letter-spacing:-.005em}
+.wp-hmsg-meta b{font-size:12px;font-weight:700;letter-spacing:-.005em}
 .wp-hmsg-meta span{font-size:10.5px;color:rgba(235,235,245,.42);font-variant-numeric:tabular-nums}
-.wp-hmsg-txt{font-size:13.5px;line-height:1.42;color:#f5f5f7;word-break:break-word}
-.wp-hmsg-stk{width:84px;height:84px;object-fit:contain;display:block;margin-top:4px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.wp-hmsg-txt{font-size:13.5px;line-height:1.4;color:#f5f5f7;word-break:break-word}
+.wp-hmsg-stk{width:64px;height:64px;object-fit:contain;display:block;margin-top:3px;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35));transform:translateZ(0);-webkit-backface-visibility:hidden;backface-visibility:hidden}
 
-.wp-hall-compose{display:flex;align-items:center;gap:6px;padding:5px 5px 5px 6px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:linear-gradient(180deg,rgba(30,28,36,.92),rgba(17,17,22,.96));backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);box-shadow:0 16px 36px -10px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.15);flex:0 0 auto;transition:border-color .16s,box-shadow .16s}
+.wp-hall-compose{display:flex;align-items:center;gap:5px;padding:4px 4px 4px 5px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:linear-gradient(180deg,rgba(30,28,36,.92),rgba(17,17,22,.96));backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);box-shadow:0 16px 36px -10px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.15);flex:0 0 auto;transition:border-color .16s,box-shadow .16s}
 .wp-hall-compose:focus-within{border-color:rgba(232,199,130,.48);box-shadow:0 16px 36px -10px rgba(0,0,0,.85),0 0 0 3px rgba(216,184,120,.12),inset 0 1px 0 rgba(255,255,255,.16)}
-.wp-hall-cbtn{width:38px;height:38px;border-radius:50%;border:none;background:transparent;color:rgba(235,235,245,.74);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;transition:background .14s,color .14s,transform .12s}
+.wp-hall-cbtn{width:34px;height:34px;border-radius:50%;border:none;background:transparent;color:rgba(235,235,245,.74);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;transition:background .14s,color .14s,transform .12s}
 .wp-hall-cbtn:hover{color:#f3dca4;background:rgba(255,255,255,.08)}
 .wp-hall-cbtn:active{transform:scale(.9)}
 .wp-hall-cbtn:focus-visible{outline:2px solid var(--gold,#d8b878);outline-offset:-2px}
-.wp-hall-cbtn svg{width:20px;height:20px}
-.wp-hall-compose input{flex:1;min-width:0;height:38px;border:none;background:transparent;color:#f7f7fa;font-size:14px;outline:none;padding:0 10px 0 10px;border-left:1px solid rgba(255,255,255,.1)}
+.wp-hall-cbtn svg{width:19px;height:19px}
+.wp-hall-compose input{flex:1;min-width:0;height:34px;border:none;background:transparent;color:#f7f7fa;font-size:14px;outline:none;padding:0 8px 0 9px;border-left:1px solid rgba(255,255,255,.1)}
 .wp-hall-compose input::placeholder{color:rgba(235,235,245,.42)}
-.wp-hall-send{width:40px;height:40px;border-radius:50%;border:none;background:linear-gradient(135deg,#f3dca4 0%,#d8b878 48%,#b68c42 100%);color:#09090b;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;box-shadow:0 8px 22px rgba(216,184,120,.4),inset 0 1px 0 rgba(255,255,255,.6);transition:transform .16s var(--spring,cubic-bezier(.22,1.22,.36,1)),filter .14s}
+.wp-hall-send{width:36px;height:36px;border-radius:50%;border:none;background:linear-gradient(135deg,#f3dca4 0%,#d8b878 48%,#b68c42 100%);color:#09090b;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:0 0 auto;box-shadow:0 8px 22px rgba(216,184,120,.4),inset 0 1px 0 rgba(255,255,255,.6);transition:transform .16s var(--spring,cubic-bezier(.22,1.22,.36,1)),filter .14s}
 .wp-hall-send:hover{filter:brightness(1.07);transform:scale(1.04)}
 .wp-hall-send:active{transform:scale(.9)}
 .wp-hall-send:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -10845,18 +10863,21 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
   .wp-dock.is-hall:not(.is-landscape):not(.is-chat-collapsed){display:grid;grid-template-columns:minmax(0,1fr) 372px;grid-template-rows:auto 1fr auto auto 1fr;align-items:stretch;column-gap:20px;padding-left:24px;padding-right:24px;padding-bottom:22px}
   .wp-dock.is-hall:not(.is-landscape):not(.is-chat-collapsed) .wp-hall-hd{grid-column:1 / -1;grid-row:1;padding:12px 0 8px}
   .wp-dock.is-hall:not(.is-landscape):not(.is-chat-collapsed) .wp-up-wrap{grid-column:1;grid-row:2;align-self:start}
-  .wp-dock.is-hall:not(.is-landscape):not(.is-chat-collapsed) .wp-hall-vmeta{grid-column:1;grid-row:2;align-self:end;justify-self:center;width:100%;max-width:min(100%,calc((100dvh - 230px) * 16 / 9));margin:0 0 8px;padding:0 4px;box-sizing:border-box}
+  .wp-dock.is-hall:not(.is-landscape):not(.is-chat-collapsed) .wp-hall-vmeta{grid-column:1;grid-row:2;align-self:end;justify-self:center;width:fit-content;max-width:min(100%,calc((100dvh - 230px) * 16 / 9));margin:0 0 8px;padding:0 11px 0 9px;box-sizing:border-box}
   .wp-dock.is-hall:not(.is-landscape):not(.is-chat-collapsed) .wp-stage{grid-column:1;grid-row:3;align-self:center;justify-self:center;width:100%;margin:0;max-height:calc(100dvh - 230px);max-width:min(100%,calc((100dvh - 230px) * 16 / 9))}
+  .wp-dock.is-hall:not(.is-landscape):not(.is-chat-collapsed) .wp-stage.is-portrait{width:auto;height:min(calc(100dvh - 245px),680px);max-height:calc(100dvh - 245px);max-width:100%;margin:0 auto 10px}
   .wp-dock.is-hall:not(.is-landscape):not(.is-chat-collapsed) .wp-empty{grid-column:1;grid-row:2 / 6;align-self:center;justify-self:center;width:100%;margin:0;max-width:400px}
   .wp-dock.is-hall:not(.is-landscape):not(.is-chat-collapsed) .wp-deck{grid-column:1;grid-row:4;align-self:start;justify-self:center;width:100%;max-width:min(100%,calc((100dvh - 230px) * 16 / 9));margin:0}
   .wp-dock.is-hall:not(.is-landscape):not(.is-chat-collapsed) .wp-hall-body{grid-column:2;grid-row:2 / 6;padding:0}
-  .wp-dock.is-hall:not(.is-landscape).is-chat-collapsed .wp-hall-vmeta{max-width:min(100%,calc((100dvh - 245px) * 16 / 9));width:100%;align-self:center;margin-left:auto;margin-right:auto}
+  .wp-dock.is-hall:not(.is-landscape).is-chat-collapsed .wp-hall-vmeta{max-width:min(100%,calc((100dvh - 245px) * 16 / 9));width:fit-content;align-self:center;margin-left:auto;margin-right:auto}
   .wp-dock.is-hall:not(.is-landscape).is-chat-collapsed .wp-stage{max-height:calc(100dvh - 245px);max-width:min(100%,calc((100dvh - 245px) * 16 / 9));align-self:center;width:100%;margin-left:auto;margin-right:auto}
+  .wp-dock.is-hall:not(.is-landscape).is-chat-collapsed .wp-stage.is-portrait{width:auto;height:min(calc(100dvh - 260px),720px);max-height:calc(100dvh - 260px);max-width:100%;margin:0 auto 10px}
   .wp-dock.is-hall:not(.is-landscape).is-chat-collapsed .wp-deck{max-width:min(100%,calc((100dvh - 245px) * 16 / 9));width:100%;align-self:center;margin-left:auto;margin-right:auto}
   .wp-dock.is-hall:not(.is-landscape).is-chat-collapsed .wp-hall-body{width:min(100%,380px);align-self:center}
+  .wp-hmsg-stk{width:84px;height:84px}
 }
 @media (prefers-reduced-motion: reduce){
-  .wp-dock.is-hall:not(.is-landscape),.wp-hmsg,.wp-hall-chev,.wp-hall-circle,.wp-hall-send,.wp-hall-fullbtn,.wp-reacts button{animation:none!important;transition:none!important}
+  .wp-dock.is-hall:not(.is-landscape),.wp-hmsg,.wp-hall-chev,.wp-hall-circle,.wp-hall-send,.wp-hall-fullbtn,.wp-reacts button,.wp-now-eq i,#wp-hall-vtitle{animation:none!important;transition:none!important}
 }
 
 /* ── Watch Party Mode Plein écran Paysage (sans recharger la vidéo) ── */
