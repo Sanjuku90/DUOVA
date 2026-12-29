@@ -7940,6 +7940,8 @@ window.DUOVA_FEATS?.init?.({
   return combined.filter(m=>m&&m.k==='m').slice(-40).map(m=>{
    const info=members.get(m.by)||{name:m.by===me?(name||'Toi'):'Ami',color:'#a78bfa',img:''};
    const mediaKind=m.sticker?'sticker':m.img?'img':m.video?'video':m.audio?'audio':'text';
+   const rawStk=typeof m.sticker==='string'?m.sticker:'';
+   const stkOk=rawStk&&(rawStk.startsWith('data:image/svg+xml;base64,')||rawStk.startsWith('data:image/webp;base64,')||rawStk.startsWith('data:image/png;base64,')||rawStk.startsWith('data:image/gif;base64,')||/^\/sticker-packs\/[a-z0-9_-]{2,48}\/[a-zA-Z0-9._-]{1,40}\.(?:webp|png|gif|jpe?g)$/.test(rawStk)||Boolean(safeMediaSrc(rawStk,'img')));
    return {
     id:String(m.id||''),
     by:String(m.by||''),
@@ -7949,7 +7951,7 @@ window.DUOVA_FEATS?.init?.({
     img:info.img,
     ts:Number(m.ts)||0,
     text:String(m.t||''),
-    sticker:m.sticker?safeMediaSrc(m.sticker,'img'):'',
+    sticker:stkOk?rawStk:'',
     mediaKind,
    };
   });

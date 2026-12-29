@@ -528,6 +528,7 @@
     send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>',
     clapper: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="2.6"/><path d="M4 8 6.5 3.5h13L21 8"/><path d="m8 3.5 2 4.5m4-4.5 2 4.5"/></svg>',
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    arrowRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>',
   };
 
   function fmtWpTime(sec) {
@@ -1593,19 +1594,16 @@
       ? `<div class="wp-stage is-loading"><span class="wp-spinner"></span><span>Déchiffrement…</span></div>`
       : !wp.url
         ? `<div class="wp-empty">
-            <div class="wp-empty-hd">
-              <span class="wp-empty-ttl">Regarder ensemble</span>
-              <span class="wp-empty-sub">Chiffré · synchro auto</span>
-            </div>
             <input id="wp-file" type="file" accept="video/*,audio/*" hidden>
             <div class="wp-form">
               <input id="wp-inp" type="url" placeholder="Lien YouTube ou vidéo…" autocomplete="off">
               <button type="button" class="wp-paste-btn" data-fx="wp-paste">Coller</button>
-              <button type="button" class="wp-go-btn" data-fx="wp-load" aria-label="Lancer">${WP_ICO.play}</button>
+              <button type="button" class="wp-go-btn" data-fx="wp-load" aria-label="Lancer">${WP_ICO.arrowRight}</button>
             </div>
             <div class="wp-empty-acts">
-              <button type="button" class="wp-act-pill is-gold" data-fx="wp-pick" title="Vidéo ou audio (max 38 Mo)">${WP_ICO.upload}<span>Importer</span></button>
-              <button type="button" class="wp-act-pill" data-fx="wp-sync-req">${WP_ICO.sync}<span>Synchroniser</span></button>
+              <button type="button" class="wp-empty-link" data-fx="wp-pick" title="Max 38 Mo · chiffré & temporaire">Importer une vidéo</button>
+              <span class="wp-empty-dot" aria-hidden="true">·</span>
+              <button type="button" class="wp-empty-link" data-fx="wp-sync-req">Synchroniser</button>
             </div>
           </div>`
         : wp.kind === 'youtube'
@@ -1711,6 +1709,16 @@
     }
 
     bindWpVolSlider();
+
+    const wpInp = document.getElementById('wp-inp');
+    if (wpInp) {
+      wpInp.onkeydown = (ev) => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          loadWatchPartyUrl(wpInp.value || '');
+        }
+      };
+    }
 
     const hallInp = document.getElementById('wp-hall-inp');
     if (hallInp) {
