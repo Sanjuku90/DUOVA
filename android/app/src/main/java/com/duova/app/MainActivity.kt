@@ -1033,6 +1033,18 @@ class MainActivity : ComponentActivity() {
             pendingSharedMediaJson = null
             return raw.orEmpty()
         }
+
+        @JavascriptInterface
+        fun syncWidgetJson(json: String) {
+            try {
+                if (json.isNotBlank() && json.length <= 2048) {
+                    JSONObject(json)
+                    prefs.setWidgetJson(json)
+                    com.duova.app.widget.DuovaWidgetProvider.updateAll(this@MainActivity)
+                }
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private fun checkAndSyncOtaBundle(force: Boolean = false) {

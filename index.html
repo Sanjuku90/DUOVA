@@ -60,6 +60,7 @@
 <input type="file" id="fbanner" accept="image/*" hidden>
 <script src="/cards.js"></script>
 <script src="/duova-crypto.js"></script>
+<script src="/duova-features.js"></script>
 <script src="/duova-export.js"></script>
 <script src="/duova-qr.js"></script>
 <script type="module" src="/ludo/duo-bridge.js"></script>
@@ -1429,6 +1430,7 @@ function apply(s){
   }
   if(room){if(HOME)HOME[room]=G;cacheSaveRoom(room,G).catch(()=>{});}
   if((G.streak?.n||0)>prevSk)celebrate();
+  window.DUOVA_FEATS?.onState?.(G,room);
   render();
  }
 }
@@ -1468,6 +1470,7 @@ function detach(fromPop=false){
  disposePoolBoard();
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);clearInterval(SIMUL_INT);clearInterval(BC_INT);TIMER_INT=null;PRES_INT=null;SIMUL_INT=null;BC_INT=null};
  cancelRec();cancelVid();stopAudio();resetRelAccent();
+ window.DUOVA_FEATS?.onRoomLeave?.();
  room=null;G=null;VIEW='chat';SETUP=false;LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
   UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
   if(!fromPop&&history.state?.duovaRoom){try{history.replaceState(null,'','/')}catch{}}
@@ -1505,7 +1508,25 @@ function enter(c,g){
  }
 }
 window.addEventListener('popstate',()=>{if(room&&!history.state?.duovaRoom)detach(true)});
-let resyncSse=()=>{};
+let resyncSse=()=>{},forceSseReconnect=()=>{};
+const SSE_DIAG={sseOpen:false,reconnects:0,handoffs:0,lastPingAt:0,reconnecting:false};
+let _secMod=null,_secModP=null,_accMod=null,_accModP=null;
+function loadSecMod(){
+ if(_secMod)return Promise.resolve(_secMod);
+ if(!_secModP)_secModP=import('/modules/views-secondary.js').then(m=>{_secMod=m;if(ready&&!LOCKED&&room&&['cards','stats','gallery','space','wishlist','dates','goals'].includes(VIEW))render();return m}).catch(()=>{_secModP=null;return null});
+ return _secModP;
+}
+function loadAccMod(){
+ if(_accMod)return Promise.resolve(_accMod);
+ if(!_accModP)_accModP=import('/modules/views-account.js').then(m=>{_accMod=m;if(ready&&!LOCKED&&(BACKUP_SHEET||DEL_ACCT_OPEN))render();return m}).catch(()=>{_accModP=null;return null});
+ return _accModP;
+}
+function syncNetStrip(){
+ const el=$('net-strip');
+ if(!el)return;
+ if(!room||!navigator.onLine||!SSE_DIAG.reconnecting){el.innerHTML='';return}
+ el.innerHTML='<div class="net-strip" role="status">Reconnexion temps réel en cours…</div>';
+}
 let SYNC_BUSY=false;
 async function syncRoom(targetRoom=room){
  if(!targetRoom||room!==targetRoom||LOCKED||!navigator.onLine||SYNC_BUSY)return;
@@ -1544,15 +1565,22 @@ function scheduleResync(delayMs=180){
 async function subscribe(){
  stop();
  clearInterval(PRES_INT);
- resyncSse=()=>{};
+ resyncSse=()=>{};forceSseReconnect=()=>{};
  const targetRoom=room;
- let es=null,closed=false,sseOpen=false,connecting=false,backoff=1000,lastSseAt=Date.now();
+ let es=null,closed=false,sseOpen=false,connecting=false,backoff=500,lastSseAt=Date.now(),hasOpened=false;
  let reconnTimer=null,watchdogTimer=null,fallbackTimer=null;
- const closeEs=()=>{if(es){try{es.close()}catch{}es=null}sseOpen=false};
+ const setState=(open,reconn)=>{
+  sseOpen=open;
+  SSE_DIAG.sseOpen=open;
+  SSE_DIAG.reconnecting=Boolean(reconn);
+  syncNetStrip();
+ };
+ const closeEs=()=>{if(es){try{es.close()}catch{}es=null}sseOpen=false;SSE_DIAG.sseOpen=false};
  const scheduleReconnect=(delay=backoff)=>{
   if(closed||room!==targetRoom||reconnTimer)return;
-  const wait=Math.min(12000,delay)+Math.floor(Math.random()*300);
-  backoff=Math.min(12000,Math.round(backoff*1.8));
+  setState(false,hasOpened&&navigator.onLine);
+  const wait=Math.min(10000,delay)+Math.floor(Math.random()*260);
+  backoff=Math.min(10000,Math.round(backoff*1.7));
   reconnTimer=setTimeout(()=>{reconnTimer=null;connectSse()},wait);
  };
  const connectSse=async()=>{
@@ -1569,16 +1597,20 @@ async function subscribe(){
    es=nextEs;
    nextEs.onopen=()=>{
     if(closed||es!==nextEs)return;
-    sseOpen=true;backoff=1000;lastSseAt=Date.now();
+    if(hasOpened)SSE_DIAG.reconnects++;
+    hasOpened=true;backoff=500;lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
+    setState(true,false);
     syncRoom(targetRoom);
    };
    nextEs.addEventListener('ping',()=>{
     if(es!==nextEs)return;
-    sseOpen=true;lastSseAt=Date.now();
+    lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
+    if(!sseOpen)setState(true,false);
    });
    nextEs.onmessage=async e=>{
     if(es!==nextEs)return;
-    sseOpen=true;lastSseAt=Date.now();
+    lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
+    if(!sseOpen)setState(true,false);
     try{
      const d=JSON.parse(e.data);
      if(d.type==='banned'){
@@ -1615,6 +1647,8 @@ async function subscribe(){
      }else if(d.type==='presence_snapshot'&&d.map){
       Object.entries(d.map).forEach(([pid,info])=>{if(pid!==me)PRESENCE[pid]=info});
       updateHeader();
+     }else if(d.type==='signal'){
+      window.DUOVA_FEATS?.onSignal?.(d,targetRoom);
      }
     }catch{}
    };
@@ -1626,37 +1660,64 @@ async function subscribe(){
   }catch(err){
    if(closed||room!==targetRoom)return;
    if(err?.status===410||err?.data?.deleted){gone(targetRoom,Boolean(err?.data?.expired));return}
-   if(err?.status===404){await syncRoom(targetRoom);scheduleReconnect(2000);return}
+   if(err?.status===404){await syncRoom(targetRoom);scheduleReconnect(1600);return}
    window.DUOVA_TELEMETRY?.track('sse_connect_fail',{status:err?.status||0},'system','warn');
    scheduleReconnect(err?.status===403?8000:backoff);
   }finally{
    connecting=false;
   }
  };
+ const connObj=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+ const onConnChange=()=>{
+  if(closed||room!==targetRoom||LOCKED)return;
+  SSE_DIAG.handoffs++;
+  backoff=500;
+  if(navigator.onLine){
+   setState(false,hasOpened);
+   closeEs();
+   connectSse();
+   syncRoom(targetRoom);
+  }else{
+   setState(false,false);
+  }
+ };
+ connObj?.addEventListener?.('change',onConnChange);
  resyncSse=()=>{
   if(closed||room!==targetRoom||LOCKED||!navigator.onLine)return;
-  if(!es||es.readyState!==EventSource.OPEN||Date.now()-lastSseAt>25000){
-   backoff=1000;
+  if(!es||es.readyState!==EventSource.OPEN||Date.now()-lastSseAt>22000){
+   backoff=500;
    connectSse();
   }
  };
+ forceSseReconnect=()=>{
+  if(closed||room!==targetRoom||LOCKED)return;
+  backoff=500;
+  SSE_DIAG.handoffs++;
+  setState(false,navigator.onLine);
+  closeEs();
+  connectSse();
+  syncRoom(targetRoom);
+ };
  stop=()=>{
-  closed=true;resyncSse=()=>{};
+  closed=true;resyncSse=()=>{};forceSseReconnect=()=>{};
+  connObj?.removeEventListener?.('change',onConnChange);
   clearTimeout(reconnTimer);reconnTimer=null;
   clearInterval(watchdogTimer);watchdogTimer=null;
   clearInterval(fallbackTimer);fallbackTimer=null;
   clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null;
   closeEs();
+  SSE_DIAG.reconnecting=false;
+  syncNetStrip();
  };
  connectSse();
  watchdogTimer=setInterval(()=>{
   if(closed||room!==targetRoom||document.hidden||LOCKED||!navigator.onLine)return;
   if((!es||es.readyState===EventSource.CLOSED)&&!reconnTimer&&!connecting){
    connectSse();
-  }else if(es&&Date.now()-lastSseAt>35000&&!connecting){
-   closeEs();connectSse();syncRoom(targetRoom);
+  }else if(es&&Date.now()-lastSseAt>30000&&!connecting){
+   setState(false,true);closeEs();connectSse();syncRoom(targetRoom);
   }
- },10000);
+ },8000);
  fallbackTimer=setInterval(()=>{
   if(closed||room!==targetRoom||document.hidden||LOCKED||!navigator.onLine)return;
   if(!sseOpen||!es||es.readyState!==EventSource.OPEN){
@@ -1969,6 +2030,10 @@ function cardHint(txt){
  return '';
 }
 function waveBars(id,ratio){
+ if(window.DUOVA_FEATS?.buildWaveBars){
+  const m=G?.msgs?.find(x=>x.id===id)||G?.moments?.find(x=>x.id===id);
+  return window.DUOVA_FEATS.buildWaveBars(id,ratio,m?.audio||'');
+ }
  let seed=0;for(let i=0;i<id.length;i++)seed=(seed*31+id.charCodeAt(i))%997;
  let out='';const n=14;
  for(let i=0;i<n;i++){
@@ -3279,6 +3344,7 @@ const ACT={
   render();
  },
  openbackup(mode){
+  loadAccMod();
   BACKUP_SHEET=mode==='import'?'import':'export';
   BACKUP_BUSY=false;
   BACKUP_FILE_NAME='';
@@ -3378,6 +3444,7 @@ const ACT={
   }
  },
  opendeleteacct(){
+  loadAccMod();
   DEL_ACCT_OPEN=true;DEL_ACCT_BUSY=false;DEL_ACCT_DRAFT='';
   render();
   requestAnimationFrame(()=>$('del-acct-inp')?.focus());
@@ -3640,26 +3707,33 @@ const ACT={
     if(AUD.el.paused){AUD.el.play().catch(()=>{});AUD.playing=true}
    }else{
     if(AUD.el.paused){AUD.el.play().catch(()=>{});AUD.playing=true}
-    else{AUD.el.pause();AUD.playing=false}
+    else{AUD.el.pause();AUD.playing=false;window.DUOVA_FEATS?.saveResume?.(id,AUD.el.currentTime,AUD.dur||AUD.el.duration||m.dur||0)}
    }
    renderAudioState(id);return;
   }
   const audSrc=safeMediaSrc(m.audio,'audio');if(!audSrc)return;
   const keepRate=AUD.rate||1;
+  if(AUD.id&&AUD.el)window.DUOVA_FEATS?.saveResume?.(AUD.id,AUD.el.currentTime,AUD.dur||AUD.el.duration||0);
   stopAudio();
+  const savedRes=seekRatio===null?window.DUOVA_FEATS?.getResume?.(id):null;
   const el=new Audio(audSrc);
   el.playbackRate=keepRate;
-  AUD={id,el,playing:true,cur:0,dur:m.dur||0,seekRatio,rate:keepRate};
+  AUD={id,el,playing:true,cur:savedRes?.t||0,dur:m.dur||savedRes?.d||0,seekRatio,rate:keepRate};
   el.onloadedmetadata=()=>{
    if(isFinite(el.duration))AUD.dur=el.duration;
    if(AUD.seekRatio!==null&&AUD.dur>0){el.currentTime=AUD.seekRatio*AUD.dur;AUD.cur=el.currentTime;AUD.seekRatio=null}
+   else if(savedRes&&AUD.dur>0&&savedRes.t<AUD.dur-0.8){el.currentTime=savedRes.t;AUD.cur=el.currentTime}
    renderAudioState(id);
   };
   el.ontimeupdate=()=>{AUD.cur=el.currentTime;renderAudioState(id)};
-  el.onended=()=>{AUD.playing=false;AUD.cur=0;renderAudioState(id)};
+  el.onended=()=>{AUD.playing=false;AUD.cur=0;window.DUOVA_FEATS?.clearResume?.(id);renderAudioState(id)};
   el.play().catch(()=>{AUD.playing=false;renderAudioState(id)});
   renderAudioState(id);
  },
+ openstickers(){PLUS_MENU=false;MENU=false;render();window.DUOVA_FEATS?.openStickers?.()},
+ openwatch(){MENU=false;PLUS_MENU=false;render();window.DUOVA_FEATS?.openWatchParty?.()},
+ startvoicecall(){MENU=false;PLUS_MENU=false;render();window.DUOVA_FEATS?.startCall?.()},
+ opennetdiag(){MENU=false;ROOM_SET_OPEN=false;render();import('/modules/net-diag.js').then(m=>m.openNetDiagSheet(()=>({...SSE_DIAG}),()=>forceSseReconnect())).catch(()=>toast('Diagnostic indisponible'))},
  async addcard(){
   const el=$('cinp'),txt=(el?.value||'').trim();
   if(txt.length<5)return toast('5 caractères minimum.');
@@ -4211,15 +4285,16 @@ function syncActionBtn(){
 function renderAudioState(id){
  document.querySelectorAll(`[data-aud="${id}"]`).forEach(box=>{
   const isThis=AUD.id===id;
-  const ratio=isThis&&AUD.dur>0?Math.min(1,AUD.cur/AUD.dur):0;
-  const playing=isThis&&AUD.playing;
+  const savedRes=!isThis?window.DUOVA_FEATS?.getResume?.(id):null;
   const dur=Number(box.dataset.dur||0);
+  const ratio=isThis&&AUD.dur>0?Math.min(1,AUD.cur/AUD.dur):(savedRes&&savedRes.d>0?Math.min(1,savedRes.t/savedRes.d):0);
+  const playing=isThis&&AUD.playing;
   const btn=box.querySelector('.aplay-btn');
   const wave=box.querySelector('.aplay-wave');
   const lbl=box.querySelector('.aplay-dur');
   if(btn)btn.innerHTML=playing?ICO.pause:ICO.play;
   if(wave)wave.innerHTML=waveBars(id,ratio);
-  if(lbl)lbl.textContent=playing||ratio>0?fmtSec(AUD.cur):fmtSec(dur);
+  if(lbl)lbl.textContent=isThis&&(playing||ratio>0)?fmtSec(AUD.cur):(savedRes?fmtSec(savedRes.t):fmtSec(dur));
  });
 }
 
@@ -4972,12 +5047,6 @@ document.addEventListener('click',e=>{
  if(Date.now()-SWIPE_SUPPRESS<280)return;
  const wave=e.target.closest('.aplay-wave');
  if(wave){
-  const box=wave.closest('.aplay');const id=box?.dataset.aud;
-  if(id){
-   const r=wave.getBoundingClientRect();
-   const ratio=Math.max(0,Math.min(1,(e.clientX-r.left)/(r.width||1)));
-   ACT.playaud(id,ratio);
-  }
   return;
  }
  if(e.target.closest('video, audio'))return;
@@ -5472,76 +5541,14 @@ function account(){
 
 function backupSheetHtml(){
  if(!BACKUP_SHEET)return'';
- const isExp=BACKUP_SHEET==='export';
- const svgKeyLg='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15L19 4M16 7l3 3M14 9l2 2"/></svg>';
- if(isExp){
-  return `<div class="sheet-bg" data-sheet="backup" data-a="closebackup"><div class="sheet-card bk-sheet" data-stop="1">
-   <span class="sheet-handle" aria-hidden="true"></span>
-   <button type="button" class="qr-close" data-a="closebackup" aria-label="Fermer"${BACKUP_BUSY?' disabled':''}>${QR_CLOSE_SVG}</button>
-   <div class="bk-ico">${svgKeyLg}</div>
-   <div class="bk-hdr">
-    <h2>Sauvegarde chiffrée</h2>
-    <p>Protège ton profil, tes clés et tes salons dans un fichier <b>.duova</b> hors-ligne.</p>
-   </div>
-   <div class="bk-fields">
-    <input id="bk-pass" class="inp" type="password" placeholder="Mot de passe (6 car. min.)" autocomplete="new-password"${BACKUP_BUSY?' disabled':''}>
-    <input id="bk-pass2" class="inp" type="password" placeholder="Confirmer le mot de passe" autocomplete="new-password"${BACKUP_BUSY?' disabled':''}>
-   </div>
-   <p class="bk-note">Sans ce mot de passe, le fichier est impossible à ouvrir.</p>
-   <div class="bk-acts">
-    <button type="button" class="btn line qr-btn" data-a="closebackup"${BACKUP_BUSY?' disabled':''}>Annuler</button>
-    <button type="button" class="btn qr-btn" data-a="doexportbackup"${BACKUP_BUSY?' disabled':''}>${BACKUP_BUSY?'Chiffrement…':'Télécharger'}</button>
-   </div>
-  </div></div>`;
- }
- return `<div class="sheet-bg" data-sheet="backup" data-a="closebackup"><div class="sheet-card bk-sheet" data-stop="1">
-  <span class="sheet-handle" aria-hidden="true"></span>
-  <button type="button" class="qr-close" data-a="closebackup" aria-label="Fermer"${BACKUP_BUSY?' disabled':''}>${QR_CLOSE_SVG}</button>
-  <div class="bk-ico">${svgKeyLg}</div>
-  <div class="bk-hdr">
-   <h2>Restaurer une sauvegarde</h2>
-   <p>Sélectionne ton fichier <b>.duova</b> et entre son mot de passe.</p>
-  </div>
-  <input id="fbackup" type="file" accept=".duova,application/json,.json" hidden>
-  <div class="bk-fields">
-   <button type="button" class="bk-file-btn${BACKUP_FILE_OBJ?' has-file':''}" data-a="pickbackupfile"${BACKUP_BUSY?' disabled':''}>${BACKUP_FILE_OBJ?esc(BACKUP_FILE_NAME):'Choisir un fichier .duova'}</button>
-   <input id="bk-pass" class="inp" type="password" placeholder="Mot de passe de la sauvegarde" autocomplete="current-password"${BACKUP_BUSY?' disabled':''}>
-  </div>
-  <div class="bk-acts">
-   <button type="button" class="btn line qr-btn" data-a="closebackup"${BACKUP_BUSY?' disabled':''}>Annuler</button>
-   <button type="button" class="btn qr-btn" data-a="doimportbackup"${(!BACKUP_FILE_OBJ||BACKUP_BUSY)?' disabled':''}>${BACKUP_BUSY?'Déchiffrement…':'Restaurer'}</button>
-  </div>
- </div></div>`;
+ if(!_accMod){loadAccMod();return'';}
+ return _accMod.renderBackupSheetHtml({BACKUP_SHEET,BACKUP_BUSY,BACKUP_FILE_OBJ,BACKUP_FILE_NAME,QR_CLOSE_SVG,esc});
 }
 
 function deleteAccountSheetHtml(){
  if(!DEL_ACCT_OPEN)return'';
- const readyToDel=DEL_ACCT_DRAFT.trim().toUpperCase()==='SUPPRIMER';
- const duoCount=rooms().length;
- return `<div class="sheet-bg" data-sheet="delacct" data-a="closedeleteacct"><div class="sheet-card delacct-sheet" data-stop="1">
-  <span class="sheet-handle" aria-hidden="true"></span>
-  <button type="button" class="qr-close" data-a="closedeleteacct" aria-label="Fermer"${DEL_ACCT_BUSY?' disabled':''}>${QR_CLOSE_SVG}</button>
-  <div class="delacct-ico" aria-hidden="true">${ICO.trash}</div>
-  <div class="delacct-hdr">
-   <span class="delacct-eyebrow">ACTION IRRÉVERSIBLE</span>
-   <h2>Supprimer mon compte</h2>
-   <p>Cette action détruit immédiatement et définitivement toutes tes données sur cet appareil et sur le serveur.</p>
-  </div>
-  <ul class="delacct-list">
-   <li><span>Profil, pseudo, photo et bannière</span></li>
-   <li><span>Clés de chiffrement locales, PIN et biométrie</span></li>
-   <li><span>${duoCount?`${duoCount} salon${duoCount>1?'s':''} : duos détruits, groupes quittés`:'Tous tes salons et historiques locaux'}</span></li>
-   <li><span>Abonnements notifications push et code de transfert</span></li>
-  </ul>
-  <div class="delacct-field">
-   <label for="del-acct-inp">Tape <b>SUPPRIMER</b> pour confirmer</label>
-   <input id="del-acct-inp" class="inp" maxlength="16" placeholder="SUPPRIMER" value="${esc(DEL_ACCT_DRAFT)}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"${DEL_ACCT_BUSY?' disabled':''}>
-  </div>
-  <div class="delacct-acts">
-   <button type="button" class="btn line qr-btn" data-a="closedeleteacct"${DEL_ACCT_BUSY?' disabled':''}>Annuler</button>
-   <button type="button" id="del-acct-confirm" class="btn danger qr-btn" data-a="confirmdeleteacct"${(!readyToDel||DEL_ACCT_BUSY)?' disabled':''}>${DEL_ACCT_BUSY?'Suppression…':'Tout supprimer'}</button>
-  </div>
- </div></div>`;
+ if(!_accMod){loadAccMod();return'';}
+ return _accMod.renderDeleteAccountSheetHtml({DEL_ACCT_OPEN,DEL_ACCT_DRAFT,DEL_ACCT_BUSY,duoCount:rooms().length,QR_CLOSE_SVG,ICO,esc});
 }
 
 const FLAME='<svg class="flame-svg" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path class="fl-halo" fill="currentColor" d="M12 2c2.5 3.6 6.4 6.6 6.4 11.6a6.4 6.4 0 0 1-12.8 0c0-3 1.4-5.2 2.9-6.9-.1 1.7.7 2.8 1.6 3.1-.1-3.3 0-5.4 1.9-7.8z"/><path class="fl-outer" fill="currentColor" d="M12.3 2.6c1.6 3.8 5.4 6.1 5.4 10.9a5.7 5.7 0 0 1-11.4 0c0-2.5 1.1-4.3 2.3-5.7 0 1.8.8 2.8 1.8 3-.2-3.3.1-5.8 1.9-8.2z"/><path class="fl-core" d="M12.2 10.2c1.1 2 2.5 3.4 2.5 5.6a2.6 2.6 0 0 1-5.2 0c0-1.3.6-2.2 1.2-3 0 .9.4 1.4.9 1.5-.1-1.6 0-2.8.6-4.1z"/><circle class="fl-spark" cx="12.2" cy="4.2" r="1.05" fill="currentColor"/></svg>';
@@ -5587,7 +5594,13 @@ const ICO={
  blackcard:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M12 9l2.5 3-2.5 3-2.5-3z" fill="currentColor"/></svg>',
  ping:'<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.1 5.6L20 11l-5.9 2.4L12 19l-2.1-5.6L4 11l5.9-2.4z"/></svg>',
  plus:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
- chev:'<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
+ chev:'<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+ phone:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
+ eyeOff:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a21.85 21.85 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>',
+ film:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2 12h20M2 8h5M2 16h5M17 8h5M17 16h5"/></svg>',
+ spark:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></svg>',
+ key:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.85 12.15L19 4M16 7l3 3M14 9l2 2"/></svg>',
+ signal:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12h3l2.5-6 4 12 2.5-6H22"/></svg>'
 };
 function relIcon(k){
  if(k==='potes')return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 4 14 12 14 11 22 20 10 12 10 13 2"/></svg>';
@@ -6630,21 +6643,22 @@ function home(){
  syncChatViewport();
 }
 
+function secLoadingShell(title){
+ return `<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">${esc(title)}</span><span style="width:54px;flex:none"></span></header>`+offlineBanner()+`<div class="duo-empty">Chargement…</div>`;
+}
+function secCtx(g){
+ return {
+  g,CTAB,STATS_TAB,GAL_TAB,SPACE_TAB,DATE_CAT,DATE_FORM,DATE_REPEAT,DATE_PIN,DATE_CATS,
+  GOAL_CURS,GOAL_CATS,GOAL_TAB,GOAL_CAT,GOAL_CUR,GOAL_FORM,WISH_TAB,WISH_CATS,WISH_CAT,
+  AMBIANCES,me,PRESENCE,sk,prev,relCfg,isGroupRoom,sortDates,goalCurrent,fmtAmt,potWord,
+  playerProfile,renderAvatar,ini,fmtDate,esc,safeMediaSrc,imgTag,vidTag,audioTag,
+  ICO,FLAME,offlineBanner,profCardSheetHtml,lightboxHtml,
+ };
+}
 function cardsView(){
- const g=ensureShape(G);
- const favList=g.favorites||[];
- let body='';
- if(CTAB==='fav'){
-  body=favList.length?`<section class="glist">${favList.map(f=>`<div class="card-item"><div style="min-width:0;flex:1"><span class="wish-cat">${esc(AMBIANCES[f.ambiance]?.label||'Carte')}</span><p style="margin-top:4px">${esc(f.text)}</p></div><div style="display:flex;gap:4px;flex:none"><button class="row-act" data-a="replayfav:${f.id}">Rejouer</button><button class="ibtn" data-a="delfav:${f.id}" aria-label="Supprimer">✕</button></div></div>`).join('')}</section>`:`<div class="duo-empty">Aucun favori pour l’instant.<br>Touche l’étoile sur une carte du chat pour la garder ici.</div>`;
- }else{
-  const list=g.custom[CTAB]||[];
-  const items=list.length?`<section class="glist">${list.map((txt,i)=>`<div class="card-item"><p>${esc(txt)}</p><button class="ibtn" data-a="delcard:${CTAB}|${i}" aria-label="Supprimer">✕</button></div>`).join('')}</section>`:`<div class="duo-empty">Aucun private joke (${CTAB==='action'?'Action':'Vérité'}) pour l’instant.</div>`;
-  body=`<div class="join-bar"><input id="cinp" maxlength="140" placeholder="${CTAB==='action'?'Private joke Action (ex : Refais ta danse de…)':'Private joke Vérité (ex : Tu te souviens quand…)'}"><button class="jbtn" data-a="addcard">Ajouter</button></div>${items}`;
- }
- const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Private jokes & Favoris</span><span style="width:54px;flex:none"></span></header>`;
- set(navTop+offlineBanner()+`
- <div class="seg seg3"><button class="${CTAB==='action'?'on':''}" data-a="ctab:action">Actions (${g.custom.action.length})</button><button class="${CTAB==='verite'?'on':''}" data-a="ctab:verite">Vérités (${g.custom.verite.length})</button><button class="${CTAB==='fav'?'on':''}" data-a="ctab:fav">Favoris (${favList.length})</button></div>
- ${body}`)}
+ if(!_secMod){loadSecMod();return set(secLoadingShell('Private jokes & Favoris'))}
+ set(_secMod.renderCardsViewHtml(secCtx(ensureShape(G))));
+}
 
 function dateCountdownInfo(it,tz){
  const today=dayKey(tz);
@@ -6701,185 +6715,34 @@ function goalCurrent(goal){
 }
 
 function statsView(){
- const g=ensureShape(G),st=g.stats,total=st.done+st.passed+st.refused,rate=total?Math.round((st.done/total)*100):0;
- const customTotal=g.custom.action.length+g.custom.verite.length+(g.favorites?.length||0);
- const s=sk(g),tier=s.tier,span=Math.max(1,tier.next-tier.base),pct=s.n>=365?100:Math.max(6,Math.min(100,Math.round(((s.n-tier.base)/span)*100)));
- const daySet=new Set(g.streak.days||[]),frzSet=new Set(g.streak.frozenDays||[]);
- const last7=[];let curD=s.t;
- for(let i=0;i<7;i++){last7.unshift(curD);curD=prev(curD)}
- const daysHtml=last7.map(dk=>{
-  const lbl=new Date(Date.parse(dk+'T12:00:00Z')).toLocaleDateString('fr-FR',{weekday:'short'}).slice(0,2).toUpperCase();
-  const isOn=daySet.has(dk)||(dk===s.t&&s.ok),isFrz=frzSet.has(dk),isNow=dk===s.t&&!isOn;
-  const cls=isFrz?'frz':isOn?'on':isNow?'now':'';
-  const mark=isFrz?ICO.shield:isOn?FLAME:isNow?'·':'';
-  return `<div class="sday"><span>${lbl}</span><span class="sday-dot ${cls}" style="${isOn?'color:'+tier.color:''}">${mark}</span></div>`;
- }).join('');
- const rel=relCfg(g),grp=isGroupRoom(g);
- const streakStatus=s.ok?'Validée aujourd’hui':s.canFreeze?`Bouclier prêt · ${s.timeLeft}`:s.n>0?`Expire dans ${s.timeLeft}`:(grp?'2 membres actifs aujourd’hui pour l’allumer':'Un message chacun pour l’allumer');
- const heroHtml=`<section class="lien-hero">
-  <div class="entity-top">
-   <div class="streak-orb${s.n?' live':''}${s.urgent?' urg':''}" style="color:${s.n?tier.color:'var(--muted)'}">${FLAME}</div>
-   <div class="entity-meta">
-    <span class="eyebrow">${esc(g.duoName||rel.label)} · ${esc(tier.label)}</span>
-    <h3>${s.n?`${s.n} j de flamme`:'Flamme à allumer'}</h3>
-    <span class="mut" style="font-size:12px">${esc(streakStatus)}</span>
-   </div>
-   <span class="eyebrow" style="text-align:right;flex:none;display:inline-flex;flex-direction:column;align-items:flex-end;gap:2px"><span style="display:inline-flex;align-items:center;gap:4px">${ICO.shield} ${s.freezes}/2</span><span>Max ${g.streak.best||0} j</span></span>
-  </div>
-  <div class="streak-prog"><div class="streak-fill" style="width:${pct}%;background:${tier.color}"></div></div>
-  <div class="streak-days">${daysHtml}</div>
-  <div class="lien-stats-line"><span><b>${st.done}</b> relevés</span><span><b>${rate}%</b> réussite</span><span><b>${customTotal}</b> perso &amp; fav</span></div>
- </section>`;
- const sortedDates=sortDates(g.dates,g.tz);
+ if(!_secMod){loadSecMod();return set(secLoadingShell('Notre duo'))}
  if(!['overview','moments','history'].includes(STATS_TAB))STATS_TAB='overview';
- let tabBody='';
- if(STATS_TAB==='overview'){
-  const nextDate=sortedDates.find(x=>x.it.pin&&x.info.diff>=0)||sortedDates.find(x=>x.info.diff>=0)||sortedDates[0];
-  const nextDateRow=nextDate?`<button class="row" data-a="opendates"><span class="nm">${esc(rel.datesLabel)} · ${esc(nextDate.it.title)}<span class="pv">${esc(nextDate.info.fullDate)}</span></span><span class="date-badge${nextDate.info.cls?' '+nextDate.info.cls:''}">${esc(nextDate.info.badge)}</span></button>`:`<button class="row" data-a="opendates"><span class="nm">${esc(rel.datesLabel)}<span class="pv">Gérer tes dates importantes</span></span><span class="chev">›</span></button>`;
-  const playersHtml=g.players.map(p=>{
-   const done=!!s.by[p.id],cnt=st.byPlayer[p.id]||0,pts=st.pts?.[p.id]||0;
-   const isOnline=p.id===me||Boolean(PRESENCE[p.id]&&Date.now()-(PRESENCE[p.id].ts||0)<45000);
-   return `<button type="button" class="row" data-a="viewprof:${esc(p.id)}">${renderAvatar(playerProfile(g,p.id),p.name,{size:'sm',online:isOnline})}<span class="nm">${esc(p.name)}<span class="pv" style="color:${done?'var(--ok)':'var(--muted)'}">${done?'Actif aujourd’hui':'En attente aujourd’hui'}</span></span><b style="font-variant-numeric:tabular-nums;font-size:13.5px">${pts} pts · ${cnt}</b><span class="chev">›</span></button>`;
-  }).join('');
-  tabBody=`<section class="glist">
-   ${playersHtml}
-   ${nextDateRow}
-  </section>`;
- }else if(STATS_TAB==='moments'){
-  tabBody=g.moments.length?`<section class="glist">${g.moments.map(m=>`<div class="mom-card">
-   <div class="tmeta" style="width:100%"><span>${m.k==='card'?(m.type==='action'?'Défi':m.type==='prefer'?'Dilemme':'Question'):m.k==='quiz'?'Quiz':m.k==='decide'?'Choix':'Moment'} · ${esc(m.byName)}</span><span>${fmtDate(m.ts)} <button class="ibtn" style="min-width:26px;min-height:26px;padding:2px" data-a="delmoment:${m.id}" title="Retirer">✕</button></span></div>
-   ${m.img?imgTag(m.img,m.id):''}${m.video?vidTag(m.video,m.id,m.dur||0):''}${m.audio?audioTag(m.id,m.dur):''}${m.text?`<p>${esc(m.text)}</p>`:''}
-  </div>`).join('')}</section>`:`<div class="duo-empty">Aucun moment sauvegardé.<br>Touche l’étoile sur un message pour le garder ici.</div>`;
- }else{
-  tabBody=g.history.length?`<section class="glist">${g.history.slice(0,20).map(h=>`<div class="row" style="align-items:flex-start"><span class="av" style="width:34px;height:34px;font-size:13px">${ini(h.name)}</span><span class="nm">${esc(h.name)} · ${h.type==='action'?'Action':h.type==='prefer'?'Tu préfères':h.type==='quiz'?'Quiz':'Vérité'}<span class="pv" style="white-space:normal">${esc(h.text)}</span></span><span style="font-size:12px;font-weight:600;flex:none;color:${h.ok?'var(--ok)':h.skip?'var(--muted)':'var(--ko)'}">${h.ok?'Validé':h.skip?'Passé':'Refusé'}</span></div>`).join('')}</section>`:`<div class="duo-empty">Aucune manche terminée pour l’instant.</div>`;
- }
- const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">${grp?'Notre groupe':'Notre duo'}</span><span style="width:54px;flex:none"></span></header>`;
- set(navTop+offlineBanner()+`
- ${heroHtml}
- <div class="nav-tabs" role="tablist">
-  <button role="tab" aria-selected="${STATS_TAB==='overview'}" class="nav-tab${STATS_TAB==='overview'?' on':''}" data-a="statstab:overview">Aujourd’hui</button>
-  <button role="tab" aria-selected="${STATS_TAB==='moments'}" class="nav-tab${STATS_TAB==='moments'?' on':''}" data-a="statstab:moments">Moments (${g.moments.length})</button>
-  <button role="tab" aria-selected="${STATS_TAB==='history'}" class="nav-tab${STATS_TAB==='history'?' on':''}" data-a="statstab:history">Historique (${g.history.length})</button>
- </div>
- ${tabBody}${profCardSheetHtml()}${lightboxHtml()}`);
+ set(_secMod.renderStatsViewHtml(secCtx(ensureShape(G))));
 }
-
 function datesBodyHtml(g){
- const sortedDates=sortDates(g.dates,g.tz);
- const cats=Object.entries(DATE_CATS).map(([k,lbl])=>`<button class="tchip${DATE_CAT===k?' on':''}" data-a="datecat:${k}">${lbl}</button>`).join('');
- const showForm=DATE_FORM||!sortedDates.length;
- const form=showForm?`<section class="date-form">
-  <div class="theme-grid">${cats}</div>
-  <input id="dtitle" class="inp" maxlength="60" placeholder="Ex : Sortie, Anniversaire, Concert…">
-  <div class="date-grid"><input id="dval" class="date-inp" type="date" aria-label="Date"><button class="btn sm" style="width:auto;padding:0 18px;min-height:42px" data-a="adddate">Ajouter</button></div>
-  <div class="date-togs">
-   <button class="tchip${DATE_REPEAT?' on':''}" data-a="toggledaterepeat">Chaque année</button>
-   <button class="tchip${DATE_PIN?' on':''}" data-a="toggledatepinform">Épingler en haut du chat</button>
-  </div>
-  ${sortedDates.length?'<button class="link" style="justify-self:start;padding:0" data-a="toggledateform">Annuler</button>':''}
- </section>`:`<div class="space-add-bar"><span class="eyebrow">${sortedDates.length} date${sortedDates.length>1?'s':''}</span><button class="row-act" data-a="toggledateform">+ Nouvelle date</button></div>`;
- const rows=sortedDates.length?`<section class="glist">${sortedDates.map(({it,info})=>`<div class="date-row">
-  <div class="date-main">
-   <div class="date-title">${esc(it.title)}</div>
-   <div class="date-sub"><span class="wish-cat">${esc(DATE_CATS[it.cat]||'Date')}</span><span>· ${esc(info.fullDate)}</span></div>
-  </div>
-  <span class="date-badge${info.cls?' '+info.cls:''}">${esc(info.badge)}</span>
-  <button class="ibtn pin-btn${it.pin?' on':''}" data-a="toggledatepin:${it.id}" title="${it.pin?'Désépingler du chat':'Épingler en haut du chat'}" aria-label="${it.pin?'Désépingler':'Épingler'}">${ICO.pin}</button>
-  <button class="ibtn" data-a="deldate:${it.id}" aria-label="Supprimer">✕</button>
- </div>`).join('')}</section>`:`<div class="duo-empty">Aucune date enregistrée.<br>Ajoute tes prochains rendez-vous ou dates clés.</div>`;
- return form+rows;
+ if(!_secMod){loadSecMod();return'<div class="duo-empty">Chargement…</div>'}
+ return _secMod.renderDatesBodyHtml(secCtx(g));
 }
-
 function goalsBodyHtml(g){
- const list=(g.goals||[]).map(it=>{
-  const code=GOAL_CURS[it.cur]?it.cur:'EUR';
-  const cur=goalCurrent(it),tgt=Math.max(1,Number(it.target)||1),done=cur>=tgt;
-  return{it,code,cur,tgt,done};
- });
- const active=list.filter(x=>!x.done),doneList=list.filter(x=>x.done);
- const shown=GOAL_TAB==='done'?doneList:active;
- const cats=Object.entries(GOAL_CATS).map(([k,lbl])=>`<button class="tchip${GOAL_CAT===k?' on':''}" data-a="goalcat:${k}">${lbl}</button>`).join('');
- const curs=Object.entries(GOAL_CURS).map(([k,cfg])=>`<button class="tchip${GOAL_CUR===k?' on':''}" data-a="goalcur:${k}">${cfg.label}</button>`).join('');
- const formCfg=GOAL_CURS[GOAL_CUR]||GOAL_CURS.EUR;
- const showForm=GOAL_FORM||(!list.length&&GOAL_TAB==='active');
- const formHtml=showForm?`<section class="goal-form">
-  <div class="theme-grid">${cats}</div>
-  <div class="sheet-row"><span class="sheet-lbl">Devise</span><div class="theme-grid">${curs}</div></div>
-  <div class="date-grid"><input id="gtitle" class="inp" maxlength="60" placeholder="Ex : Week-end, Concert, Voyage…"><input id="gtarget" class="inp" style="width:124px" type="number" inputmode="${formCfg.dec===0?'numeric':'decimal'}" min="1" max="${formCfg.max}" step="${formCfg.dec===0?1:0.5}" placeholder="Objectif (${esc(formCfg.sym)})"></div>
-  <div class="${list.length?'grid2':''}">${list.length?'<button class="btn line sm" data-a="togglegoalform">Annuler</button>':''}<button class="btn sm" data-a="addgoal">Créer la ${potWord(g)}</button></div>
- </section>`:'';
- const byCur={};
- active.forEach(x=>{
-  if(!byCur[x.code])byCur[x.code]={cur:0,tgt:0};
-  byCur[x.code].cur+=x.cur;byCur[x.code].tgt+=x.tgt;
- });
- const curKeys=Object.keys(byCur);
- const sumBody=curKeys.length===1
-  ?`<b>${fmtAmt(byCur[curKeys[0]].cur,curKeys[0])}</b><span class="eyebrow"> / ${fmtAmt(byCur[curKeys[0]].tgt,curKeys[0])}</span>`
-  :`<b>${curKeys.map(k=>fmtAmt(byCur[k].cur,k)).join(' · ')}</b>`;
- const grp=isGroupRoom(g);
- const sumHtml=active.length?`<section class="goal-sum"><div style="min-width:0"><div class="eyebrow">${grp?'Épargné ensemble':'Épargné à deux'}</div>${sumBody}</div>${!showForm?'<button class="row-act" data-a="togglegoalform">+ Projet</button>':''}</section>`:(!showForm&&GOAL_TAB==='active'?`<button class="btn sm" data-a="togglegoalform">+ Nouveau projet</button>`:'');
- const cards=shown.length?shown.map(({it,code,cur,tgt,done})=>{
-  const cfg=GOAL_CURS[code]||GOAL_CURS.EUR;
-  const pct=Math.min(100,Math.round((cur/tgt)*100));
-  const rem=Math.max(0,cfg.dec===0?Math.round(tgt-cur):Math.round((tgt-cur)*100)/100);
-  const contribs=Array.isArray(it.contributions)?it.contributions:[];
-  const byP={};
-  contribs.forEach(c=>{const k=c.pid||c.name;byP[k]=(byP[k]||0)+(Number(c.amount)||0)});
-  const splitParts=g.players.map(pl=>`${esc(pl.name)} : ${fmtAmt(byP[pl.id]||0,code)}`);
-  const chipsHtml=cfg.chips.map(v=>`<button class="goal-chip" data-a="addfund:${it.id}|${v}">+${fmtAmt(v,code)}</button>`).join('');
-  const recentHtml=contribs.length?`<div class="goal-hist">${contribs.slice(0,4).map(c=>`<div class="goal-hrow"><span>${esc(c.name||'')} · ${fmtDate(c.ts)}</span><span style="display:inline-flex;align-items:center;gap:6px"><b>+${fmtAmt(c.amount,code)}</b><button class="ibtn" style="min-width:24px;min-height:24px;padding:2px" data-a="delfund:${it.id}|${c.id}" aria-label="Annuler cet ajout">✕</button></span></div>`).join('')}</div>`:'';
-  return `<section class="goal-card">
-   <div class="goal-head">
-    <div style="min-width:0;display:grid;gap:2px"><span class="wish-cat">${esc(GOAL_CATS[it.cat]||'Projet')} · ${esc(code)}</span><div class="goal-title">${esc(it.title)}</div></div>
-    <button class="ibtn" data-a="delgoal:${it.id}" aria-label="Supprimer">✕</button>
-   </div>
-   <div class="goal-figs">
-    <div><span class="goal-cur">${fmtAmt(cur,code)}</span> <span class="goal-tgt">/ ${fmtAmt(tgt,code)}</span></div>
-    <span class="goal-pct${done?' done':''}">${done?'Objectif atteint':pct+'%'}</span>
-   </div>
-   <div class="goal-prog"><div class="goal-fill${done?' done':''}" style="width:${pct}%"></div></div>
-   <div class="goal-split"><span>${done?(cur>tgt?`Bonus de +${fmtAmt(cur-tgt,code)} !`:'Prêt à en profiter ensemble !'):`Il reste ${fmtAmt(rem,code)}`}</span><span>${splitParts.join(' · ')}</span></div>
-   <div class="goal-chips">${chipsHtml}</div>
-   <div class="join-bar"><input id="gamt-${it.id}" type="number" inputmode="${cfg.dec===0?'numeric':'decimal'}" min="1" max="${cfg.max}" step="${cfg.dec===0?1:0.5}" placeholder="Autre montant (${esc(cfg.sym)})"><button class="jbtn" data-a="addfundcustom:${it.id}">Ajouter</button></div>
-   ${recentHtml}
-  </section>`;
- }).join(''):`<div class="duo-empty">${GOAL_TAB==='done'?'Aucun projet complété pour l’instant.':`Crée une ${potWord(g)} commune pour suivre vos projets ${grp?'ensemble':'à deux'}.`}</div>`;
- return `<div class="seg"><button class="${GOAL_TAB==='active'?'on':''}" data-a="goaltab:active">En cours (${active.length})</button><button class="${GOAL_TAB==='done'?'on':''}" data-a="goaltab:done">Atteints (${doneList.length})</button></div>${sumHtml}${formHtml}${cards}`;
+ if(!_secMod){loadSecMod();return'<div class="duo-empty">Chargement…</div>'}
+ return _secMod.renderGoalsBodyHtml(secCtx(g));
 }
-
 function galleryView(){
- const g=ensureShape(G);
- const allMedia=g.msgs.filter(m=>!m.once&&(m.img||m.video)).slice().reverse();
- const filtered=allMedia.filter(m=>GAL_TAB==='img'?!!m.img:GAL_TAB==='video'?!!m.video:true);
- const pCount=allMedia.filter(m=>m.img).length,vCount=allMedia.filter(m=>m.video).length;
- const grid=filtered.length?`<div class="gal-grid">${filtered.map(m=>{
-  const who=g.players.find(p=>p.id===m.by)?.name||'';
-  const vs=safeMediaSrc(m.video,'video'),is=safeMediaSrc(m.img,'img');
-  if(!vs&&!is)return '';
-  const media=vs?`<video muted playsinline preload="metadata" src="${esc(vs)}#t=0.1"></video><span class="gal-play">${ICO.play}</span>`:`<img src="${esc(is)}" alt="Photo">`;
-  return `<div class="gal-card" data-a="zoomgal:${m.id}">${media}<div class="gal-meta"><span>${esc(who)}</span><span>${fmtDate(m.ts)}</span></div></div>`;
- }).join('')}</div>`:`<div class="duo-empty">Aucun média dans cette catégorie.</div>`;
- const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">Galerie</span><span style="width:54px;flex:none"></span></header>`;
- set(navTop+offlineBanner()+`
- <div class="seg seg3"><button class="${GAL_TAB==='all'?'on':''}" data-a="galtab:all">Tout (${allMedia.length})</button><button class="${GAL_TAB==='img'?'on':''}" data-a="galtab:img">Photos (${pCount})</button><button class="${GAL_TAB==='video'?'on':''}" data-a="galtab:video">Vidéos (${vCount})</button></div>
- ${grid}${lightboxHtml()}`);
+ if(!_secMod){loadSecMod();return set(secLoadingShell('Galerie'))}
+ set(_secMod.renderGalleryViewHtml(secCtx(ensureShape(G))));
 }
-
 function wishlistBodyHtml(g){
- const todo=g.wishlist.filter(x=>!x.done),done=g.wishlist.filter(x=>x.done);
- const shown=WISH_TAB==='done'?done:todo;
- const cats=Object.entries(WISH_CATS).map(([k,lbl])=>`<button class="tchip${WISH_CAT===k?' on':''}" data-a="wishcat:${k}">${lbl}</button>`).join('');
- const rows=shown.length?`<section class="glist">${shown.map(it=>`<div class="wish-row"><button class="wish-chk${it.done?' on':''}" data-a="togglewish:${it.id}" aria-label="${it.done?'Remettre à faire':'Cocher'}">${it.done?'✓':''}</button><div class="wish-txt${it.done?' done':''}"><div>${esc(it.text)}</div><div class="wish-meta"><span class="wish-cat">${esc(WISH_CATS[it.cat]||'Envie')}</span><span>· ${esc(it.byName||'')}</span></div></div><button class="ibtn" data-a="delwish:${it.id}" aria-label="Supprimer">✕</button></div>`).join('')}</section>`:`<div class="duo-empty">${WISH_TAB==='done'?'Aucune envie réalisée pour l’instant.':'Ajoute tes idées de sorties, films ou défis à vivre à deux.'}</div>`;
- return `<div class="seg"><button class="${WISH_TAB==='todo'?'on':''}" data-a="wishtab:todo">À faire (${todo.length})</button><button class="${WISH_TAB==='done'?'on':''}" data-a="wishtab:done">Réalisées (${done.length})</button></div><div class="theme-grid">${cats}</div><div class="join-bar"><input id="winp" maxlength="140" placeholder="Ex : Resto surprise, ciné en plein air…"><button class="jbtn" data-a="addwish">Ajouter</button></div>${rows}`;
+ if(!_secMod){loadSecMod();return'<div class="duo-empty">Chargement…</div>'}
+ return _secMod.renderWishlistBodyHtml(secCtx(g));
 }
 
 function audioTag(id,dur){
  const isThis=AUD.id===id;
- const ratio=isThis&&AUD.dur>0?Math.min(1,AUD.cur/AUD.dur):0;
+ const savedRes=!isThis?window.DUOVA_FEATS?.getResume?.(id):null;
+ const ratio=isThis&&AUD.dur>0?Math.min(1,AUD.cur/AUD.dur):(savedRes&&savedRes.d>0?Math.min(1,savedRes.t/savedRes.d):0);
  const playing=isThis&&AUD.playing;
- const shown=playing||ratio>0?fmtSec(AUD.cur):fmtSec(dur||0);
- return `<div class="aplay" data-aud="${id}" data-dur="${dur||0}"><button class="aplay-btn" data-a="playaud:${id}" aria-label="Lire le vocal">${playing?ICO.pause:ICO.play}</button><div class="aplay-wave">${waveBars(id,ratio)}</div><span class="aplay-dur">${shown}</span><button class="aplay-spd" data-a="speedaud" aria-label="Vitesse de lecture">${AUD.rate||1}x</button></div>`;
+ const shown=isThis&&(playing||ratio>0)?fmtSec(AUD.cur):(savedRes?fmtSec(savedRes.t):fmtSec(dur||0));
+ return `<div class="aplay" data-aud="${id}" data-dur="${dur||0}"><button class="aplay-btn" data-a="playaud:${id}" aria-label="Lire le vocal">${playing?ICO.pause:ICO.play}</button><div class="aplay-wave">${waveBars(id,ratio)}</div><span class="aplay-dur${savedRes?' is-res':''}">${shown}</span><button class="aplay-spd" data-a="speedaud" aria-label="Vitesse de lecture">${AUD.rate||1}x</button></div>`;
 }
 
 function renderReacts(m,starred){
@@ -7215,16 +7078,9 @@ function capsulesBodyHtml(g){
 }
 
 function spaceView(){
- const g=ensureShape(G),rel=relCfg(g),grp=isGroupRoom(g);
+ if(!_secMod){loadSecMod();return set(secLoadingShell('Espace partagé'))}
  if(!['wishlist','dates','goals'].includes(SPACE_TAB))SPACE_TAB='wishlist';
- const tabs=[
-  ['wishlist',`Envies (${g.wishlist.length})`],
-  ['dates',`Dates (${g.dates.length})`],
-  ['goals',`${potWord(g)==='cagnotte'?'Cagnotte':'Tirelire'} (${g.goals.length})`]
- ].map(([k,lbl])=>`<button role="tab" aria-selected="${SPACE_TAB===k}" class="nav-tab${SPACE_TAB===k?' on':''}" data-a="spacetab:${k}">${esc(lbl)}</button>`).join('');
- const body=SPACE_TAB==='dates'?datesBodyHtml(g):SPACE_TAB==='goals'?goalsBodyHtml(g):wishlistBodyHtml(g);
- const navTop=`<header class="top"><button class="nav-back" data-a="view:chat">‹ Chat</button><span class="top-title">${grp?'Espace partagé':'Espace à deux'}</span><span style="width:54px;flex:none"></span></header>`;
- set(navTop+offlineBanner()+`<div class="nav-tabs" role="tablist">${tabs}</div>${body}`);
+ set(_secMod.renderSpaceViewHtml(secCtx(ensureShape(G))));
 }
 
  function setupSheetHtml(){
@@ -7278,6 +7134,9 @@ function roomSettingsSheetHtml(){
    <button class="row" data-a="openlimits"><span class="nm">Confort &amp; limites<span class="pv">${(g.relation||'couple')==='couple'&&!grp?'Filtres de cartes et double accord':'Filtres photo, vocal et perso'}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="openexp"><span class="nm">Expiration du salon<span class="pv">${esc(expLbl)}</span></span><span class="chev">›</span></button>
    <button class="row" data-a="exportbook"><span class="nm">Exporter les souvenirs<span class="pv">Document PDF local</span></span><span class="chev">›</span></button>
+  </section>
+  <section class="glist">
+   <button class="row" data-a="opennetdiag"><span class="nm">Diagnostic réseau<span class="pv">Flux temps réel, latence et reconnexion</span></span><span class="chev">›</span></button>
   </section>
   <section class="glist">
    ${canMore?`<button class="row" data-a="showqr:room"><span class="nm">QR code d’invitation<span class="pv">Lien secret complet à scanner</span></span><span class="chev">›</span></button>`:''}
@@ -7523,7 +7382,8 @@ function chat(){
   app.dataset.m=room;app.dataset.v='chat';app.className='chat';
   const rom=isRomanticRel(g)&&!grp;
   const pulseLbl=rom?'Je pense à toi':'Faire signe';
-  set(`<header class="top"><button class="nav-back" data-a="leave">‹ Salons</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="${pulseLbl}" title="${pulseLbl}">${rom?ICO.heart:ICO.ping}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div id="pin-bar"></div><div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden><input type="file" id="fquest" accept="image/*" hidden>`);
+  set(`<header class="top"><button class="nav-back" data-a="leave">‹ Salons</button><div class="who" id="hd"></div><div class="top-acts"><button class="ibtn" data-a="startvoicecall" aria-label="Appel vocal chiffré" title="Appel vocal chiffré">${ICO.phone}</button><button class="ibtn pulse-btn" data-a="sendpulse" aria-label="${pulseLbl}" title="${pulseLbl}">${rom?ICO.heart:ICO.ping}</button><button class="ibtn" data-a="togglemenu" aria-label="Menu">${ICO.more}</button></div><div id="cmenu"></div></header>${offlineBanner()}<div id="net-strip"></div><div id="pin-bar"></div><div class="thread-wrap"><div id="thread" aria-live="polite"></div><button id="scroll-down" class="scroll-down" data-a="scrollbottom" aria-label="Revenir en bas">${ICO.down}</button></div><div id="panel"></div><div id="cmp-box" class="cmp-wrap"></div><div id="lb-slot"></div><input type="file" id="fi" accept="image/*" hidden><input type="file" id="fmedia" accept="image/*,video/*" hidden><input type="file" id="fquest" accept="image/*" hidden>`);
+  syncNetStrip();
   $('thread')?.addEventListener('scroll',updateScrollBtn,{passive:true});
  }
  if(CARD_ROOM!==room){
@@ -7573,7 +7433,7 @@ function chat(){
  const cmenuEl=$('cmenu'),menuSig=(MENU?'1':'')+(grp?'g':'d');
  if(cmenuEl&&cmenuEl.dataset.sig!==menuSig){
   cmenuEl.dataset.sig=menuSig;
-  cmenuEl.innerHTML=MENU?`<div class="menu">${grp?`<button data-a="openmembers">${relIcon('famille')}<span>Membres (${g.players.length}/${maxP})</span></button>`:''}<button data-a="view:stats">${FLAME}<span>${grp?'Notre groupe':'Notre duo'}</span></button><button data-a="view:space">${ICO.list}<span>${grp?'Espace partagé':'Espace à deux'}</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes &amp; favoris</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><div class="menu-sep"></div><button data-a="openroomset">${ICO.gear}<span>Réglages</span></button></div>`:'';
+  cmenuEl.innerHTML=MENU?`<div class="menu">${grp?`<button data-a="openmembers">${relIcon('famille')}<span>Membres (${g.players.length}/${maxP})</span></button>`:''}<button data-a="view:stats">${FLAME}<span>${grp?'Notre groupe':'Notre duo'}</span></button><button data-a="view:space">${ICO.list}<span>${grp?'Espace partagé':'Espace à deux'}</span></button><button data-a="view:cards">${ICO.cards}<span>Cartes &amp; favoris</span></button><button data-a="view:gallery">${ICO.img}<span>Galerie</span></button><div class="menu-sep"></div><button data-a="openwatch">${ICO.film}<span>Watch Party</span></button><button data-a="openstickers">${ICO.spark}<span>Stickers</span></button><div class="menu-sep"></div><button data-a="openroomset">${ICO.gear}<span>Réglages</span></button></div>`:'';
  }
  renderChatSheets();
  const starSet=new Set(g.moments.map(x=>x.id));
@@ -7618,7 +7478,12 @@ function chat(){
    const selAttr=m._sending?'':` data-a="selmsg:${m.id}"`;
    const senderObj=m.by!==me?g.players.find(p=>p.id===m.by):null;
    const senderHdr=grp&&m.by!==me&&!samePrev&&senderObj?`<span class="msender" style="color:${senderColor(g,m.by)}">${esc(senderObj.name)}</span>`:'';
-   h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}${newCls}${sendCls}">${senderHdr}<div class="b ${m.by===me?'me':'th'}"${selAttr}>${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${BTAIL}</div>${m._sending?'':renderReacts(m,starred)}</div>`;
+   if(m.sticker){
+    const stkSrc=typeof m.sticker==='string'&&(m.sticker.startsWith('data:image/svg+xml;base64,')||m.sticker.startsWith('data:image/webp;base64,')||m.sticker.startsWith('data:image/png;base64,')||m.sticker.startsWith('data:image/gif;base64,'))?m.sticker:'';
+    bodyHtml=stkSrc?`<img class="msg-sticker" src="${esc(stkSrc)}" alt="${esc(m.t||'Sticker')}">`:esc(m.t||'Sticker');
+    overlayTime=true;
+   }
+   h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}${newCls}${sendCls}">${senderHdr}<div class="b ${m.by===me?'me':'th'}${m.sticker?' is-sticker':''}"${selAttr}>${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${m.sticker?'':BTAIL}</div>${m._sending?'':renderReacts(m,starred)}</div>`;
   }else if(m.k==='card'){
    const w=g.players.find(p=>p.id===m.by),th=AMBIANCES[m.theme]?.label;
    const klbl=m.duel?'Duel chrono':m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question';
@@ -7846,7 +7711,7 @@ function chat(){
   syncActionBtn();
  }else if(cb){
   const repHtml=REPLY?`<div class="repbar"><span>Réponse à <b>${esc(REPLY.who)}</b> : ${esc(REPLY.preview)}</span><button class="ibtn" data-a="cancelreply">✕</button></div>`:'';
-  const plusHtml=PLUS_MENU?`<div id="plus-pop" class="plus-pop"><button data-a="pickmedia">${ICO.cam} Photo ou vidéo</button><button data-a="vidstart">${ICO.video} Caméra vidéo (15s)</button></div>`:'';
+  const plusHtml=PLUS_MENU?`<div id="plus-pop" class="plus-pop"><button data-a="pickmedia">${ICO.cam} Photo ou vidéo</button><button data-a="vidstart">${ICO.video} Caméra vidéo (15s)</button><button data-a="openstickers">${ICO.spark} Stickers</button><button data-a="openwatch">${ICO.film} Watch Party</button></div>`:'';
   const prevMsg=curInp?.value||'';
   const hasMsg=prevMsg.trim().length>0;
   let cmpHtml='';
@@ -8000,6 +7865,39 @@ async function consumeWebShareTarget(){
  }catch{return false}
 }
 window.addEventListener('error',()=>hideSplash(true));
+window.DUOVA_FEATS?.init?.({
+ getRoom:()=>room,
+ getState:()=>G,
+ getRoomKey:c=>getRoomKey(c),
+ setRoomKey:(c,k)=>setRoomKey(c,k),
+ getMe:()=>me,
+ getMyName:()=>name,
+ authHeaders:jt=>authHeaders(jt),
+ toast:m=>toast(m),
+ mutateRoom:(fn,kOverride)=>mut(fn,room,'',kOverride||''),
+ async rekeyRoom(fn){
+  if(!room||!G)return null;
+  const g=ensureShape(structuredClone(G)),rev=g.rev||0;
+  fn(g);g.rev=rev+1;
+  if(await S.put(room,g,rev)){G=g;if(HOME)HOME[room]=g;render();return g}
+  return null;
+ },
+ sendSticker:(dataUrl,label)=>mut(g=>{
+  g.msgs=g.msgs||[];
+  g.msgs.push({id:genUuid(),k:'m',by:me,sticker:dataUrl,t:String(label||'Sticker').slice(0,24),ts:Date.now()});
+ }),
+ refreshAudio:id=>renderAudioState(id),
+ seekAudio:(id,ratio,commit)=>{
+  if(commit){ACT.playaud(id,ratio);return}
+  document.querySelectorAll(`[data-aud="${id}"]`).forEach(box=>{
+   const w=box.querySelector('.aplay-wave');
+   if(w)w.innerHTML=waveBars(id,ratio);
+   const d=Number(box.dataset.dur||0);
+   const lbl=box.querySelector('.aplay-dur');
+   if(lbl&&d>0)lbl.textContent=fmtSec(ratio*d);
+  });
+ },
+});
 (()=>{try{const initUrl=new URL(location.href);const initAction=initUrl.searchParams.get('action')||'';const initShared=initUrl.searchParams.get('shared')==='1';const initReply=(initUrl.searchParams.get('quick_reply')||'').trim().slice(0,500);if(initAction==='create')PENDING_ACTION='create';if(initReply)PENDING_QUICK_REPLY=initReply;if(initAction||initShared||initReply){initUrl.searchParams.delete('action');initUrl.searchParams.delete('shared');initUrl.searchParams.delete('quick_reply');const cleanPath=initUrl.pathname+(initUrl.searchParams.toString()?'?'+initUrl.searchParams.toString():'')+initUrl.hash;try{history.replaceState(null,'',cleanPath||'/')}catch{}}ready=true;renderLock();if(!LOCKED){const natRoom=window.DuovaNative?.consumePendingRoom?.();const natShared=window.DUOVA_CONSUME_SHARED_MEDIA?.();if(natShared?.dataUrl)SHARED_MEDIA={src:natShared.dataUrl,name:String(natShared.name||'photo.jpg')};if(PENDING_TRANSFER){if(!name){ONB_TAB='import';render()}else{ACCT=true;SHOW_SYNC=true;render()}toast('QR de transfert prêt · Touche Importer pour restaurer')}else if(name){if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY);else if(natRoom)ACT.open(natRoom);else{loadHome();if(PENDING_ACTION==='create'){PENDING_ACTION='';ACT.create()}}}else{render();if(PENDING_JOIN)loadInvitePreview(PENDING_JOIN,PENDING_KEY)}if(initShared)setTimeout(()=>consumeWebShareTarget(),120)}if(IS_ANDROID_APK)setTimeout(checkNativeApkUpdate,1500)}catch(e){console.error(e)}finally{hideSplash(IS_PREVIEW)}})();
 </script>
 </body>

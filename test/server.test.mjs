@@ -1169,3 +1169,191 @@ test('persistance par salon (rooms/ et blobs/) et migration auto de duova-rooms.
     fs.rmSync(migData, { recursive: true, force: true });
   }
 });
+
+test('packs de stickers téléchargeables, signalisation E2EE et widget Android', { skip: !hasDeps }, async () => {
+  // 1. Catalogue de stickers
+  const catRes = await fetch(`${base}/api/stickers/packs`);
+  assert.equal(catRes.status, 200);
+  const cat = await catRes.json();
+  assert.equal(cat.packs.length, 4);
+  assert.equal(cat.packs.reduce((s, p) => s + p.count, 0), 48);
+
+  const packRes = await fetch(`${base}/api/stickers/packs/reactions`);
+  assert.equal(packRes.status, 200);
+  const pack = await packRes.json();
+  assert.equal(pack.stickers.length, 12);
+  assert.ok(pack.stickers[0].dataUrl.startsWith('data:image/svg+xml;base64,'));
+  assert.equal((await fetch(`${base}/api/stickers/packs/unknown_pack`)).status, 404);
+  assert.equal((await fetch(`${base}/api/stickers/packs/..%2Fsecret`)).status, 400);
+
+  // 2. CSP autorise Watch Party YouTube nocookie + media HTTPS
+  const home = await fetch(base);
+  const csp = home.headers.get('content-security-policy') || '';
+  assert.match(csp, /frame-src[^;]*youtube-nocookie\.com/);
+  assert.match(csp, /media-src[^;]*https:/);
+
+  // 3. Signalisation E2EE éphémère (appels vocaux & Watch Party)
+  const code = 'SIG01';
+  const pid = 'sig-player-1';
+  const sec = 'sig-secret-1-abcdef1234567890';
+  const joinTok = 'sig-join-token-abcdef1234567890';
+  const cRes = await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': pid, 'x-duova-secret': sec, 'x-duova-join': joinTok },
+    body: JSON.stringify({ code, state: { rev: 1, players: [{ id: pid, name: 'A' }], maxPlayers: 2, host: pid, cipher: { v: 1, iv: 'abcdefghijklmnop', ct: 'abcdefghijklmnopqrstuvwx' } } }),
+  });
+  assert.equal(cRes.status, 201);
+
+  const validEnv = { v: 1, iv: 'abcdefghijklmnop', ct: 'QUJDREVGR0hJSktMTU5PUA==' };
+  assert.equal((await fetch(`${base}/api/rooms/${code}/signal`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': 'intruder', 'x-duova-secret': 'wrong-secret-123456789012' },
+    body: JSON.stringify({ kind: 'call', env: validEnv }),
+  })).status, 403);
+
+  assert.equal((await fetch(`${base}/api/rooms/${code}/signal`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': pid, 'x-duova-secret': sec },
+    body: JSON.stringify({ kind: 'invalid', env: validEnv }),
+  })).status, 400);
+
+  assert.equal((await fetch(`${base}/api/rooms/${code}/signal`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': pid, 'x-duova-secret': sec },
+    body: JSON.stringify({ kind: 'watch', env: validEnv }),
+  })).status, 200);
+
+  // 4. Widget Android déclaré et complet
+  const manifest = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+  assert.ok(manifest.includes('.widget.DuovaWidgetProvider'));
+  assert.ok(fs.existsSync(path.join(root, 'android/app/src/main/java/com/duova/app/widget/DuovaWidgetProvider.kt')));
+  assert.ok(fs.existsSync(path.join(root, 'android/app/src/main/res/layout/widget_duova.xml')));
+  assert.ok(fs.existsSync(path.join(root, 'android/app/src/main/res/xml/duova_widget_info.xml')));
+});
+
+test('modules ES lazy-loadés, notifications groupées discrètes, mode paysage jeux et diagnostic SSE', { skip: !hasDeps }, async () => {
+  // 1. Modules ES servis avec MIME JavaScript et compression Brotli/Gzip
+  for (const modPath of ['/modules/net-diag.js', '/modules/views-secondary.js', '/modules/views-account.js']) {
+    const res = await fetch(`${base}${modPath}`, { headers: { 'accept-encoding': 'br, gzip' } });
+    assert.equal(res.status, 200, `${modPath} doit répondre 200`);
+    assert.match(res.headers.get('content-type') || '', /javascript/i);
+    const enc = res.headers.get('content-encoding') || '';
+    assert.ok(enc === 'br' || enc === 'gzip' || (await res.text()).length > 0);
+  }
+
+  // 2. Service worker : regroupement par salon et aperçu discret
+  const sw = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
+  assert.ok(sw.includes('duova-notif-v1'));
+  assert.ok(sw.includes('getRoomNotifGroup'));
+  assert.ok(sw.includes('notificationclose'));
+  assert.ok(sw.includes('NOTIF_CACHE'));
+
+  // 3. Mode paysage optimisé pour Ludo, Pool et futurs mini-jeux
+  const ludoCss = fs.readFileSync(path.join(root, 'public/ludo/ludo.css'), 'utf8');
+  const poolCss = fs.readFileSync(path.join(root, 'public/pool/pool.css'), 'utf8');
+  const mainCss = fs.readFileSync(path.join(root, 'public/styles.css'), 'utf8');
+  assert.match(ludoCss, /@media\s*\(orientation:\s*landscape\)/);
+  assert.match(poolCss, /@media\s*\(orientation:\s*landscape\)/);
+  assert.ok(mainCss.includes('.game-landscape-shell'));
+  assert.ok(mainCss.includes('.net-strip'));
+
+  // 4. Android natif : notifications groupées, marquage lu et visibilité privée écran verrouillé
+  const notifierKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaNotifier.kt'), 'utf8');
+  const replyKt = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/duova/app/notifications/DuovaReplyReceiver.kt'), 'utf8');
+  assert.ok(notifierKt.includes('GROUP_KEY_MESSAGES'));
+  assert.ok(notifierKt.includes('VISIBILITY_PRIVATE'));
+  assert.ok(notifierKt.includes('ACTION_MARK_READ'));
+  assert.ok(notifierKt.includes('setPublicVersion'));
+  assert.ok(replyKt.includes('ACTION_MARK_READ'));
+
+  // 5. Diagnostic SSE et reconnexion réseau branchés dans index.html
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  assert.ok(html.includes('opennetdiag'));
+  assert.ok(html.includes('SSE_DIAG'));
+  assert.ok(html.includes("import('/modules/views-secondary.js')"));
+  assert.ok(html.includes("import('/modules/views-account.js')"));
+  assert.ok(html.includes("import('/modules/net-diag.js')"));
+});
+
+test('Watch Party : Referrer-Policy YouTube, média local E2EE (upload/download/delete) et sélecteur téléphone', { skip: !hasDeps }, async () => {
+  // 1. Referrer-Policy autorise l'origine pour éviter l'erreur YouTube 153
+  const home = await fetch(base);
+  assert.equal(home.headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  const csp = home.headers.get('content-security-policy') || '';
+  assert.match(csp, /frame-src[^;]*youtube-nocookie\.com/);
+  assert.match(csp, /frame-src[^;]*www\.youtube\.com/);
+
+  // 2. Endpoints /api/rooms/:code/watch-media (auth, MIME, round-trip octets chiffrés, suppression)
+  const code = 'WPM01';
+  const pid = 'wp-player-1';
+  const sec = 'wp-secret-1-abcdef1234567890';
+  const joinTok = 'wp-join-token-abcdef1234567890';
+  const cRes = await fetch(`${base}/api/rooms`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-duova-pid': pid, 'x-duova-secret': sec, 'x-duova-join': joinTok },
+    body: JSON.stringify({ code, state: { rev: 1, players: [{ id: pid, name: 'A' }], maxPlayers: 2, host: pid, cipher: { v: 1, iv: 'abcdefghijklmnop', ct: 'abcdefghijklmnopqrstuvwx' } } }),
+  });
+  assert.equal(cRes.status, 201);
+
+  const encPayload = Buffer.alloc(64);
+  for (let i = 0; i < encPayload.length; i++) encPayload[i] = (i * 7 + 13) & 0xff;
+
+  // Intrus refusé (403)
+  const badAuth = await fetch(`${base}/api/rooms/${code}/watch-media`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/octet-stream', 'x-duova-mime': 'video/mp4', 'x-duova-pid': 'intruder', 'x-duova-secret': 'wrong-secret-123456789012' },
+    body: encPayload,
+  });
+  assert.equal(badAuth.status, 403);
+
+  // MIME non autorisé refusé (400)
+  const badMime = await fetch(`${base}/api/rooms/${code}/watch-media`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/octet-stream', 'x-duova-mime': 'text/html', 'x-duova-pid': pid, 'x-duova-secret': sec },
+    body: encPayload,
+  });
+  assert.equal(badMime.status, 400);
+
+  // Upload chiffré (201)
+  const upRes = await fetch(`${base}/api/rooms/${code}/watch-media`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/octet-stream', 'x-duova-mime': 'video/mp4', 'x-duova-pid': pid, 'x-duova-secret': sec },
+    body: encPayload,
+  });
+  assert.equal(upRes.status, 201);
+  const upJson = await upRes.json();
+  assert.match(upJson.id, /^[a-f0-9]{24}$/);
+  assert.equal(upJson.size, encPayload.length);
+  assert.equal(upJson.mime, 'video/mp4');
+
+  // Téléchargement membre (200) -> octets chiffrés identiques
+  const dlRes = await fetch(`${base}/api/rooms/${code}/watch-media/${upJson.id}`, {
+    headers: { 'x-duova-pid': pid, 'x-duova-secret': sec },
+  });
+  assert.equal(dlRes.status, 200);
+  assert.equal(dlRes.headers.get('x-duova-mime'), 'video/mp4');
+  const dlBuf = Buffer.from(await dlRes.arrayBuffer());
+  assert.deepEqual(dlBuf, encPayload);
+
+  // Suppression immédiate (200) puis 404
+  const delRes = await fetch(`${base}/api/rooms/${code}/watch-media/${upJson.id}`, {
+    method: 'DELETE',
+    headers: { 'x-duova-pid': pid, 'x-duova-secret': sec },
+  });
+  assert.equal(delRes.status, 200);
+  const goneRes = await fetch(`${base}/api/rooms/${code}/watch-media/${upJson.id}`, {
+    headers: { 'x-duova-pid': pid, 'x-duova-secret': sec },
+  });
+  assert.equal(goneRes.status, 404);
+
+  // 3. Frontend Watch Party : strict-origin-when-cross-origin, #wp-file, change listener et uploadWatchPartyFile
+  const feats = fs.readFileSync(path.join(root, 'public/duova-features.js'), 'utf8');
+  assert.ok(feats.includes('referrerpolicy="strict-origin-when-cross-origin"'));
+  assert.ok(feats.includes('id="wp-file"'));
+  assert.ok(feats.includes('uploadWatchPartyFile'));
+  assert.match(feats, /document\.addEventListener\('change',[\s\S]*?'wp-file'[\s\S]*?uploadWatchPartyFile/);
+
+  // 4. CSS fond noir anti-écran blanc
+  const css = fs.readFileSync(path.join(root, 'public/styles.css'), 'utf8');
+  assert.match(css, /\.wp-stage iframe,\.wp-stage video\{[^}]*background:#000/);
+});

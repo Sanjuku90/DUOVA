@@ -265,5 +265,14 @@
     } catch {}
     return null;
   };
-})();
 
+  window.DUOVA_SYNC_WIDGET = function (payload) {
+    try {
+      if (typeof native.syncWidgetJson === 'function' && payload && typeof payload === 'object') {
+        native.syncWidgetJson(JSON.stringify(payload));
+        return true;
+      }
+    } catch {}
+    return false;
+  };
+})();

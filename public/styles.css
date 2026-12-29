@@ -2221,21 +2221,28 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
   color:var(--text);
   font:500 14px -apple-system,"SF Pro Text","Plus Jakarta Sans",sans-serif;
   text-align:left;
-  padding:9px 12px;
-  border-radius:13px;
+  padding:8px 12px;
+  border-radius:12px;
   cursor:pointer;
-  min-height:40px;
+  min-height:38px;
   display:flex;
   align-items:center;
   gap:10px;
   transition:background-color .14s ease,transform .12s var(--ease-out);
 }
+.menu button svg,.plus-pop button svg{flex:none;width:15px;height:15px;opacity:.9}
 
 @media (hover:hover) and (pointer:fine){
   .menu button:hover{background:var(--seg-bg)}
 }
 .menu button:active{transform:scale(.98)}
-.menu-sep{height:1px;background:var(--line);margin:4px 10px}
+.menu-sep{height:1px;background:var(--line);margin:3px 10px}
+@media (max-width:420px){
+  .chat .top{gap:6px}
+  :root:not([data-design="classic"]) .chat .top>.top-acts{padding:2px 3px;gap:1px;min-height:36px}
+  .chat .top>.top-acts .ibtn{min-width:30px;width:30px;height:30px;padding:0}
+  .chat .nav-back{padding-inline:10px}
+}
 
 /* Thread & Pinned Strip */
 .thread-wrap{
@@ -10506,3 +10513,131 @@ main.pool-duo .ludo-txt-btn:active{transform:scale(.94)}
     gap:12px;
   }
 }
+
+/* ── Waveform interactive & reprise vocale ── */
+.aplay-wave{touch-action:none;cursor:pointer}
+.aplay-dur.is-res{color:var(--gold,#c89b4b);font-weight:700}
+
+/* ── Stickers dans le fil de discussion ── */
+.b.is-sticker{background:transparent!important;box-shadow:none!important;border:none!important;padding:2px!important}
+.msg-sticker{width:138px;height:138px;object-fit:contain;display:block;filter:drop-shadow(0 6px 14px rgba(0,0,0,.18));transition:transform .16s ease}
+.msg-sticker:active{transform:scale(.94)}
+
+/* ── Modales génériques (Stickers / Diagnostic) ── */
+.fx-backdrop{position:fixed;inset:0;z-index:1200;background:rgba(9,12,20,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+@media (min-width:680px){.fx-backdrop{align-items:center}}
+.fx-sheet{width:100%;max-width:480px;max-height:86vh;background:var(--surface,#1c1c20);color:var(--text,#f5f5f7);border:1px solid var(--border,rgba(255,255,255,.14));border-radius:24px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.fx-hd{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line,rgba(255,255,255,.1))}
+.fx-hd b{font-size:16px;flex:1;min-width:0;color:var(--text,#f5f5f7)}
+.fx-body{padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.fx-tabs{display:flex;background:color-mix(in srgb,var(--text,#fff) 8%,transparent);padding:3px;border-radius:12px;gap:2px}
+.fx-tabs button{border:none;background:transparent;color:var(--muted,#9ca3af);font-weight:600;font-size:12px;padding:5px 10px;border-radius:9px;cursor:pointer}
+.fx-tabs button.on{background:var(--surface-2,#2a2a30);color:var(--text,#f5f5f7);box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.fx-actions{display:flex;gap:8px;flex-wrap:wrap}
+.fx-actions>*{flex:1}
+.fx-badge{padding:8px 12px;border-radius:12px;font-weight:700;font-size:13px;text-align:center}
+.fx-badge.ok{background:rgba(16,185,129,.16);color:#34d399}
+.fx-badge.warn{background:rgba(245,158,11,.18);color:#fbbf24}
+
+/* ── Catalogue & sélecteur de stickers ── */
+.stk-store{padding:12px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.stk-pack-card{border:1px solid var(--border,rgba(255,255,255,.1));border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:8px;background:color-mix(in srgb,var(--text,#fff) 4%,transparent)}
+.stk-prev{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stk-prev img{width:100%;aspect-ratio:1;object-fit:contain}
+.stk-meta{display:flex;flex-direction:column;gap:2px}
+.stk-meta b{font-size:14px;color:var(--text,#f5f5f7)}
+.stk-meta span{font-size:12px;color:var(--muted,#9ca3af)}
+.stk-act{display:flex;gap:8px;align-items:center}
+.stk-ptabs{display:flex;gap:6px;padding:10px 12px;overflow-x:auto;border-bottom:1px solid var(--line,rgba(255,255,255,.08))}
+.stk-ptab{border:1px solid var(--border,rgba(255,255,255,.14));background:transparent;color:var(--text,#f5f5f7);border-radius:999px;padding:5px 12px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
+.stk-ptab.on{background:var(--text,#f5f5f7);color:var(--bg,#0a0a0c);border-color:transparent}
+.stk-grid{padding:12px;overflow-y:auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-height:52vh}
+.stk-item{border:none;background:transparent;padding:4px;border-radius:14px;cursor:pointer;transition:transform .14s ease,background .14s ease}
+.stk-item:hover{background:color-mix(in srgb,var(--text,#fff) 8%,transparent)}
+.stk-item:active{transform:scale(.9)}
+.stk-item img{width:100%;aspect-ratio:1;object-fit:contain;display:block}
+.stk-empty{padding:28px 16px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;color:var(--muted,#9ca3af)}
+.stk-foot{padding:10px 12px;border-top:1px solid var(--line,rgba(255,255,255,.08));display:flex;justify-content:center}
+.stk-imp-btn{cursor:pointer}
+
+/* ── Watch Party ── */
+.wp-dock{position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:980;width:min(94vw,460px);background:var(--glass-hi,rgba(24,24,28,.94));backdrop-filter:var(--blur,blur(20px));-webkit-backdrop-filter:var(--blur,blur(20px));color:var(--text,#f5f5f7);border:1px solid var(--border,rgba(255,255,255,.16));border-radius:22px;box-shadow:0 24px 60px rgba(0,0,0,.5);overflow:hidden}
+.wp-hd{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line,rgba(255,255,255,.1))}
+.wp-hd b{font-size:15px;font-weight:700;color:var(--text,#f5f5f7)}
+.wp-e2ee{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(16,185,129,.18);color:#34d399;margin-right:auto}
+.wp-empty{padding:16px;display:flex;flex-direction:column;gap:12px;font-size:13.5px;line-height:1.45;color:var(--muted,#a1a1aa)}
+.wp-empty p{margin:0;color:var(--muted,#a1a1aa)}
+.wp-empty b{color:var(--text,#f5f5f7)}
+.wp-form{display:flex;align-items:center;gap:8px;width:100%}
+.wp-form input{flex:1 1 auto;min-width:0;width:0;min-height:42px;padding:0 14px;border-radius:14px;border:1px solid var(--border,rgba(255,255,255,.18));background:color-mix(in srgb,var(--text,#fff) 6%,transparent);color:var(--text,#f5f5f7);font-size:14px}
+.wp-form input::placeholder{color:var(--muted,#9ca3af)}
+.wp-form .btn{width:auto;flex:0 0 auto;white-space:nowrap;min-height:42px;padding:0 18px}
+.wp-or{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#9ca3af)}
+.wp-or::before,.wp-or::after{content:'';flex:1;height:1px;background:var(--line,rgba(255,255,255,.1))}
+.wp-pick-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 14px;border-radius:14px;border:1px dashed var(--border,rgba(255,255,255,.26));background:color-mix(in srgb,var(--text,#fff) 6%,transparent);color:var(--text,#f5f5f7);font:600 13.5px -apple-system,"SF Pro Text","Plus Jakarta Sans",sans-serif;cursor:pointer;transition:background-color .15s,border-color .15s,transform .12s}
+.wp-pick-btn:active{transform:scale(.98)}
+.wp-pick-btn:disabled{opacity:.6;cursor:wait}
+.wp-pick-note{font-size:11.5px;color:var(--muted,#9ca3af);text-align:center;margin:0}
+.wp-yt-fb{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--muted,#9ca3af);text-decoration:underline;padding:2px 10px 8px;width:100%}
+.wp-stage{position:relative;width:100%;aspect-ratio:16/9;background:#000}
+.wp-stage iframe,.wp-stage video{width:100%;height:100%;border:0;display:block;background:#000}
+.wp-stage.is-loading{display:flex;align-items:center;justify-content:center;color:#e5e7eb;font-size:13px;font-weight:600}
+.wp-stage.is-audio{aspect-ratio:auto;padding:18px;display:flex;flex-direction:column;align-items:center;gap:12px;background:linear-gradient(135deg,#1e1b4b,#0f172a)}
+.wp-audio-art{font-size:42px}
+.wp-stage.is-audio audio{width:100%}
+.wp-react-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.wp-float{position:absolute;bottom:8px;font-size:28px;animation:wpFloat 2.1s ease-out forwards}
+@keyframes wpFloat{0%{transform:translateY(0) scale(.8);opacity:1}100%{transform:translateY(-150px) scale(1.25);opacity:0}}
+.wp-ctrls{display:flex;align-items:center;gap:6px;padding:8px 10px;flex-wrap:wrap}
+.wp-chip{border:1px solid var(--border,rgba(255,255,255,.16));background:transparent;color:var(--text,#f5f5f7);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer}
+.wp-st{font-size:11px;color:var(--muted,#9ca3af);margin-right:auto}
+.wp-reacts{display:flex;justify-content:space-around;padding:4px 10px 10px}
+.wp-reacts button{border:none;background:transparent;font-size:22px;cursor:pointer;transition:transform .12s ease}
+.wp-reacts button:active{transform:scale(1.3)}
+
+/* ── Appel vocal P2P chiffré ── */
+.call-ov{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:1300;width:min(94vw,430px)}
+.call-card{position:relative;overflow:hidden;background:#0f172a;color:#f8fafc;border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:14px 16px;box-shadow:0 20px 50px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:12px}
+.call-info{display:flex;flex-direction:column;gap:2px}
+.call-lock{font-size:11px;color:#34d399;font-weight:700}
+.call-info b{font-size:17px}
+.call-st{font-size:12px;color:#cbd5e1;font-variant-numeric:tabular-nums}
+.call-acts{display:flex;gap:8px}
+.call-btn{flex:1;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);color:#fff;border-radius:12px;padding:9px 10px;font-weight:700;font-size:13px;cursor:pointer}
+.call-btn.ok{background:#10b981;border-color:#10b981}
+.call-btn.end{background:#ef4444;border-color:#ef4444}
+.call-btn.muted{background:#f59e0b;border-color:#f59e0b;color:#111827}
+
+/* ── Layout paysage réutilisable (Ludo, Pool et futurs mini-jeux intégrés) ── */
+@media (orientation: landscape) and (max-height: 620px) {
+  .game-landscape-shell,
+  [data-v="ludo"] .game-shell,
+  [data-v="pool"] .game-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 250px);
+    gap: 10px;
+    height: calc(100dvh - 46px);
+    padding: 6px max(12px, env(safe-area-inset-right, 12px)) 6px max(12px, env(safe-area-inset-left, 12px));
+    align-items: center;
+  }
+  header.top {
+    min-height: 40px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+}
+
+/* ── Bandeau discret reconnexion SSE & panneau diagnostic ── */
+.net-strip{display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;font-weight:600;padding:5px 12px;background:rgba(245,158,11,.15);color:#fbbf24;border-bottom:1px solid rgba(245,158,11,.25)}
+.net-strip.ok{background:rgba(16,185,129,.12);color:#34d399}
+.net-dot{width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+.nd-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nd-card{padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--text,#fff) 6%,transparent);display:flex;flex-direction:column;gap:2px}
+.nd-card span{font-size:11px;color:var(--muted,#9ca3af)}
+.nd-card b{font-size:15px;color:var(--text,#f5f5f7);font-variant-numeric:tabular-nums}
+.nd-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;align-self:flex-start}
+.nd-badge.good{background:rgba(16,185,129,.16);color:#34d399}
+.nd-badge.warn{background:rgba(245,158,11,.18);color:#fbbf24}
+.nd-badge.bad{background:rgba(239,68,68,.18);color:#f87171}
+
+

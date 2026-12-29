@@ -1938,6 +1938,187 @@ export function registerRoomRoutes(app) {
     res.on('error', cleanup);
   });
 
+  app.post('/api/rooms/:code/signal', rateLimit('signal', 240, 60000), (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    if (!/^[A-Z0-9]{5}$/.test(code)) {
+      return res.status(400).json({ error: 'Code invalide.' });
+    }
+    const current = rooms.get(code);
+    if (!current) {
+      if (deletedRooms.has(code)) {
+        return res.status(410).json(deletedErrorPayload(code));
+      }
+      return res.status(404).json({ error: 'Duo introuvable.' });
+    }
+    if (isRoomExpired(code)) {
+      expireRoom(code);
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    const creds = readCallerCreds(req);
+    if (!isMemberAuthorized(code, current, creds)) {
+      return res.status(403).json({ error: 'Accès refusé.' });
+    }
+    const kind = String(req.body?.kind || '').trim();
+    if (!['call', 'watch', 'react'].includes(kind)) {
+      return res.status(400).json({ error: 'Type de signal invalide.' });
+    }
+    const env = req.body?.env;
+    if (
+      !env ||
+      typeof env !== 'object' ||
+      env.v !== 1 ||
+      typeof env.iv !== 'string' ||
+      env.iv.length < 12 ||
+      env.iv.length > 64 ||
+      !B64_RE.test(env.iv) ||
+      typeof env.ct !== 'string' ||
+      env.ct.length < 8 ||
+      env.ct.length > 32768 ||
+      !B64_RE.test(env.ct)
+    ) {
+      return res.status(400).json({ error: 'Signal chiffré invalide.' });
+    }
+    broadcast(code, {
+      type: 'signal',
+      kind,
+      from: String(creds.pid || '').slice(0, 64),
+      env: { v: 1, iv: env.iv, ct: env.ct },
+      ts: Date.now(),
+    });
+    return res.status(200).json({ ok: true });
+  });
+
+  // ── Médias Watch Party chiffrés E2EE (vidéo/audio choisis sur le téléphone) ──
+  const WP_DIR = path.join(BLOBS_DIR, 'wp');
+  const WP_MAX_BYTES = 40 * 1024 * 1024;
+  const WP_TTL_MS = 2 * 60 * 60 * 1000;
+  const WP_ID_RE = /^[a-f0-9]{24}$/;
+  const WP_MIMES = new Set([
+    'video/mp4', 'video/webm', 'video/quicktime', 'video/3gpp',
+    'audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'audio/ogg', 'audio/wav', 'audio/webm', 'audio/aac',
+  ]);
+  const wpRoomFiles = new Map(); // code -> { id, mime, ts }
+  const wpEnsureDir = () => { try { fs.mkdirSync(WP_DIR, { recursive: true }); } catch {} };
+  const wpFilePath = (id) => {
+    const p = path.resolve(WP_DIR, `${id}.enc`);
+    return p.startsWith(path.resolve(WP_DIR) + path.sep) ? p : null;
+  };
+  const wpUnlink = (id) => {
+    if (!WP_ID_RE.test(id)) return;
+    const fp = wpFilePath(id);
+    if (fp) { try { fs.unlinkSync(fp); } catch {} }
+  };
+  const wpPruneExpired = () => {
+    const now = Date.now();
+    for (const [c, meta] of wpRoomFiles.entries()) {
+      if (now - meta.ts > WP_TTL_MS) {
+        wpUnlink(meta.id);
+        wpRoomFiles.delete(c);
+      }
+    }
+    try {
+      wpEnsureDir();
+      for (const f of fs.readdirSync(WP_DIR)) {
+        if (!f.endsWith('.enc')) continue;
+        const fp = path.join(WP_DIR, f);
+        try {
+          if (now - fs.statSync(fp).mtimeMs > WP_TTL_MS) fs.unlinkSync(fp);
+        } catch {}
+      }
+    } catch {}
+  };
+  setInterval(wpPruneExpired, 30 * 60 * 1000).unref?.();
+
+  app.post('/api/rooms/:code/watch-media', rateLimit('wp-upload', 20, 60000), (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    if (!/^[A-Z0-9]{5}$/.test(code)) return res.status(400).json({ error: 'Code invalide.' });
+    const current = rooms.get(code);
+    if (!current) {
+      if (deletedRooms.has(code)) return res.status(410).json(deletedErrorPayload(code));
+      return res.status(404).json({ error: 'Duo introuvable.' });
+    }
+    if (isRoomExpired(code)) {
+      expireRoom(code);
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    const creds = readCallerCreds(req);
+    if (!isMemberAuthorized(code, current, creds)) return res.status(403).json({ error: 'Accès refusé.' });
+
+    const mime = String(req.get('x-duova-mime') || '').split(';')[0].trim().toLowerCase();
+    if (!WP_MIMES.has(mime)) return res.status(400).json({ error: 'Format vidéo/audio non pris en charge.' });
+
+    wpEnsureDir();
+    wpPruneExpired();
+    const id = crypto.randomBytes(12).toString('hex');
+    const fp = wpFilePath(id);
+    if (!fp) return res.status(500).json({ error: 'Erreur de stockage.' });
+
+    let total = 0;
+    let aborted = false;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      if (aborted) return;
+      total += chunk.length;
+      if (total > WP_MAX_BYTES) {
+        aborted = true;
+        chunks.length = 0;
+        res.status(413).json({ error: 'Vidéo trop volumineuse (max 40 Mo).' });
+        try { req.destroy(); } catch {}
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (aborted) return;
+      if (total < 32) return res.status(400).json({ error: 'Fichier chiffré invalide.' });
+      try {
+        const prev = wpRoomFiles.get(code);
+        if (prev && prev.id !== id) wpUnlink(prev.id);
+        fs.writeFileSync(fp, Buffer.concat(chunks, total));
+        wpRoomFiles.set(code, { id, mime, ts: Date.now() });
+        return res.status(201).json({ id, size: total, mime });
+      } catch {
+        wpUnlink(id);
+        return res.status(500).json({ error: 'Impossible de sauvegarder la vidéo.' });
+      }
+    });
+    req.on('error', () => { aborted = true; chunks.length = 0; });
+  });
+
+  app.get('/api/rooms/:code/watch-media/:id', rateLimit('wp-download', 60, 60000), (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    const id = String(req.params.id || '').toLowerCase();
+    if (!/^[A-Z0-9]{5}$/.test(code) || !WP_ID_RE.test(id)) return res.status(400).json({ error: 'Requête invalide.' });
+    const current = rooms.get(code);
+    if (!current) return res.status(404).json({ error: 'Duo introuvable.' });
+    const creds = readCallerCreds(req);
+    if (!isMemberAuthorized(code, current, creds)) return res.status(403).json({ error: 'Accès refusé.' });
+    const meta = wpRoomFiles.get(code);
+    if (!meta || meta.id !== id) return res.status(404).json({ error: 'Média expiré ou introuvable.' });
+    const fp = wpFilePath(id);
+    if (!fp || !fs.existsSync(fp)) return res.status(404).json({ error: 'Média expiré.' });
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Duova-Mime', meta.mime);
+    return fs.createReadStream(fp).pipe(res);
+  });
+
+  app.delete('/api/rooms/:code/watch-media/:id', rateLimit('wp-del', 40, 60000), (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    const id = String(req.params.id || '').toLowerCase();
+    if (!/^[A-Z0-9]{5}$/.test(code) || !WP_ID_RE.test(id)) return res.status(400).json({ error: 'Requête invalide.' });
+    const current = rooms.get(code);
+    if (!current) return res.status(404).json({ error: 'Duo introuvable.' });
+    const creds = readCallerCreds(req);
+    if (!isMemberAuthorized(code, current, creds)) return res.status(403).json({ error: 'Accès refusé.' });
+    const meta = wpRoomFiles.get(code);
+    if (meta && meta.id === id) {
+      wpUnlink(id);
+      wpRoomFiles.delete(code);
+    }
+    return res.status(200).json({ ok: true });
+  });
+
   app.post('/api/transfer', rateLimit('transfer-gen', 10, 60000), (req, res) => {
     const ip = getClientIp(req);
     const blockStatus = getIpBlockStatus('transfer', ip);

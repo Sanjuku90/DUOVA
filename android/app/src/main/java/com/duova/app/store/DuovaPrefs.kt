@@ -94,6 +94,52 @@ class DuovaPrefs(context: Context) {
         sp.edit().putString("ota_build", build.trim()).apply()
     }
 
+    fun getWidgetJson(): String = sp.getString("widget_json", "").orEmpty()
+    fun setWidgetJson(json: String) {
+        sp.edit().putString("widget_json", json.take(2048)).apply()
+    }
+
+    @Synchronized
+    fun appendNotifLine(roomCode: String, sender: String, text: String): JSONArray {
+        val clean = roomCode.trim().uppercase()
+        val key = "notif_grp_$clean"
+        val arr = getNotifLines(clean)
+        arr.put(
+            JSONObject()
+                .put("s", sender.take(40))
+                .put("t", text.take(180))
+                .put("ts", System.currentTimeMillis())
+        )
+        val trimmed = JSONArray()
+        val start = (arr.length() - 5).coerceAtLeast(0)
+        for (i in start until arr.length()) {
+            trimmed.put(arr.get(i))
+        }
+        sp.edit().putString(key, trimmed.toString()).apply()
+        return trimmed
+    }
+
+    @Synchronized
+    fun getNotifLines(roomCode: String): JSONArray {
+        val clean = roomCode.trim().uppercase()
+        val raw = sp.getString("notif_grp_$clean", "[]").orEmpty()
+        return runCatching { JSONArray(raw) }.getOrDefault(JSONArray())
+    }
+
+    @Synchronized
+    fun clearNotifLines(roomCode: String) {
+        val clean = roomCode.trim().uppercase()
+        sp.edit().remove("notif_grp_$clean").apply()
+    }
+
+    @Synchronized
+    fun getActiveNotifRooms(): List<String> {
+        return sp.all.keys
+            .filter { it.startsWith("notif_grp_") }
+            .map { it.removePrefix("notif_grp_") }
+            .filter { Regex("^[A-Z0-9]{5}$").matches(it) }
+    }
+
     @Synchronized
     fun getRooms(): List<String> {
         val raw = sp.getString("rooms_json", "[]").orEmpty()

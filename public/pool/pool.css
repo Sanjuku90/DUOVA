@@ -1398,3 +1398,56 @@ a:focus-visible,
     animation: none;
   }
 }
+
+/* Mode paysage mobile optimisé (tapis de billard plein cadre à gauche, contrôles à droite) */
+@media (orientation: landscape) and (max-height: 620px) {
+  .studio-shell {
+    max-width: none;
+    height: 100dvh;
+    padding: max(6px, env(safe-area-inset-top, 6px)) max(12px, env(safe-area-inset-right, 12px)) max(6px, env(safe-area-inset-bottom, 6px)) max(12px, env(safe-area-inset-left, 12px));
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 250px);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "table top"
+      "table players"
+      "table dock";
+    gap: 6px 10px;
+    align-items: stretch;
+  }
+  .table-stage {
+    grid-area: table;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .table-stage canvas {
+    max-height: calc(100dvh - 16px) !important;
+    max-width: 100% !important;
+  }
+  .top-bar {
+    grid-area: top;
+    height: 38px;
+    padding: 0 8px 0 10px;
+    gap: 6px;
+  }
+  .players-bar {
+    grid-area: players;
+    display: flex !important;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .players-bar .pcard {
+    padding: 5px 8px;
+  }
+  .bottom-dock {
+    grid-area: dock;
+    align-self: end;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+}
+

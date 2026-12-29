@@ -62,6 +62,23 @@ class DuovaSyncWorker(
                         }
                     }
                 }
+                val streakVal = dec.optJSONObject("streak")?.optInt("n", 0) ?: 0
+                val duoTitle = dec.optString("duoName", "").ifBlank { "DUOVA" }
+                val latestPreview = if (discreet) {
+                    "Mode discret activé"
+                } else if (latestPartnerMsg != null) {
+                    DuovaRepository.msgPreview(latestPartnerMsg).take(54)
+                } else {
+                    "Touchez pour ouvrir votre espace duo."
+                }
+                val wObj = org.json.JSONObject()
+                    .put("code", code)
+                    .put("duoName", duoTitle)
+                    .put("streak", streakVal)
+                    .put("lastNote", latestPreview)
+                    .put("discreet", discreet)
+                prefs.setWidgetJson(wObj.toString())
+                com.duova.app.widget.DuovaWidgetProvider.updateAll(applicationContext)
             } catch (_: Exception) {
             }
         }

@@ -24,6 +24,7 @@ import * as security from './server/security.mjs';
 import * as telemetry from './server/telemetry.mjs';
 import * as roomsStore from './server/rooms.mjs';
 import { registerApkRoutes, registerApkAdminRoutes } from './server/apk.mjs';
+import { registerStickerRoutes } from './server/stickers.mjs';
 
 const app = express();
 app.set('trust proxy', 1);
@@ -31,7 +32,7 @@ app.disable('x-powered-by');
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'geolocation=(), payment=(), usb=(), serial=(), hid=()');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
   if (req.secure || req.get('x-forwarded-proto') === 'https') {
@@ -299,6 +300,7 @@ roomsStore.pruneRoomRuntimeCaches();
 telemetry.pruneTelemetryRuntime();
 
 roomsStore.registerRoomRoutes(app);
+registerStickerRoutes(app);
 registerApkRoutes(app);
 if (ADMIN_ENABLED && ADMIN_API_BASE) {
   registerApkAdminRoutes(app, { requireAdmin: security.requireAdmin, ADMIN_API_BASE });

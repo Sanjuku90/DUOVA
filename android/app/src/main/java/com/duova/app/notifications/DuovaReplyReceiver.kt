@@ -17,10 +17,20 @@ import org.json.JSONObject
 
 class DuovaReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action != DuovaNotifier.ACTION_QUICK_REPLY) return
+        val action = intent?.action ?: return
         val roomCode = intent.getStringExtra(DuovaNotifier.EXTRA_ROOM_CODE)
             ?.trim()?.uppercase().orEmpty()
         if (!Regex("^[A-Z0-9]{5}$").matches(roomCode)) return
+
+        if (action == DuovaNotifier.ACTION_MARK_READ) {
+            val appCtx = context.applicationContext
+            DuovaPrefs(appCtx).clearNotifLines(roomCode)
+            NotificationManagerCompat.from(appCtx).cancel(roomCode.hashCode())
+            DuovaNotifier.updateGroupSummary(appCtx)
+            return
+        }
+
+        if (action != DuovaNotifier.ACTION_QUICK_REPLY) return
 
         val results = RemoteInput.getResultsFromIntent(intent) ?: return
         val replyText = results.getCharSequence(DuovaNotifier.KEY_TEXT_REPLY)
@@ -34,7 +44,9 @@ class DuovaReplyReceiver : BroadcastReceiver() {
                 val ok = sendEncryptedReply(appCtx, roomCode, replyText)
                 val nm = NotificationManagerCompat.from(appCtx)
                 if (ok) {
+                    DuovaPrefs(appCtx).clearNotifLines(roomCode)
                     nm.cancel(roomCode.hashCode())
+                    DuovaNotifier.updateGroupSummary(appCtx)
                 } else {
                     DuovaNotifier.showReplyStatusNotification(
                         appCtx,

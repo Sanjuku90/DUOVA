@@ -109,6 +109,11 @@ async function encryptRoomState(g, rkey) {
     weather: g.weather,
     blackCard: g.blackCard,
     profiles: g.profiles,
+    keyGen: Number(g.keyGen) || 0,
+    keyRotatedAt: Number(g.keyRotatedAt) || 0,
+    keyRotateDays: Number(g.keyRotateDays) || 0,
+    keyRotation: g.keyRotation || undefined,
+    watchParty: g.watchParty || undefined,
   };
   const ct = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv },
@@ -140,6 +145,7 @@ async function encryptRoomState(g, rkey) {
       v: 1,
       iv: b64Enc(iv),
       ct: b64Enc(ct),
+      ...(Number(g.keyGen) > 0 ? { kg: Number(g.keyGen) } : {}),
       ...(last
         ? {
             lastId: String(last.id || '').slice(0, 32),
@@ -375,3 +381,75 @@ async function decryptBackupFile(password, fileObj) {
     throw new Error('Mot de passe incorrect ou fichier endommagé.');
   }
 }
+
+async function encryptSignalPayload(obj, rkey) {
+  if (!rkey || !window.crypto?.subtle) {
+    throw new Error('Chiffrement indisponible.');
+  }
+  const key = await deriveE2eeKey(rkey);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    new TextEncoder().encode(JSON.stringify(obj))
+  );
+  return { v: 1, iv: b64Enc(iv), ct: b64Enc(ct) };
+}
+
+async function decryptSignalPayload(env, rkey) {
+  if (!env || env.v !== 1 || !rkey || !window.crypto?.subtle) return null;
+  try {
+    const key = await deriveE2eeKey(rkey);
+    const pt = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64Dec(env.iv) },
+      key,
+      b64Dec(env.ct)
+    );
+    return JSON.parse(new TextDecoder().decode(pt));
+  } catch {
+    return null;
+  }
+}
+
+async function hashKeyEpoch(rkey) {
+  if (!rkey || !window.crypto?.subtle) return '';
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('duova-epoch:' + rkey));
+  return [...new Uint8Array(d)].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function computeSafetyNumber(code, rkey, players, keyGen = 0) {
+  if (!code || !rkey || !window.crypto?.subtle) return null;
+  const pids = (Array.isArray(players) ? players : [])
+    .map((p) => (typeof p === 'string' ? p : String(p?.id || '')))
+    .filter(Boolean)
+    .sort()
+    .join(',');
+  const material = `duova-safety-v1|${String(code).toUpperCase()}|${pids}|${Number(keyGen) || 0}|${rkey}`;
+  const enc = new TextEncoder();
+  const h1 = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('a:' + material)));
+  const h2 = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('b:' + material)));
+  const bytes = new Uint8Array(64);
+  bytes.set(h1, 0);
+  bytes.set(h2, 32);
+  // 12 groupes de 5 chiffres (60 chiffres au total, style Signal / WhatsApp)
+  const groups = [];
+  for (let i = 0; i < 12; i++) {
+    const off = i * 5;
+    const val =
+      ((bytes[off] << 24) >>> 0) +
+      (bytes[off + 1] << 16) +
+      (bytes[off + 2] << 8) +
+      bytes[off + 3];
+    const num = ((val % 100000) + 100000) % 100000;
+    groups.push(String(num).padStart(5, '0'));
+  }
+  const digestHex = [...h1].slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return {
+    digits: groups.join(' '),
+    groups,
+    digest: digestHex,
+    keyGen: Number(keyGen) || 0,
+    qr: `DUOVA-SN1:${String(code).toUpperCase()}:${Number(keyGen) || 0}:${digestHex}`,
+  };
+}
+

@@ -30,11 +30,17 @@ if (/\son(click|change|input|submit|load)=/i.test(html)) {
 }
 
 // 2. Cartes, télémétrie, console, serveur et modules serveur
-const jsTargets = ['server.js', 'public/cards.js', 'public/duova-qr.js', 'public/duova-telemetry.js', 'public/duova-native.js', 'public/duova-export.js', 'public/apk-dl/download.js', 'console/admin.js'];
+const jsTargets = ['server.js', 'public/cards.js', 'public/duova-crypto.js', 'public/duova-features.js', 'public/duova-qr.js', 'public/duova-telemetry.js', 'public/duova-native.js', 'public/duova-export.js', 'public/apk-dl/download.js', 'console/admin.js'];
 const serverDir = path.join(root, 'server');
 if (fs.existsSync(serverDir)) {
   for (const name of fs.readdirSync(serverDir)) {
     if (name.endsWith('.mjs') || name.endsWith('.js')) jsTargets.push(path.join('server', name));
+  }
+}
+const modulesDir = path.join(root, 'public', 'modules');
+if (fs.existsSync(modulesDir)) {
+  for (const name of fs.readdirSync(modulesDir)) {
+    if (name.endsWith('.mjs') || name.endsWith('.js')) jsTargets.push(path.join('public', 'modules', name));
   }
 }
 for (const rel of jsTargets) {

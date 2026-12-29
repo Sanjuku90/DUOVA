@@ -958,3 +958,61 @@ a:focus-visible {
     -webkit-backdrop-filter: none !important;
   }
 }
+
+/* Mode paysage mobile optimisé (plateau plein écran à gauche, HUD à droite) */
+@media (orientation: landscape) and (max-height: 620px) {
+  .studio-shell {
+    max-width: none;
+    height: 100dvh;
+    padding: max(6px, env(safe-area-inset-top, 6px)) max(12px, env(safe-area-inset-right, 12px)) max(6px, env(safe-area-inset-bottom, 6px)) max(12px, env(safe-area-inset-left, 12px));
+    grid-template-columns: minmax(0, 1fr) minmax(215px, 268px);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "board top"
+      "board players"
+      "board dock";
+    gap: 8px 12px;
+    align-items: stretch;
+  }
+  .board-stage {
+    grid-area: board;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .board-stage canvas {
+    max-height: calc(100dvh - 16px) !important;
+    max-width: 100% !important;
+    width: auto !important;
+    height: auto !important;
+  }
+  .top-bar {
+    grid-area: top;
+    height: 40px;
+    padding: 0 8px 0 10px;
+    gap: 6px;
+  }
+  .players-bar {
+    grid-area: players;
+    display: flex !important;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .players-bar .pcard {
+    padding: 6px 10px;
+  }
+  .bottom-dock {
+    grid-area: dock;
+    align-self: end;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+  }
+  .bottom-dock .roll-btn {
+    width: 100%;
+  }
+}
+
