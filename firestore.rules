@@ -1,0 +1,257 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Phase 3: Hardened Global Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        ('email_verified' in request.auth.token && request.auth.token.email_verified == true) ||
+        ('firebase' in request.auth.token && 'sign_in_provider' in request.auth.token.firebase && request.auth.token.firebase.sign_in_provider == 'anonymous')
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 5 && code.matches('^[A-Z0-9]{5}$');
+    }
+
+    function isValidMsgId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSha256Hex(val) {
+      return val is string && val.size() == 64 && val.matches('^[a-f0-9]{64}$');
+    }
+
+    function isRoomMember(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+    }
+
+    function isRoomOwner(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+        get(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Phase 2: Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserCloudSync(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId.size() >= 1 &&
+        data.ownerId.size() <= 128 &&
+        data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.roomCodes is list &&
+        data.roomCodes.size() <= 50 &&
+        (data.roomCodes.size() == 0 || (data.roomCodes[0] is string && isValidRoomCode(data.roomCodes[0]))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoomCloudMeta(data, roomId) {
+      return data.code is string &&
+        data.code == roomId &&
+        isValidRoomCode(data.code) &&
+        data.ownerId is string &&
+        data.ownerId.size() >= 1 &&
+        data.ownerId.size() <= 128 &&
+        data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isValidSha256Hex(data.joinHash) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoomMember(data, roomId, memberUid) {
+      return data.uid is string &&
+        data.uid == memberUid &&
+        data.uid == request.auth.uid &&
+        isValidId(data.uid) &&
+        data.roomId is string &&
+        data.roomId == roomId &&
+        isValidRoomCode(data.roomId) &&
+        data.role is string &&
+        (data.role == 'owner' || data.role == 'member') &&
+        isValidSha256Hex(data.joinHash) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidEncryptedMessage(data, roomId, messageId) {
+      return data.id is string &&
+        data.id == messageId &&
+        isValidMsgId(data.id) &&
+        data.roomId is string &&
+        data.roomId == roomId &&
+        isValidRoomCode(data.roomId) &&
+        data.byUid is string &&
+        data.byUid.size() >= 1 &&
+        data.byUid.size() <= 128 &&
+        data.byUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.byPid is string &&
+        data.byPid.size() >= 1 &&
+        data.byPid.size() <= 64 &&
+        data.byPid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.kind is string &&
+        (data.kind == 'm' || data.kind == 'img' || data.kind == 'video' || data.kind == 'audio') &&
+        data.cipher is map &&
+        data.cipher.keys().hasAll(['v', 'iv', 'ct']) &&
+        data.cipher.keys().hasOnly(['v', 'iv', 'ct']) &&
+        data.cipher.v is int &&
+        data.cipher.v == 1 &&
+        data.cipher.iv is string &&
+        data.cipher.iv.size() >= 8 &&
+        data.cipher.iv.size() <= 64 &&
+        data.cipher.ct is string &&
+        data.cipher.ct.size() >= 4 &&
+        data.cipher.ct.size() <= 24000 &&
+        data.clientTs is int &&
+        data.clientTs > 0 &&
+        data.serverSeq is int &&
+        data.serverSeq >= 0 &&
+        data.deleted is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /users/{userId}/private/sync ---
+    match /users/{userId}/private/{docId} {
+      allow get: if isSignedIn() && isValidId(userId) && docId == 'sync' && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        docId == 'sync' &&
+        incoming().keys().hasAll(['ownerId', 'roomCodes', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'roomCodes', 'createdAt', 'updatedAt']) &&
+        isValidUserCloudSync(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        docId == 'sync' &&
+        isValidUserCloudSync(incoming(), userId) &&
+        request.auth.uid == userId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['roomCodes', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(userId) && docId == 'sync' && request.auth.uid == userId;
+    }
+
+    // --- Collection: /rooms/{roomId} ---
+    match /rooms/{roomId} {
+      allow get: if isSignedIn() && isValidRoomCode(roomId) && isRoomMember(roomId);
+      allow list: if false;
+      allow create: if isVerifiedUser() &&
+        isValidRoomCode(roomId) &&
+        incoming().keys().hasAll(['code', 'ownerId', 'joinHash', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['code', 'ownerId', 'joinHash', 'createdAt', 'updatedAt']) &&
+        isValidRoomCloudMeta(incoming(), roomId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid)).data.role == 'owner';
+      allow update: if isVerifiedUser() &&
+        isValidRoomCode(roomId) &&
+        isValidRoomCloudMeta(incoming(), roomId) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().code == existing().code &&
+        incoming().joinHash == existing().joinHash &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt']) &&
+        isRoomMember(roomId);
+      allow delete: if false;
+
+      // --- Subcollection: /rooms/{roomId}/members/{memberUid} ---
+      match /members/{memberUid} {
+        allow get: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidId(memberUid) &&
+          (request.auth.uid == memberUid || isRoomMember(roomId));
+        allow list: if false;
+        allow create: if isVerifiedUser() &&
+          isValidRoomCode(roomId) &&
+          isValidId(memberUid) &&
+          incoming().keys().hasAll(['uid', 'roomId', 'role', 'joinHash', 'createdAt']) &&
+          incoming().keys().hasOnly(['uid', 'roomId', 'role', 'joinHash', 'createdAt']) &&
+          isValidRoomMember(incoming(), roomId, memberUid) &&
+          incoming().createdAt == request.time &&
+          (
+            (incoming().role == 'owner' &&
+              existsAfter(/databases/$(database)/documents/rooms/$(roomId)) &&
+              getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.ownerId == request.auth.uid &&
+              getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.joinHash == incoming().joinHash) ||
+            (incoming().role == 'member' &&
+              exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+              get(/databases/$(database)/documents/rooms/$(roomId)).data.joinHash == incoming().joinHash)
+          );
+        allow update: if false;
+        allow delete: if isVerifiedUser() &&
+          isValidRoomCode(roomId) &&
+          isValidId(memberUid) &&
+          (request.auth.uid == memberUid || isRoomOwner(roomId));
+      }
+
+      // --- Subcollection: /rooms/{roomId}/messages/{messageId} ---
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidMsgId(messageId) &&
+          isRoomMember(roomId);
+        allow list: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isRoomMember(roomId);
+        allow create: if isVerifiedUser() &&
+          isValidRoomCode(roomId) &&
+          isValidMsgId(messageId) &&
+          incoming().keys().hasAll(['id', 'roomId', 'byUid', 'byPid', 'kind', 'cipher', 'clientTs', 'serverSeq', 'deleted', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['id', 'roomId', 'byUid', 'byPid', 'kind', 'cipher', 'clientTs', 'serverSeq', 'deleted', 'createdAt', 'updatedAt']) &&
+          isValidEncryptedMessage(incoming(), roomId, messageId) &&
+          incoming().byUid == request.auth.uid &&
+          incoming().deleted == false &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isRoomMember(roomId);
+        allow update: if isVerifiedUser() &&
+          isValidRoomCode(roomId) &&
+          isValidMsgId(messageId) &&
+          isValidEncryptedMessage(incoming(), roomId, messageId) &&
+          existing().byUid == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().roomId == existing().roomId &&
+          incoming().byUid == existing().byUid &&
+          incoming().byPid == existing().byPid &&
+          incoming().kind == existing().kind &&
+          incoming().cipher == existing().cipher &&
+          incoming().clientTs == existing().clientTs &&
+          incoming().serverSeq == existing().serverSeq &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().deleted == false &&
+          incoming().deleted == true &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt']) &&
+          isRoomMember(roomId);
+        allow delete: if false;
+      }
+    }
+  }
+}

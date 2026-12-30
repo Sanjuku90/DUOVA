@@ -10,8 +10,8 @@ import { rateLimit, readCallerCreds } from './security.mjs';
 
 export const MEDIA_DIR = path.join(DATA_DIR, 'media');
 const ROOM_CODE_RE = /^[A-Z0-9]{5}$/;
-const MAX_DELTA_ENTRIES = 2000;
-const MAX_DELETED_TOMBSTONES = 1000;
+const MAX_DELTA_ENTRIES = 5000;
+const MAX_DELETED_TOMBSTONES = 2000;
 const MAX_MSG_CT_BYTES = 64 * 1024;
 const MAX_MEDIA_CT_BYTES = 18 * 1024 * 1024;
 const SAFE_MEDIA_MIME_RE = /^(image|video|audio)\/[a-z0-9.+-]{1,40}(?:;[a-z0-9_.=,"' /-]{1,80})*$/i;
@@ -133,8 +133,8 @@ async function flushLogAsync(code) {
       const tmp = `${fp}.${process.pid}.${Date.now()}.async.tmp`;
       await fs.promises.writeFile(tmp, payload, { mode: 0o600 });
       await fs.promises.rename(tmp, fp);
-    } catch {
-      // Ignore ephemeral filesystem errors
+    } catch (err) {
+      console.warn(`[messages] Failed to flush log for ${c}:`, err?.message || err);
     }
   })();
 
@@ -183,7 +183,9 @@ export function persistMessageLogs() {
         { mode: 0o600 }
       );
       fs.renameSync(tmp, fp);
-    } catch {}
+    } catch (err) {
+      console.warn(`[messages] Failed to persist log for ${c}:`, err?.message || err);
+    }
     logDirty.delete(c);
     store._dirty = false;
   }

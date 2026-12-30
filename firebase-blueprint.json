@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "UserCloudSync": {
+      "title": "UserCloudSync",
+      "description": "Private cloud sync index for an authenticated DUOVA user's saved room codes.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCodes": {
+          "type": "array",
+          "description": "Bounded list (max 50) of 5-character uppercase DUOVA room codes synced for this account."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on initial creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every write."
+        }
+      },
+      "required": ["ownerId", "roomCodes", "createdAt", "updatedAt"]
+    },
+    "RoomCloudMeta": {
+      "title": "RoomCloudMeta",
+      "description": "Parent access-control metadata for a DUOVA end-to-end encrypted room.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "5-character uppercase alphanumeric room code matching the document ID.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[A-Z0-9]{5}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who registered the room in Firestore.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinHash": {
+          "type": "string",
+          "description": "Lowercase SHA-256 hex digest of the room E2EE joinToken used to prove membership knowledge.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on room creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated when room metadata is touched."
+        }
+      },
+      "required": ["code", "ownerId", "joinHash", "createdAt", "updatedAt"]
+    },
+    "RoomMember": {
+      "title": "RoomMember",
+      "description": "Per-user membership record enabling Master Gate access control for a room's messages.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent room code matching the path parameter.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[A-Z0-9]{5}$"
+        },
+        "role": {
+          "type": "string",
+          "description": "Immutable membership role within the room.",
+          "enum": ["owner", "member"]
+        },
+        "joinHash": {
+          "type": "string",
+          "description": "Lowercase SHA-256 hex digest proving knowledge of the room joinToken.",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set when the member joined."
+        }
+      },
+      "required": ["uid", "roomId", "role", "joinHash", "createdAt"]
+    },
+    "EncryptedMessage": {
+      "title": "EncryptedMessage",
+      "description": "End-to-end encrypted delta message stored durably in Firestore (no inline base64 media blobs).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Client-generated message ID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent room code matching the path parameter.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[A-Z0-9]{5}$"
+        },
+        "byUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the message author.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "byPid": {
+          "type": "string",
+          "description": "DUOVA local player ID recorded inside the room.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "description": "Message payload category.",
+          "enum": ["m", "img", "video", "audio"]
+        },
+        "cipher": {
+          "type": "object",
+          "description": "AES-GCM encrypted delta payload map ({ v: 1, iv: base64, ct: base64 }), zero inline media blobs."
+        },
+        "clientTs": {
+          "type": "integer",
+          "description": "Epoch millisecond timestamp for client display ordering."
+        },
+        "serverSeq": {
+          "type": "integer",
+          "description": "Optional relay sequence number when also acknowledged by Express/WS."
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Terminal soft-delete tombstone flag (false -> true only)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on soft delete."
+        }
+      },
+      "required": ["id", "roomId", "byUid", "byPid", "kind", "cipher", "clientTs", "serverSeq", "deleted", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/sync": {
+      "schema": { "$ref": "#/entities/UserCloudSync" },
+      "description": "Private cloud sync index storing only the authenticated user's saved room codes."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/RoomCloudMeta" },
+      "description": "Master room metadata document holding ownerId and SHA-256 joinHash."
+    },
+    "/rooms/{roomId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/RoomMember" },
+      "description": "Per-user membership subcollection enforcing Master Gate access control."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/EncryptedMessage" },
+      "description": "Subcollection of durable E2EE delta messages belonging to a room."
+    }
+  }
+}

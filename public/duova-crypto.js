@@ -109,6 +109,7 @@ async function encryptRoomState(g, rkey) {
     weather: g.weather,
     blackCard: g.blackCard,
     profiles: g.profiles,
+    deltaReacts: g.deltaReacts && typeof g.deltaReacts === 'object' ? g.deltaReacts : undefined,
     keyGen: Number(g.keyGen) || 0,
     keyRotatedAt: Number(g.keyRotatedAt) || 0,
     keyRotateDays: Number(g.keyRotateDays) || 0,

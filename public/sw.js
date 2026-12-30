@@ -199,6 +199,7 @@ self.addEventListener('fetch', (event) => {
 
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
+  if (url.pathname === '/firebase-applet-config.json') return;
 
   if (req.mode === 'navigate') {
     const isAppPage =

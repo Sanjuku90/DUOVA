@@ -325,6 +325,32 @@ app.get('/api/version', (_req, res) => {
   res.status(200).json({ build: APP_BUILD_ID });
 });
 
+const FIREBASE_CONFIG_PATH = path.resolve(process.cwd(), 'firebase-applet-config.json');
+const FIREBASE_PUBLIC_KEYS = [
+  'projectId',
+  'appId',
+  'apiKey',
+  'authDomain',
+  'firestoreDatabaseId',
+  'storageBucket',
+  'messagingSenderId',
+  'measurementId',
+];
+app.get('/firebase-applet-config.json', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  try {
+    if (!fs.existsSync(FIREBASE_CONFIG_PATH)) return res.status(404).json({ error: 'Config introuvable.' });
+    const raw = JSON.parse(fs.readFileSync(FIREBASE_CONFIG_PATH, 'utf8'));
+    const safeCfg = {};
+    for (const k of FIREBASE_PUBLIC_KEYS) {
+      if (typeof raw?.[k] === 'string') safeCfg[k] = raw[k];
+    }
+    return res.status(200).json(safeCfg);
+  } catch {
+    return res.status(500).json({ error: 'Config invalide.' });
+  }
+});
+
 roomsStore.initRoomsMeta();
 roomsStore.pruneRoomRuntimeCaches();
 telemetry.pruneTelemetryRuntime();

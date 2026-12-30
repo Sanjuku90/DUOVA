@@ -68,6 +68,7 @@
 <script type="module" src="/liquid-glass-boot.js"></script>
 <script src="/duova-telemetry.js"></script>
 <script src="/duova-native.js"></script>
+<script type="module" src="/duova-firebase.js"></script>
 <script>
 const WISH_CATS={sortie:'Sortie',film:'Film',defi:'Défi',autre:'Envie'};
 const DATE_CATS={retrouvailles:'Retrouvailles',anniv:'Anniversaire',voyage:'Voyage',autre:'Date clé'};
@@ -108,8 +109,11 @@ let PSEC=LS.getItem('aov_psec');
 if(!PSEC){PSEC=b64uEnc(randBytes(32));LS.setItem('aov_psec',PSEC)}
 function getRKeys(){try{return JSON.parse(LS.getItem('aov_rkeys')||'{}')}catch{return{}}}
 function getRoomKey(c){return getRKeys()[c]||''}
-function setRoomKey(c,k){if(!c||!k)return;const m=getRKeys();m[c]=k;LS.setItem('aov_rkeys',JSON.stringify(m))}
-function delRoomKey(c){const m=getRKeys();delete m[c];LS.setItem('aov_rkeys',JSON.stringify(m))}
+function getRKeyHistMap(){try{return JSON.parse(LS.getItem('aov_rkey_hist')||'{}')}catch{return{}}}
+function getRoomKeyHistory(c){const a=getRKeyHistMap()[c];return Array.isArray(a)?a.filter(x=>typeof x==='string'&&x):[]}
+function pushRoomKeyHistory(c,oldKey){if(!c||!oldKey)return;const m=getRKeyHistMap();const arr=Array.isArray(m[c])?m[c].filter(x=>typeof x==='string'&&x&&x!==oldKey):[];arr.unshift(oldKey);m[c]=arr.slice(0,10);try{LS.setItem('aov_rkey_hist',JSON.stringify(m))}catch{}}
+function setRoomKey(c,k){if(!c||!k)return;const m=getRKeys();const prev=m[c];if(prev&&prev!==k)pushRoomKeyHistory(c,prev);m[c]=k;LS.setItem('aov_rkeys',JSON.stringify(m))}
+function delRoomKey(c){const m=getRKeys();delete m[c];LS.setItem('aov_rkeys',JSON.stringify(m));const hm=getRKeyHistMap();if(hm[c]){delete hm[c];try{LS.setItem('aov_rkey_hist',JSON.stringify(hm))}catch{}}}
 const authHeaders=(joinTok='')=>({'X-Duova-Pid':me,'X-Duova-Secret':PSEC,...(IS_ANDROID_APK?{'X-Duova-Apk':'1'}:{}),...(joinTok?{'X-Duova-Join':joinTok}:{})});
 
 const MAX_GROUP_PLAYERS=10;
@@ -132,7 +136,7 @@ let REPLY=null,PICK_REACT=null,REC=null,REC_DRAFT=null,TIMER_INT=null,REC_INT=nu
 let LAST_TAP={id:null,ts:0},DEL_ASK=null,DEL_SIDE='',DEL_CONFIRM=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='',QR_SHEET=null,QR_SCAN=null,DEL_ACCT_OPEN=false,DEL_ACCT_BUSY=false,DEL_ACCT_DRAFT='',INV_OPEN=false,BACKUP_SHEET=null,BACKUP_BUSY=false,BACKUP_FILE_NAME='',BACKUP_FILE_OBJ=null,ACCT_SECS={},SHARED_MEDIA=null,SHARED_TEXT='',PENDING_QUICK_REPLY='',PENDING_ACTION='';
 let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EPHEMERAL=null,GAL_TAB='all',STATS_TAB='overview',SHOW_SYNC=false,ONB_TAB='new',ONB_NAME_DRAFT='',INVITE_PREVIEW=null,INVITE_BUSY=false;
 let PENDING_OUTBOX=[];const MUT_CHAINS=new Map();let LAST_TYPING_AT=0,TYPING_LIVE=false,CACHED_VAPID_KEY='',LAST_PUSH_SIG='',RESYNC_TIMER=null;
-const DELTA_MSGS=new Map(),DELTA_SEQ=new Map(),DELETED_MSG_IDS=new Map(),MEDIA_MEM_CACHE=new Map(),MEDIA_INFLIGHT=new Set(),WS_ACK_WAITERS=new Map();
+const DELTA_MSGS=new Map(),DELTA_SEQ=new Map(),DELETED_MSG_IDS=new Map(),MEDIA_MEM_CACHE=new Map(),MEDIA_INFLIGHT=new Set(),WS_ACK_WAITERS=new Map(),FAILED_DECRYPT_IDS=new Map();
 const DELTA_SYNC_PENDING=new Set(),DELTA_FULL_SYNCED=new Set(),_DELTA_SAVE_TIMERS=new Map();
 const READ_SEQ=new Map(),SENT_READ_SEQ=new Map();
 let LAST_SEEN={},_READ_ACK_TIMER=null;
@@ -244,14 +248,29 @@ function stripDeltaForCache(m){
  delete x._sending;delete x._failed;
  return x;
 }
+function getFailedDecryptSet(c){let s=FAILED_DECRYPT_IDS.get(c);if(!s){s=new Set();FAILED_DECRYPT_IDS.set(c,s)}return s}
+function sortMsgsChrono(list){
+ return list.sort((a,b)=>{
+  const sa=Number(a?.seq)||0,sb=Number(b?.seq)||0;
+  if(sa>0&&sb>0&&sa!==sb)return sa-sb;
+  const ta=Number(a?.ts)||0,tb=Number(b?.ts)||0;
+  if(ta!==tb)return ta-tb;
+  return String(a?.id||'').localeCompare(String(b?.id||''));
+ });
+}
 function saveDeltaCacheNow(targetRoom){
  if(!targetRoom)return;
  const dMap=DELTA_MSGS.get(targetRoom);
  const delSet=DELETED_MSG_IDS.get(targetRoom);
+ const sorted=dMap?sortMsgsChrono([...dMap.values()].filter(Boolean)):[];
+ const fullList=sorted.slice(-1500).map(stripDeltaForCache).filter(Boolean);
+ const fullDel=delSet?[...delSet].slice(-1000):[];
+ const seq=DELTA_SEQ.get(targetRoom)||0;
+ deltaCachePut(targetRoom,{code:targetRoom,seq,msgs:fullList,del:fullDel}).catch(()=>{});
  try{
-  const list=dMap?[...dMap.values()].filter(Boolean).sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0)).slice(-300).map(stripDeltaForCache).filter(Boolean):[];
-  const del=delSet?[...delSet].slice(-500):[];
-  LS.setItem('aov_delta_'+targetRoom,JSON.stringify({seq:DELTA_SEQ.get(targetRoom)||0,msgs:list,del}));
+  const lsList=fullList.slice(-200);
+  const lsDel=fullDel.slice(-400);
+  LS.setItem('aov_delta_'+targetRoom,JSON.stringify({seq,msgs:lsList,del:lsDel}));
  }catch{}
 }
 function scheduleDeltaCacheSave(targetRoom){
@@ -261,26 +280,40 @@ function scheduleDeltaCacheSave(targetRoom){
  const t=setTimeout(()=>{_DELTA_SAVE_TIMERS.delete(targetRoom);saveDeltaCacheNow(targetRoom)},180);
  _DELTA_SAVE_TIMERS.set(targetRoom,t);
 }
+function applyDeltaCachePayload(targetRoom,parsed){
+ if(!parsed||typeof parsed!=='object')return false;
+ let changed=false;
+ const delSet=getDeletedSet(targetRoom);
+ if(Array.isArray(parsed.del))parsed.del.forEach(id=>{if(id&&!delSet.has(String(id))){delSet.add(String(id));changed=true}});
+ const dMap=getDeltaMap(targetRoom);
+ if(Array.isArray(parsed.msgs)){
+  for(const m of parsed.msgs){
+   if(m?.id&&!delSet.has(m.id)&&!dMap.has(m.id)){
+    dMap.set(m.id,m);
+    changed=true;
+    if(m.mediaRef?.id)ensureDeltaMedia(targetRoom,m);
+   }
+  }
+ }
+ const savedSeq=Number(parsed.seq)||0;
+ if(savedSeq>(DELTA_SEQ.get(targetRoom)||0)){DELTA_SEQ.set(targetRoom,savedSeq);changed=true}
+ return changed;
+}
 function loadDeltaCache(targetRoom){
  if(!targetRoom)return;
  try{
   const raw=LS.getItem('aov_delta_'+targetRoom);
   if(!raw)return;
-  const parsed=JSON.parse(raw);
-  if(!parsed||typeof parsed!=='object')return;
-  const delSet=getDeletedSet(targetRoom);
-  if(Array.isArray(parsed.del))parsed.del.forEach(id=>{if(id)delSet.add(String(id))});
-  const dMap=getDeltaMap(targetRoom);
-  if(Array.isArray(parsed.msgs)){
-   for(const m of parsed.msgs){
-    if(m?.id&&!delSet.has(m.id)&&!dMap.has(m.id)){
-     dMap.set(m.id,m);
-     if(m.mediaRef?.id)ensureDeltaMedia(targetRoom,m);
-    }
-   }
-  }
-  const savedSeq=Number(parsed.seq)||0;
-  if(savedSeq>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,savedSeq);
+  applyDeltaCachePayload(targetRoom,JSON.parse(raw));
+ }catch{}
+}
+async function hydrateDeltaCacheIdb(targetRoom){
+ if(!targetRoom)return;
+ try{
+  const saved=await deltaCacheGet(targetRoom);
+  if(!saved)return;
+  const changed=applyDeltaCachePayload(targetRoom,saved);
+  if(changed&&room===targetRoom)render();
  }catch{}
 }
 function findChatMsg(id,targetRoom=room){
@@ -291,6 +324,7 @@ function mergeRoomMsgs(g,targetRoom=room){
  const base=Array.isArray(g?.msgs)?g.msgs:[];
  const dMap=DELTA_MSGS.get(targetRoom);
  const delSet=DELETED_MSG_IDS.get(targetRoom);
+ const dReacts=g?.deltaReacts&&typeof g.deltaReacts==='object'?g.deltaReacts:null;
  if((!dMap||!dMap.size)&&(!delSet||!delSet.size))return base;
  const byId=new Map();
  for(const m of base){
@@ -298,10 +332,13 @@ function mergeRoomMsgs(g,targetRoom=room){
  }
  if(dMap){
   for(const [id,dm] of dMap.entries()){
-   if(!delSet?.has(id)&&!byId.has(id))byId.set(id,dm);
+   if(!delSet?.has(id)&&!byId.has(id)){
+    const extraReacts=dReacts?.[id];
+    byId.set(id,extraReacts?{...dm,reacts:extraReacts}:dm);
+   }
   }
  }
- return [...byId.values()].sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0));
+ return sortMsgsChrono([...byId.values()]);
 }
 let WISH_TAB='todo',WISH_CAT='sortie';
 let DATE_CAT='retrouvailles',DATE_REPEAT=false,DATE_PIN=true;
@@ -1177,6 +1214,7 @@ function ensureShape(g){
  g.players=Array.isArray(g.players)?g.players:[];
  g.maxPlayers=roomMaxPlayers(g);
  g.msgs=Array.isArray(g.msgs)?g.msgs:[];
+ g.deltaReacts=g.deltaReacts&&typeof g.deltaReacts==='object'&&!Array.isArray(g.deltaReacts)?g.deltaReacts:{};
  g.custom=g.custom||{action:[],verite:[]};
  g.custom.action=g.custom.action||[];g.custom.verite=g.custom.verite||[];
  g.seen=g.seen||[];
@@ -1410,7 +1448,7 @@ function openCacheDb(){
   const finish=v=>{if(!done){done=true;res(v)}};
   const to=setTimeout(()=>finish(null),2500);
   try{
-   const req=indexedDB.open('duova-cache',2);
+   const req=indexedDB.open('duova-cache',3);
    req.onupgradeneeded=()=>{
     const db=req.result;
     try{if(!db.objectStoreNames.contains('rooms'))db.createObjectStore('rooms',{keyPath:'code'})}catch{}
@@ -1421,11 +1459,53 @@ function openCacheDb(){
      }
     }catch{}
     try{if(!db.objectStoreNames.contains('media'))db.createObjectStore('media',{keyPath:'id'})}catch{}
+    try{if(!db.objectStoreNames.contains('deltas'))db.createObjectStore('deltas',{keyPath:'code'})}catch{}
    };
    req.onblocked=()=>{clearTimeout(to);finish(null)};
    req.onsuccess=()=>{clearTimeout(to);IDB_CONN=req.result;IDB_CONN.onversionchange=()=>{try{IDB_CONN.close()}catch{}IDB_CONN=null};finish(IDB_CONN)};
    req.onerror=()=>{clearTimeout(to);finish(null)};
   }catch{clearTimeout(to);finish(null)}
+ });
+}
+async function deltaCachePut(code,payload){
+ if(!code||!payload)return;
+ const db=await openCacheDb();if(!db||!db.objectStoreNames.contains('deltas'))return;
+ return new Promise(res=>{
+  const to=setTimeout(res,2000);
+  try{
+   const tx=db.transaction('deltas','readwrite');
+   tx.objectStore('deltas').put({...payload,code});
+   tx.oncomplete=()=>{clearTimeout(to);res()};
+   tx.onerror=()=>{clearTimeout(to);res()};
+   tx.onabort=()=>{clearTimeout(to);res()};
+  }catch{clearTimeout(to);res()}
+ });
+}
+async function deltaCacheGet(code){
+ if(!code)return null;
+ const db=await openCacheDb();if(!db||!db.objectStoreNames.contains('deltas'))return null;
+ return new Promise(res=>{
+  const to=setTimeout(()=>res(null),2000);
+  try{
+   const tx=db.transaction('deltas','readonly');
+   const req=tx.objectStore('deltas').get(code);
+   req.onsuccess=()=>{clearTimeout(to);res(req.result||null)};
+   req.onerror=()=>{clearTimeout(to);res(null)};
+  }catch{clearTimeout(to);res(null)}
+ });
+}
+async function deltaCacheDelete(code){
+ if(!code)return;
+ const db=await openCacheDb();if(!db||!db.objectStoreNames.contains('deltas'))return;
+ return new Promise(res=>{
+  const to=setTimeout(res,1500);
+  try{
+   const tx=db.transaction('deltas','readwrite');
+   tx.objectStore('deltas').delete(code);
+   tx.oncomplete=()=>{clearTimeout(to);res()};
+   tx.onerror=()=>{clearTimeout(to);res()};
+   tx.onabort=()=>{clearTimeout(to);res()};
+  }catch{clearTimeout(to);res()}
  });
 }
 async function outboxPut(entry){
@@ -1555,7 +1635,13 @@ async function ensureDeltaMedia(targetRoom,msg){
   const env=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/media/'+encodeURIComponent(ref.id),{
    method:'GET',headers:authHeaders(joinTok)
   });
-  const dataUrl=await decryptMediaBlob(env,rkey);
+  let dataUrl=await decryptMediaBlob(env,rkey);
+  if(!dataUrl){
+   for(const oldKey of getRoomKeyHistory(targetRoom)){
+    dataUrl=await decryptMediaBlob(env,oldKey);
+    if(dataUrl)break;
+   }
+  }
   if(dataUrl){
    await mediaCachePut(ref.id,dataUrl);
    attachHydratedMedia(msg,ref,dataUrl);
@@ -1564,17 +1650,27 @@ async function ensureDeltaMedia(targetRoom,msg){
  }catch{}finally{MEDIA_INFLIGHT.delete(key)}
 }
 async function applyIncomingDelta(targetRoom,entry,notify=false){
- if(!entry||!entry.id||!entry.cipher)return{added:false,ok:false,seq:Number(entry?.seq)||0};
+ if(!entry||!entry.id||!entry.cipher)return{added:false,ok:false,skipped:false,seq:Number(entry?.seq)||0};
  const seq=Number(entry.seq)||0;
  const delSet=getDeletedSet(targetRoom);
- if(delSet.has(entry.id))return{added:false,ok:true,seq};
+ if(delSet.has(entry.id))return{added:false,ok:true,skipped:false,seq};
  const dMap=getDeltaMap(targetRoom);
- if(dMap.has(entry.id))return{added:false,ok:true,seq};
+ if(dMap.has(entry.id))return{added:false,ok:true,skipped:false,seq};
  const rkey=getRoomKey(targetRoom);
- if(!rkey||typeof decryptMessageDelta!=='function')return{added:false,ok:false,seq};
+ if(!rkey||typeof decryptMessageDelta!=='function')return{added:false,ok:false,skipped:false,seq};
  let dec=null;
  try{dec=await decryptMessageDelta(entry.cipher,rkey)}catch{dec=null}
- if(!dec||typeof dec!=='object')return{added:false,ok:false,seq};
+ if(!dec){
+  for(const oldKey of getRoomKeyHistory(targetRoom)){
+   try{dec=await decryptMessageDelta(entry.cipher,oldKey)}catch{dec=null}
+   if(dec)break;
+  }
+ }
+ if(!dec||typeof dec!=='object'){
+  getFailedDecryptSet(targetRoom).add(entry.id);
+  return{added:false,ok:false,skipped:true,seq};
+ }
+ getFailedDecryptSet(targetRoom).delete(entry.id);
  const msg={...dec,id:entry.id,by:entry.by||dec.by,ts:Number(entry.ts)||dec.ts||Date.now(),seq};
  if(msg.mediaRef?.id){
   const cached=MEDIA_MEM_CACHE.get(msg.mediaRef.id);
@@ -1595,7 +1691,7 @@ async function applyIncomingDelta(targetRoom,entry,notify=false){
   if(room===targetRoom){try{window.DUOVA_FEATS?.onNewMessage?.(msg,targetRoom)}catch{}}
   if(notify)maybeShowWebNotif(targetRoom,msg).catch(()=>{});
  }
- return{added:true,ok:true,seq};
+ return{added:true,ok:true,skipped:false,seq};
 }
 async function syncDeltaMessages(targetRoom=room,forceFromZero=false){
  if(!targetRoom||LOCKED||!navigator.onLine)return;
@@ -1607,11 +1703,11 @@ async function syncDeltaMessages(targetRoom=room,forceFromZero=false){
   const joinTok=await deriveJoinToken(rkey);
   const fullCheck=forceFromZero||!DELTA_FULL_SYNCED.has(targetRoom);
   let cursor=fullCheck?0:(DELTA_SEQ.get(targetRoom)||0);
-  let changed=false,anyLs=false,decryptFailed=false;
+  let changed=false,anyLs=false;
   const dMap=getDeltaMap(targetRoom);
   const delSet=getDeletedSet(targetRoom);
   let pages=0,hasMore=true,latestServerSeq=DELTA_SEQ.get(targetRoom)||0;
-  while(hasMore&&pages<12){
+  while(hasMore&&pages<25){
    pages++;
    const res=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages?afterSeq='+encodeURIComponent(cursor)+'&limit=200',{
     method:'GET',headers:authHeaders(joinTok)
@@ -1620,13 +1716,11 @@ async function syncDeltaMessages(targetRoom=room,forceFromZero=false){
    const entries=Array.isArray(res?.entries)?res.entries:[];
    const deleted=Array.isArray(res?.deleted)?res.deleted:[];
    let maxPageSeq=cursor;
-   let pageAllOk=true;
    for(const e of entries){
     const eSeq=Number(e?.seq)||0;
     if(eSeq>maxPageSeq)maxPageSeq=eSeq;
     const out=await applyIncomingDelta(targetRoom,e,false);
     if(out.added)changed=true;
-    if(!out.ok){pageAllOk=false;decryptFailed=true}
    }
    for(const d of deleted){
     if(!d?.id)continue;
@@ -1640,18 +1734,14 @@ async function syncDeltaMessages(targetRoom=room,forceFromZero=false){
    if(res?.lastSeen){mergeLastSeen(res.lastSeen,targetRoom);anyLs=true}
    if(res?.readSeq&&mergeReadSeq(targetRoom,res.readSeq))changed=true;
    hasMore=Boolean(res?.hasMore)&&maxPageSeq>cursor;
-   if(pageAllOk){
-    cursor=Math.max(cursor,maxPageSeq);
-    if(!hasMore&&!decryptFailed){
-     if(serverSeq>cursor)cursor=serverSeq;
-     if(cursor>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,cursor);
-     else if(fullCheck)DELTA_SEQ.set(targetRoom,cursor);
-     DELTA_FULL_SYNCED.add(targetRoom);
-    }else if(cursor>(DELTA_SEQ.get(targetRoom)||0)){
-     DELTA_SEQ.set(targetRoom,cursor);
-    }
-   }else{
-    hasMore=false;
+   cursor=Math.max(cursor,maxPageSeq);
+   if(!hasMore){
+    if(serverSeq>cursor)cursor=serverSeq;
+    if(cursor>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,cursor);
+    else if(fullCheck)DELTA_SEQ.set(targetRoom,cursor);
+    DELTA_FULL_SYNCED.add(targetRoom);
+   }else if(cursor>(DELTA_SEQ.get(targetRoom)||0)){
+    DELTA_SEQ.set(targetRoom,cursor);
    }
   }
   if(seedLastSeenFromMsgs(G,targetRoom))anyLs=true;
@@ -1669,6 +1759,57 @@ async function syncDeltaMessages(targetRoom=room,forceFromZero=false){
    if(room===targetRoom&&navigator.onLine&&!LOCKED)setTimeout(()=>syncDeltaMessages(targetRoom),80);
   }
  }
+}
+function cloudHandlersForRoom(targetRoom){
+ return {
+  onEntry:async(entry)=>{
+   const out=await applyIncomingDelta(targetRoom,entry,!entry?.fromInitial);
+   if(out?.added){
+    scheduleDeltaCacheSave(targetRoom);
+    if(room===targetRoom)render();
+   }
+  },
+  onDeleted:(msgId)=>{
+   if(!msgId)return;
+   const delSet=getDeletedSet(targetRoom);
+   const dMap=getDeltaMap(targetRoom);
+   let ch=false;
+   if(!delSet.has(msgId)){delSet.add(msgId);ch=true}
+   if(dMap.delete(msgId))ch=true;
+   if(ch){
+    scheduleDeltaCacheSave(targetRoom);
+    if(room===targetRoom)render();
+   }
+  }
+ };
+}
+async function attachRoomCloud(targetRoom){
+ if(!targetRoom||!window.DUOVA_CLOUD?.getState?.().signedIn)return;
+ const rkey=getRoomKey(targetRoom);
+ if(!rkey)return;
+ try{
+  const jt=await deriveJoinToken(rkey);
+  if(room!==targetRoom)return;
+  const handlers=cloudHandlersForRoom(targetRoom);
+  await window.DUOVA_CLOUD.attachRoom(targetRoom,jt,handlers);
+ }catch{}
+}
+if(typeof window!=='undefined'){
+ let _lastCloudUid='';
+ const bindCloudListener=()=>{
+  if(!window.DUOVA_CLOUD?.onStateChange||window._duovaCloudBound)return;
+  window._duovaCloudBound=true;
+  window.DUOVA_CLOUD.onStateChange((st)=>{
+   if(ACCT)render();
+   const nextUid=st?.signedIn?(st.uid||''):'';
+   if(nextUid&&nextUid!==_lastCloudUid&&room){
+    attachRoomCloud(room);
+   }
+   _lastCloudUid=nextUid;
+  });
+ };
+ setTimeout(bindCloudListener,0);
+ setTimeout(bindCloudListener,1200);
 }
 function compactForLs(snap){
  return {...snap,_compact:true,msgs:(snap.msgs||[]).slice(-60).map(m=>{const x={...m};delete x.img;delete x.video;delete x.audio;return x}),moments:(snap.moments||[]).slice(0,20).map(m=>{const x={...m};delete x.img;delete x.video;delete x.audio;return x})};
@@ -1826,8 +1967,9 @@ function forgetRoom(c){
  if(HOME_ORDER.includes(c))saveHomeOrder(HOME_ORDER.filter(x=>x!==c));
  delete ROOM_EXP[c];
  delRoomKey(c);
- DELTA_MSGS.delete(c);DELTA_SEQ.delete(c);DELETED_MSG_IDS.delete(c);DELTA_FULL_SYNCED.delete(c);
+ DELTA_MSGS.delete(c);DELTA_SEQ.delete(c);DELETED_MSG_IDS.delete(c);DELTA_FULL_SYNCED.delete(c);FAILED_DECRYPT_IDS.delete(c);
  try{LS.removeItem('aov_delta_'+c);LS.removeItem('aov_ls_'+c)}catch{}
+ deltaCacheDelete(c).catch(()=>{});
  cacheDeleteRoom(c);
 }
 
@@ -2071,6 +2213,7 @@ function detach(fromPop=false){
  disposePoolBoard();
  stop();stop=()=>{clearInterval(TIMER_INT);clearInterval(PRES_INT);clearInterval(SIMUL_INT);clearInterval(BC_INT);TIMER_INT=null;PRES_INT=null;SIMUL_INT=null;BC_INT=null};
  cancelRec();cancelVid();stopAudio();resetRelAccent();
+ window.DUOVA_CLOUD?.detachRoom?.();
  window.DUOVA_FEATS?.onRoomLeave?.();
  room=null;G=null;VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;VEL_SUBMITTING=false;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
   UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
@@ -2121,7 +2264,9 @@ function enter(c,g){
   }
   if(added){render();if(navigator.onLine)flushFailedOutbox(c)}
  }).catch(()=>{});
+ hydrateDeltaCacheIdb(c).catch(()=>{});
  syncDeltaMessages(c);
+ attachRoomCloud(c);
  if(incomingShared){requestAnimationFrame(()=>{renderMediaPreview();syncActionBtn();})}
  const savedDraft=incomingText?'':getDraft(c);
  if(incomingText){requestAnimationFrame(()=>{const inp=$('msg');if(inp&&!inp.value){inp.value=incomingText;saveDraft(c,incomingText);syncActionBtn();inp.focus()}})}
@@ -2297,6 +2442,11 @@ async function subscribe(){
    const patch={};patch[d.pid]=Number(d.seq)||0;
    if(mergeReadSeq(targetRoom,patch)&&room===targetRoom&&VIEW==='chat')render();
    return;
+  }
+  if(d.type==='msg:del:ack'){
+   const w=WS_ACK_WAITERS.get('del:'+d.id);
+   if(w){clearTimeout(w.timer);WS_ACK_WAITERS.delete('del:'+d.id);w.resolve(d)}
+   if(!d.ok)return;
   }
   if(d.type==='msg:del'||(d.type==='msg:del:ack'&&d.ok)){
    if(d.id){
@@ -2589,11 +2739,11 @@ function sk(g){
  return{t,y,n,ok,by,freezes,canFreeze,urgent,timeLeft:fmtLeft(msLeft),tier:streakTier(n)};
 }
 const makeMsgId=()=>Math.random().toString(36).slice(2,9);
-const post=(g,m)=>{if(m.id){const ex=g.msgs.find(x=>x.id===m.id);if(ex)return ex}const msg={ts:Date.now(),...m,id:m.id||makeMsgId()};g.msgs.push(msg);if(g.msgs.length>200)g.msgs.splice(0,g.msgs.length-200);return msg};
+const post=(g,m)=>{if(m.id){const ex=g.msgs.find(x=>x.id===m.id);if(ex)return ex}const msg={ts:Date.now(),...m,id:m.id||makeMsgId()};g.msgs.push(msg);if(g.msgs.length>400)g.msgs.splice(0,g.msgs.length-400);return msg};
 async function sendOutboxItem(targetRoom,entry){
  if(!entry||!targetRoom)return false;
  entry._failed=false;entry._sending=true;
- outboxPut(entry).catch(()=>{});
+ await outboxPut(entry).catch(()=>{});
  if(room===targetRoom)render();
  const m=entry.msg||{};
  const rkey=getRoomKey(targetRoom);
@@ -2614,7 +2764,7 @@ async function sendOutboxItem(targetRoom,entry){
      const mid=await uploadEncryptedMedia(targetRoom,m.audio,'audio');
      entry._mediaRef={id:mid,kind:'audio',dur:m.dur||0};mediaIds.push(mid);
     }
-    if(entry._mediaRef){entry._mediaIds=mediaIds;outboxPut(entry).catch(()=>{})}
+    if(entry._mediaRef){entry._mediaIds=mediaIds;await outboxPut(entry).catch(()=>{})}
    }
    if(entry._mediaRef){
     wireMsg.mediaRef=entry._mediaRef;
@@ -2625,11 +2775,12 @@ async function sendOutboxItem(targetRoom,entry){
    let ack=null;
    if(WS_ACTIVE&&WS_SEND){
     ack=await new Promise(resolve=>{
-     const timer=setTimeout(()=>{WS_ACK_WAITERS.delete(m.id);resolve(null)},3000);
+     const timer=setTimeout(()=>{WS_ACK_WAITERS.delete(m.id);resolve(null)},4000);
      WS_ACK_WAITERS.set(m.id,{resolve,timer});
      const sent=WS_SEND({type:'msg:send',...payload});
      if(!sent){clearTimeout(timer);WS_ACK_WAITERS.delete(m.id);resolve(null)}
     });
+    if(ack&&!ack.ok)ack=null;
    }
    if(!ack){
     const joinTok=await deriveJoinToken(rkey);
@@ -2647,11 +2798,33 @@ async function sendOutboxItem(targetRoom,entry){
     outboxDelete(m.id).catch(()=>{});
     if(seq===curSeq+1)DELTA_SEQ.set(targetRoom,seq);
     else if(seq>curSeq+1)syncDeltaMessages(targetRoom);
+    if(window.DUOVA_CLOUD?.getState?.().signedIn){
+     deriveJoinToken(rkey).then(jt=>window.DUOVA_CLOUD.pushMessage(targetRoom,jt,payload,seq,me)).catch(()=>{});
+    }
     if(room===targetRoom)render();
     return true;
    }
   }catch(err){
    if(err?.status===410||err?.data?.deleted){gone(targetRoom,Boolean(err?.data?.expired));return false}
+   if(window.DUOVA_CLOUD?.getState?.().signedIn&&(!err?.status||err.status>=500)){
+    try{
+     const jt=await deriveJoinToken(rkey);
+     const wireMsg={...m};
+     if(entry._mediaRef){wireMsg.mediaRef=entry._mediaRef;delete wireMsg.img;delete wireMsg.video;delete wireMsg.audio}
+     const cipher=await encryptMessageDelta(wireMsg,rkey);
+     const payload={id:m.id,ts:m.ts||Date.now(),cipher,kind:m.video?'video':m.img?'img':m.audio?'audio':'m'};
+     const okCloud=await window.DUOVA_CLOUD.pushMessage(targetRoom,jt,payload,0,me);
+     if(okCloud){
+      const finalMsg={...m,...(entry._mediaRef?{mediaRef:entry._mediaRef}:{}),seq:0,ts:payload.ts};
+      getDeltaMap(targetRoom).set(finalMsg.id,finalMsg);
+      scheduleDeltaCacheSave(targetRoom);
+      PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==m.id);
+      outboxDelete(m.id).catch(()=>{});
+      if(room===targetRoom)render();
+      return true;
+     }
+    }catch{}
+   }
   }
   entry._sending=false;entry._failed=true;
   outboxPut(entry).catch(()=>{});
@@ -2925,7 +3098,27 @@ async function loadHome(){
  else if(isDeskSplit())syncDeskRail();
 }
 
-function roomLastActivityTs(g){
+function latestDeltaForCode(code){
+ if(!code)return null;
+ const dMap=DELTA_MSGS.get(code);
+ if(dMap&&dMap.size){
+  let best=null;
+  for(const m of dMap.values()){
+   if(m&&Number(m.ts)>=(Number(best?.ts)||0))best=m;
+  }
+  if(best)return best;
+ }
+ try{
+  const raw=LS.getItem('aov_delta_'+code);
+  if(raw){
+   const parsed=JSON.parse(raw);
+   const arr=Array.isArray(parsed?.msgs)?parsed.msgs:[];
+   if(arr.length)return arr[arr.length-1];
+  }
+ }catch{}
+ return null;
+}
+function roomLastActivityTs(g,code=''){
  let maxTs=0;
  if(Array.isArray(g?.msgs)){
   for(const m of g.msgs){
@@ -2933,6 +3126,8 @@ function roomLastActivityTs(g){
    if(Number.isFinite(t)&&t>maxTs)maxTs=t;
   }
  }
+ const dm=latestDeltaForCode(code);
+ if(dm&&Number.isFinite(Number(dm.ts))&&Number(dm.ts)>maxTs)maxTs=Number(dm.ts);
  if(Number.isFinite(g?.ludo?.updatedAt)&&g.ludo.updatedAt>maxTs)maxTs=g.ludo.updatedAt;
  if(Number.isFinite(g?.pool?.updatedAt)&&g.pool.updatedAt>maxTs)maxTs=g.pool.updatedAt;
  if(maxTs>0)return maxTs;
@@ -4357,6 +4552,34 @@ const ACT={
   ACCT_SECS[k]=!ACCT_SECS[k];
   render();
  },
+ async cloudsignin(){
+  if(!window.DUOVA_CLOUD)return toast('Synchronisation cloud indisponible.');
+  const res=await window.DUOVA_CLOUD.signIn();
+  if(res?.ok){toast('Cloud connecté');if(room)attachRoomCloud(room)}
+  else if(res?.error)toast(res.error);
+  render();
+ },
+ async cloudsignout(){
+  if(!window.DUOVA_CLOUD)return;
+  await window.DUOVA_CLOUD.signOut();
+  toast('Cloud déconnecté');
+  render();
+ },
+ async cloudsyncnow(){
+  if(!window.DUOVA_CLOUD?.getState?.().signedIn)return toast('Connecte d’abord ton compte Google.');
+  const targetRoom=room||rooms()[0];
+  if(!targetRoom)return toast('Aucun salon à synchroniser.');
+  const rkey=getRoomKey(targetRoom);
+  if(!rkey)return toast('Clé du salon introuvable.');
+  toast('Synchronisation…');
+  try{
+   const jt=await deriveJoinToken(rkey);
+   const n=await window.DUOVA_CLOUD.pullMessages(targetRoom,jt,cloudHandlersForRoom(targetRoom));
+   toast(n>0?`${n} message${n>1?'s':''} synchronisé${n>1?'s':''}`:'Déjà à jour');
+  }catch{
+   toast('Synchronisation impossible.');
+  }
+ },
  clearshared(){
   SHARED_MEDIA=null;SHARED_TEXT='';
   render();
@@ -4725,19 +4948,43 @@ const ACT={
   const targetRoom=room;
   const dm=DELTA_MSGS.get(targetRoom)?.get(id);
   if(dm&&dm.by===me&&dm.k==='m'){
-   getDeletedSet(targetRoom).add(id);
-   getDeltaMap(targetRoom).delete(id);
-   scheduleDeltaCacheSave(targetRoom);
+   const delSet=getDeletedSet(targetRoom);
+   const dMap=getDeltaMap(targetRoom);
+   delSet.add(id);
+   dMap.delete(id);
    render();
-   if(WS_ACTIVE&&WS_SEND&&WS_SEND({type:'msg:del',id}))return true;
-   try{
-    const rkey=getRoomKey(targetRoom);
-    const joinTok=rkey?await deriveJoinToken(rkey):'';
-    await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages/'+encodeURIComponent(id),{
-     method:'DELETE',headers:authHeaders(joinTok)
+   let confirmed=false;
+   if(WS_ACTIVE&&WS_SEND){
+    const ack=await new Promise(resolve=>{
+     const timer=setTimeout(()=>{WS_ACK_WAITERS.delete('del:'+id);resolve(null)},3500);
+     WS_ACK_WAITERS.set('del:'+id,{resolve,timer});
+     if(!WS_SEND({type:'msg:del',id})){clearTimeout(timer);WS_ACK_WAITERS.delete('del:'+id);resolve(null)}
     });
+    if(ack?.ok)confirmed=true;
+   }
+   if(!confirmed){
+    try{
+     const rkey=getRoomKey(targetRoom);
+     const joinTok=rkey?await deriveJoinToken(rkey):'';
+     await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages/'+encodeURIComponent(id),{
+      method:'DELETE',headers:authHeaders(joinTok)
+     });
+     confirmed=true;
+    }catch(err){
+     if(err?.status===404)confirmed=true;
+    }
+   }
+   if(confirmed){
+    scheduleDeltaCacheSave(targetRoom);
+    if(window.DUOVA_CLOUD?.getState?.().signedIn){
+     const rkey=getRoomKey(targetRoom);
+     if(rkey)deriveJoinToken(rkey).then(jt=>window.DUOVA_CLOUD.markDeleted(targetRoom,jt,id)).catch(()=>{});
+    }
     return true;
-   }catch{}
+   }
+   delSet.delete(id);
+   dMap.set(id,dm);
+   if(room===targetRoom){render();toast('Suppression impossible · vérifie ta connexion')}
    return false;
   }
   return mut(g=>{
@@ -5481,12 +5728,28 @@ const ACT={
  react(arg){
   const idx=arg.lastIndexOf('|');const id=arg.slice(0,idx),em=arg.slice(idx+1);
   PICK_REACT=null;
+  const targetRoom=room;
   return mut(g=>{
-   const msg=g.msgs.find(m=>m.id===id);if(!msg)return false;
-   msg.reacts=msg.reacts||{};const arr=msg.reacts[em]||[];
-   if(arr.includes(me))msg.reacts[em]=arr.filter(x=>x!==me);
-   else msg.reacts[em]=[...arr,me];
-   if(!msg.reacts[em].length)delete msg.reacts[em];
+   const msg=g.msgs.find(m=>m.id===id);
+   if(msg){
+    msg.reacts=msg.reacts||{};const arr=msg.reacts[em]||[];
+    if(arr.includes(me))msg.reacts[em]=arr.filter(x=>x!==me);
+    else msg.reacts[em]=[...arr,me];
+    if(!msg.reacts[em].length)delete msg.reacts[em];
+    return;
+   }
+   if(DELTA_MSGS.get(targetRoom)?.has(id)){
+    g.deltaReacts=g.deltaReacts||{};
+    const rMap=g.deltaReacts[id]||{};
+    const arr=rMap[em]||[];
+    if(arr.includes(me))rMap[em]=arr.filter(x=>x!==me);
+    else rMap[em]=[...arr,me];
+    if(!rMap[em].length)delete rMap[em];
+    if(Object.keys(rMap).length)g.deltaReacts[id]=rMap;
+    else delete g.deltaReacts[id];
+    return;
+   }
+   return false;
   })
  },
  reply(id){
@@ -5505,12 +5768,14 @@ const ACT={
  },
  cancelreply(){REPLY=null;render()},
  moment(id){
+  const targetRoom=room;
   return mut(g=>{
    const i=g.moments.findIndex(x=>x.id===id);
    if(i>=0){g.moments.splice(i,1);toast('Retiré des meilleurs moments');return}
-   const msg=g.msgs.find(m=>m.id===id);if(!msg)return false;
+   const msg=g.msgs.find(m=>m.id===id)||DELTA_MSGS.get(targetRoom)?.get(id);if(!msg)return false;
    const w=g.players.find(p=>p.id===msg.by);
-   g.moments.unshift({id:msg.id,ts:msg.ts,k:msg.k,type:msg.type,byName:w?.name||'',text:msg.t||'',img:msg.img||'',video:msg.video||'',audio:msg.audio||'',dur:msg.dur||0});
+   const hasRef=Boolean(msg.mediaRef?.id);
+   g.moments.unshift({id:msg.id,ts:msg.ts,k:msg.k,type:msg.type,byName:w?.name||'',text:msg.t||'',img:hasRef?'':(msg.img||''),video:hasRef?'':(msg.video||''),audio:hasRef?'':(msg.audio||''),dur:msg.dur||0});
    if(g.moments.length>40)g.moments.length=40;
    toast('Ajouté aux meilleurs moments')
   })
@@ -7000,7 +7265,8 @@ function account(){
     </div>`:''}
 
     <button type="button" class="row acct-acc-hd${openDev?' is-open':''}" data-a="toggleacctsec:dev" aria-expanded="${openDev}">${icoWrap(svgPhone)}<span class="nm">Appareils &amp; sauvegarde</span><span class="ar-val">${esc(devSummary)}</span><span class="chev acc-chev">›</span></button>
-    ${openDev?`<div class="acct-acc-body">
+     ${openDev?`<div class="acct-acc-body">
+     ${(()=>{const cs=window.DUOVA_CLOUD?.getState?.()||{configured:false,signedIn:false,isAnonymous:false,hasGoogle:false,anonUnavailable:false,email:'',syncing:false,lastError:''};const sub=cs.hasGoogle?`${esc(cs.email||'Compte Google lié')}${cs.syncing?' · Synchro…':cs.lastError?' · '+esc(cs.lastError):' · Automatique & chiffré'}`:cs.signedIn?`Active automatiquement · Chiffré de bout en bout${cs.syncing?' · Synchro…':cs.lastError?' · '+esc(cs.lastError):''}`:cs.anonUnavailable?esc(cs.lastError||'Active la connexion anonyme dans Firebase Console.'):esc(cs.lastError||'Connexion cloud automatique…');const acts=cs.hasGoogle?`<button type="button" class="row-act" data-a="cloudsyncnow"${cs.syncing?' disabled':''}>Sync</button><button type="button" class="row-act ko" data-a="cloudsignout">Délier</button>`:cs.signedIn?`<button type="button" class="row-act" data-a="cloudsyncnow"${cs.syncing?' disabled':''}>Sync</button><button type="button" class="row-act" data-a="cloudsignin">Lier Google</button>`:`<button type="button" class="row-act" data-a="cloudsignin">Google</button>`;return `<div class="row">${icoWrap(ICO.shield)}<span class="nm">Synchro cloud<span class="pv">${sub}</span></span><div style="display:flex;gap:10px;flex:none">${acts}</div></div>`})()}
      <div class="row">${icoWrap(svgKey)}<span class="nm">Sauvegarde chiffrée<span class="pv">${lastBkTxt?`Dernière : ${esc(lastBkTxt)} · Fichier .duova`:'Fichier local protégé par mot de passe'}</span></span><div style="display:flex;gap:10px;flex:none"><button type="button" class="row-act" data-a="openbackup:import">Importer</button><button type="button" class="row-act" data-a="openbackup:export">Exporter</button></div></div>
      <button class="row" data-a="togglesync">${icoWrap(svgPhone)}<span class="nm">Transférer par QR / code<span class="pv">Clé chiffrée temporaire (24 h)</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
      ${syncBody}
@@ -8076,7 +8342,7 @@ function poolView(){
 }
 
 function buildHomeSidebarContent(activeCode='',forceTopBar=false){
- const byRecent=(a,b)=>(roomLastActivityTs(b[1])-roomLastActivityTs(a[1]))||((b[1]?.rev||0)-(a[1]?.rev||0));
+ const byRecent=(a,b)=>(roomLastActivityTs(b[1],b[0])-roomLastActivityTs(a[1],a[0]))||((b[1]?.rev||0)-(a[1]?.rev||0));
  let entries=null;
  if(HOME!==null){
   const raw=Object.entries(HOME);
@@ -8100,9 +8366,11 @@ function buildHomeSidebarContent(activeCode='',forceTopBar=false){
   listHtml=`<div class="duo-empty home-empty"><div class="home-empty-ico" aria-hidden="true">${ICO.bubble}</div><p class="home-empty-title">Aucun salon pour l’instant</p><p class="home-empty-sub">Crée un duo ou un groupe (jusqu’à 10), ou colle un lien secret en bas.</p></div>`;
  }else{
   listHtml=`<section class="glist home-rooms">${entries.map(([c,g])=>{
-   const grp=isGroupRoom(g),maxP=roomMaxPlayers(g),others=g.players.filter(p=>p.id!==me),o=others[0],s=sk(g),m=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','pool','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
+   const grp=isGroupRoom(g),maxP=roomMaxPlayers(g),others=g.players.filter(p=>p.id!==me),o=others[0],s=sk(g),snapM=[...g.msgs].reverse().find(x=>['m','card','recap','ludo','pool','quiz','mirror','blackcard','quest','capsule','memory'].includes(x.k));
+   const dm=latestDeltaForCode(c);
+   const m=dm&&(!snapM||Number(dm.ts)>=Number(snapM.ts))?dm:snapM;
    const rel=relCfg(g);
-   const lastTs=roomLastActivityTs(g),timeTxt=fmtRoomTime(lastTs);
+   const lastTs=roomLastActivityTs(g,c),timeTxt=fmtRoomTime(lastTs);
    const expInfo=ROOM_EXP[c];
    const expSoon=expInfo?.ttlDays>0&&expInfo?.expiresAt&&(expInfo.expiresAt-Date.now()<=3*86400000);
    const openSide=DEL_ASK===c?DEL_SIDE:'';
@@ -9775,10 +10043,17 @@ window.DUOVA_FEATS?.init?.({
   if((await S.put(room,g,rev))?.ok){G=g;if(HOME)HOME[room]=g;render();return g}
   return null;
  },
- sendSticker:(dataUrl,label)=>mut(g=>{
-  g.msgs=g.msgs||[];
-  g.msgs.push({id:genUuid(),k:'m',by:me,sticker:dataUrl,t:String(label||'Sticker').slice(0,24),ts:Date.now()});
- }),
+ sendSticker:async(dataUrl,label)=>{
+  if(!room)return false;
+  const targetRoom=room,mid=makeMsgId();
+  const draft={id:mid,k:'m',by:me,sticker:dataUrl,t:String(label||'Sticker').slice(0,24),ts:Date.now()};
+  const entry={room:targetRoom,msg:draft,_sending:true,_failed:false};
+  PENDING_OUTBOX.push(entry);
+  render();
+  const ok=await sendOutboxItem(targetRoom,entry);
+  if(!ok)toast('Sticker non envoyé · Touche pour réessayer');
+  return Boolean(ok);
+ },
  refreshAudio:id=>renderAudioState(id),
  seekAudio:(id,ratio,commit)=>{
   if(commit){ACT.playaud(id,ratio);return}
