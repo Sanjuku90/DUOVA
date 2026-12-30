@@ -173,6 +173,50 @@
         }
       },
       "required": ["id", "roomId", "byUid", "byPid", "kind", "cipher", "clientTs", "serverSeq", "deleted", "createdAt", "updatedAt"]
+    },
+    "RoomSnapshot": {
+      "title": "RoomSnapshot",
+      "description": "Compact end-to-end encrypted snapshot of a room's shared state for durable cross-deploy recovery.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "description": "Parent room code matching the path parameter.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[A-Z0-9]{5}$"
+        },
+        "byUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the authenticated member who wrote this snapshot.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rev": {
+          "type": "integer",
+          "description": "Monotonically non-decreasing room state revision number."
+        },
+        "cipher": {
+          "type": "object",
+          "description": "AES-GCM encrypted compact room snapshot map ({ v: 1, iv: base64, ct: base64 }), stripped of large inline media blobs."
+        },
+        "clientTs": {
+          "type": "integer",
+          "description": "Epoch millisecond timestamp of when the snapshot was produced."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on initial creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated on every snapshot write."
+        }
+      },
+      "required": ["roomId", "byUid", "rev", "cipher", "clientTs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -187,6 +231,10 @@
     "/rooms/{roomId}/members/{memberUid}": {
       "schema": { "$ref": "#/entities/RoomMember" },
       "description": "Per-user membership subcollection enforcing Master Gate access control."
+    },
+    "/rooms/{roomId}/state/current": {
+      "schema": { "$ref": "#/entities/RoomSnapshot" },
+      "description": "Latest compact E2EE snapshot of room state (players, streak, games, settings) so rooms survive server restarts."
     },
     "/rooms/{roomId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/EncryptedMessage" },

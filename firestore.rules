@@ -130,6 +130,35 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidRoomSnapshot(data, roomId) {
+      return data.roomId is string &&
+        data.roomId == roomId &&
+        isValidRoomCode(data.roomId) &&
+        data.byUid is string &&
+        data.byUid == request.auth.uid &&
+        data.byUid.size() >= 1 &&
+        data.byUid.size() <= 128 &&
+        data.byUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.rev is int &&
+        data.rev >= 0 &&
+        data.rev <= 10000000 &&
+        data.cipher is map &&
+        data.cipher.keys().hasAll(['v', 'iv', 'ct']) &&
+        data.cipher.keys().hasOnly(['v', 'iv', 'ct']) &&
+        data.cipher.v is int &&
+        data.cipher.v == 1 &&
+        data.cipher.iv is string &&
+        data.cipher.iv.size() >= 8 &&
+        data.cipher.iv.size() <= 64 &&
+        data.cipher.ct is string &&
+        data.cipher.ct.size() >= 16 &&
+        data.cipher.ct.size() <= 260000 &&
+        data.clientTs is int &&
+        data.clientTs > 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection: /users/{userId}/private/sync ---
     match /users/{userId}/private/{docId} {
       allow get: if isSignedIn() && isValidId(userId) && docId == 'sync' && request.auth.uid == userId;
@@ -249,6 +278,35 @@ service cloud.firestore {
           existing().deleted == false &&
           incoming().deleted == true &&
           incoming().diff(existing()).affectedKeys().hasOnly(['deleted', 'updatedAt']) &&
+          isRoomMember(roomId);
+        allow delete: if false;
+      }
+
+      // --- Subcollection: /rooms/{roomId}/state/current ---
+      match /state/{docId} {
+        allow get: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          docId == 'current' &&
+          isRoomMember(roomId);
+        allow list: if false;
+        allow create: if isVerifiedUser() &&
+          isValidRoomCode(roomId) &&
+          docId == 'current' &&
+          incoming().keys().hasAll(['roomId', 'byUid', 'rev', 'cipher', 'clientTs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['roomId', 'byUid', 'rev', 'cipher', 'clientTs', 'createdAt', 'updatedAt']) &&
+          isValidRoomSnapshot(incoming(), roomId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isRoomMember(roomId);
+        allow update: if isVerifiedUser() &&
+          isValidRoomCode(roomId) &&
+          docId == 'current' &&
+          isValidRoomSnapshot(incoming(), roomId) &&
+          incoming().roomId == existing().roomId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().rev >= existing().rev &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['byUid', 'rev', 'cipher', 'clientTs', 'updatedAt']) &&
           isRoomMember(roomId);
         allow delete: if false;
       }

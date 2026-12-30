@@ -40,6 +40,7 @@ const ROOM_CODE_RE = /^[A-Z0-9]{5}$/;
 const VALID_ID_RE = /^[a-zA-Z0-9_\-]+$/;
 const VALID_KINDS = new Set(['m', 'img', 'video', 'audio']);
 const MAX_CIPHER_CT = 24000;
+const MAX_STATE_CIPHER_CT = 260000;
 const MAX_ROOM_CODES = 50;
 
 let app = null;
@@ -163,12 +164,12 @@ function isSafePid(pid) {
   return typeof pid === 'string' && pid.length >= 1 && pid.length <= 64 && VALID_ID_RE.test(pid);
 }
 
-function sanitizeCipherMap(cipher) {
+function sanitizeCipherMap(cipher, maxCt = MAX_CIPHER_CT) {
   if (!cipher || typeof cipher !== 'object') return null;
   const v = Number(cipher.v);
   const iv = typeof cipher.iv === 'string' ? cipher.iv : '';
   const ct = typeof cipher.ct === 'string' ? cipher.ct : '';
-  if (v !== 1 || iv.length < 8 || iv.length > 64 || ct.length < 4 || ct.length > MAX_CIPHER_CT) {
+  if (v !== 1 || iv.length < 8 || iv.length > 64 || ct.length < 4 || ct.length > maxCt) {
     return null;
   }
   return { v: 1, iv, ct };
@@ -358,6 +359,76 @@ async function markDeleted(roomCode, joinToken, msgId) {
     }
   }
   return false;
+}
+
+async function pushRoomState(roomCode, joinToken, rev, cipher, clientTs = Date.now()) {
+  if (!canUseCloud() || !isSafeRoomCode(roomCode) || !joinToken) return false;
+  const safeCipher = sanitizeCipherMap(cipher, MAX_STATE_CIPHER_CT);
+  const safeRev = Math.floor(Number(rev) || 0);
+  if (!safeCipher || safeCipher.ct.length < 16 || safeRev < 0 || safeRev > 10000000) return false;
+  const safeTs = Math.max(1, Math.floor(Number(clientTs) || Date.now()));
+  const statePath = `rooms/${roomCode}/state/current`;
+  try {
+    await ensureRoomMembership(roomCode, joinToken);
+    const ref = doc(db, 'rooms', roomCode, 'state', 'current');
+    const existingSnap = await getDoc(ref);
+    if (!existingSnap.exists()) {
+      await setDoc(ref, {
+        roomId: roomCode,
+        byUid: currentUser.uid,
+        rev: safeRev,
+        cipher: safeCipher,
+        clientTs: safeTs,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      return true;
+    }
+    const existingRev = Math.floor(Number(existingSnap.data()?.rev) || 0);
+    if (safeRev < existingRev) return false;
+    await updateDoc(ref, {
+      byUid: currentUser.uid,
+      rev: safeRev,
+      cipher: safeCipher,
+      clientTs: safeTs,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    lastError = formatFriendlyError(error);
+    try {
+      handleFirestoreError(error, OperationType.WRITE, statePath);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+async function pullRoomState(roomCode, joinToken) {
+  if (!canUseCloud() || !isSafeRoomCode(roomCode) || !joinToken) return null;
+  const statePath = `rooms/${roomCode}/state/current`;
+  try {
+    await ensureRoomMembership(roomCode, joinToken);
+    const snap = await getDoc(doc(db, 'rooms', roomCode, 'state', 'current'));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const safeCipher = sanitizeCipherMap(data?.cipher, MAX_STATE_CIPHER_CT);
+    if (!safeCipher) return null;
+    return {
+      roomId: roomCode,
+      rev: Math.floor(Number(data?.rev) || 0),
+      cipher: safeCipher,
+      clientTs: Number(data?.clientTs) || 0,
+    };
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.GET, statePath);
+    } catch {
+      return null;
+    }
+  }
+  return null;
 }
 
 async function pullMessages(roomCode, joinToken, handlers = {}) {
@@ -600,6 +671,8 @@ window.DUOVA_CLOUD = {
   signOut: logOut,
   ensureRoomMembership,
   pushMessage,
+  pushRoomState,
+  pullRoomState,
   markDeleted,
   pullMessages,
   attachRoom,

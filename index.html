@@ -1666,7 +1666,15 @@ async function applyIncomingDelta(targetRoom,entry,notify=false){
  const delSet=getDeletedSet(targetRoom);
  if(delSet.has(entry.id))return{added:false,ok:true,skipped:false,seq};
  const dMap=getDeltaMap(targetRoom);
- if(dMap.has(entry.id))return{added:false,ok:true,skipped:false,seq};
+ if(dMap.has(entry.id)){
+  const existing=dMap.get(entry.id);
+  if(existing&&!(Number(existing.seq)>0)&&seq>0){
+   existing.seq=seq;
+   if(Number(entry.ts)>0)existing.ts=Number(entry.ts);
+   scheduleDeltaCacheSave(targetRoom);
+  }
+  return{added:false,ok:true,skipped:false,seq};
+ }
  const rkey=getRoomKey(targetRoom);
  if(!rkey||typeof decryptMessageDelta!=='function')return{added:false,ok:false,skipped:false,seq};
  let dec=null;
@@ -1794,6 +1802,78 @@ function cloudHandlersForRoom(targetRoom){
   }
  };
 }
+const _CLOUD_STATE_TIMERS=new Map();
+const _CLOUD_LAST_REV=new Map();
+function compactStateForCloud(g){
+ if(!g||typeof g!=='object')return null;
+ const stripMediaArr=(arr,max)=>Array.isArray(arr)?arr.slice(0,max).map(item=>{
+  if(!item||typeof item!=='object')return item;
+  const x={...item};
+  if(typeof x.img==='string'&&x.img.length>2048)delete x.img;
+  if(typeof x.video==='string'&&x.video.length>2048)delete x.video;
+  if(typeof x.audio==='string'&&x.audio.length>2048)delete x.audio;
+  return x;
+ }):[];
+ const stripProfiles=p=>{
+  if(!p||typeof p!=='object')return{};
+  const out={};
+  Object.entries(p).forEach(([pid,prof])=>{
+   if(!prof||typeof prof!=='object')return;
+   const copy={...prof};
+   if(typeof copy.avatar==='string'&&copy.avatar.length>40000)delete copy.avatar;
+   out[pid]=copy;
+  });
+  return out;
+ };
+ const msgs=Array.isArray(g.msgs)?stripMediaArr(g.msgs.slice(-60),60):[];
+ const moments=stripMediaArr(g.moments,30);
+ const out={...g,msgs,moments,profiles:stripProfiles(g.profiles)};
+ delete out._compact;delete out._notModified;
+ return out;
+}
+function scheduleCloudRoomPush(targetRoom,g){
+ if(!targetRoom||!g||g._compact||!window.DUOVA_CLOUD?.pushRoomState)return;
+ const rev=Math.max(0,Math.floor(Number(g.rev)||0));
+ if(_CLOUD_LAST_REV.has(targetRoom)&&rev<=_CLOUD_LAST_REV.get(targetRoom))return;
+ const prevTimer=_CLOUD_STATE_TIMERS.get(targetRoom);
+ if(prevTimer)clearTimeout(prevTimer);
+ const t=setTimeout(async()=>{
+  _CLOUD_STATE_TIMERS.delete(targetRoom);
+  if(!window.DUOVA_CLOUD?.getState?.().signedIn)return;
+  const rkey=getRoomKey(targetRoom);
+  if(!rkey||typeof encryptMessageDelta!=='function')return;
+  const live=(room===targetRoom&&G&&!G._compact&&(G.rev||0)>=rev)?G:g;
+  const liveRev=Math.max(0,Math.floor(Number(live.rev)||0));
+  if(_CLOUD_LAST_REV.has(targetRoom)&&liveRev<=_CLOUD_LAST_REV.get(targetRoom))return;
+  const compact=compactStateForCloud(live);
+  if(!compact)return;
+  try{
+   const cipher=await encryptMessageDelta(compact,rkey);
+   if(!cipher||!cipher.ct||cipher.ct.length>260000)return;
+   const jt=await deriveJoinToken(rkey);
+   const ok=await window.DUOVA_CLOUD.pushRoomState(targetRoom,jt,liveRev,cipher,Date.now());
+   if(ok)_CLOUD_LAST_REV.set(targetRoom,liveRev);
+  }catch{}
+ },1200);
+ _CLOUD_STATE_TIMERS.set(targetRoom,t);
+}
+async function pullRoomStateFromCloud(targetRoom){
+ if(!targetRoom||!window.DUOVA_CLOUD?.getState?.().signedIn||!window.DUOVA_CLOUD?.pullRoomState)return null;
+ const rkey=getRoomKey(targetRoom);
+ if(!rkey||typeof decryptMessageDelta!=='function')return null;
+ try{
+  const jt=await deriveJoinToken(rkey);
+  const snap=await window.DUOVA_CLOUD.pullRoomState(targetRoom,jt);
+  if(!snap?.cipher)return null;
+  const dec=await decryptMessageDelta(snap.cipher,rkey);
+  if(!dec||typeof dec!=='object'||!Array.isArray(dec.players))return null;
+  const shape=ensureShape({...dec,rev:Math.max(Number(dec.rev)||0,Number(snap.rev)||0)});
+  if(shape.rev>=(_CLOUD_LAST_REV.get(targetRoom)||-1))_CLOUD_LAST_REV.set(targetRoom,shape.rev);
+  return shape;
+ }catch{
+  return null;
+ }
+}
 async function attachRoomCloud(targetRoom){
  if(!targetRoom||!window.DUOVA_CLOUD?.getState?.().signedIn)return;
  const rkey=getRoomKey(targetRoom);
@@ -1803,6 +1883,15 @@ async function attachRoomCloud(targetRoom){
   if(room!==targetRoom)return;
   const handlers=cloudHandlersForRoom(targetRoom);
   await window.DUOVA_CLOUD.attachRoom(targetRoom,jt,handlers);
+  const cloudSnap=await pullRoomStateFromCloud(targetRoom);
+  if(room!==targetRoom)return;
+  if(cloudSnap&&(!G||G._compact||(cloudSnap.rev||0)>(G.rev||0))){
+   cacheSaveRoom(targetRoom,cloudSnap).catch(()=>{});
+   if(HOME)HOME[targetRoom]=cloudSnap;
+   apply(cloudSnap);
+  }else if(G&&!G._compact&&(!cloudSnap||(G.rev||0)>(cloudSnap.rev||0))){
+   scheduleCloudRoomPush(targetRoom,G);
+  }
  }catch{}
 }
 if(typeof window!=='undefined'){
@@ -2053,6 +2142,7 @@ const S={
   const d=await api('/api/rooms',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload,...(codeWrap?{codeWrap}:{})})});
   if(d?.expiration)saveRoomExp(c,d.expiration);
   await cacheSaveRoom(c,g,true);
+  scheduleCloudRoomPush(c,g);
  },
  async restore(c,g){
   const rkey=getRoomKey(c);
@@ -2066,6 +2156,7 @@ const S={
     throw err;
    });
    await cacheSaveRoom(c,dec,true);
+   scheduleCloudRoomPush(c,dec);
    return dec;
   }catch(e){
    if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true,expired:Boolean(e.data?.expired)});
@@ -2080,6 +2171,7 @@ const S={
    const d=await api('/api/rooms/'+encodeURIComponent(c),{method:'PUT',timeoutMs:tmo,headers:authHeaders(tok),body:bodyStr});
    if(d?.expiration)saveRoomExp(c,d.expiration);
    cacheSaveRoom(c,g).catch(()=>{});
+   scheduleCloudRoomPush(c,g);
    return {ok:true};
   }catch(e){
    if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true,expired:Boolean(e.data?.expired)});
@@ -2320,7 +2412,11 @@ async function restoreRoomIfMissing(targetRoom){
  if(_RESTORE_INFLIGHT.has(targetRoom))return _RESTORE_INFLIGHT.get(targetRoom);
  const p=(async()=>{
   try{
-   const local=(room===targetRoom&&G&&!G._compact)?G:(HOME?.[targetRoom]&&!HOME[targetRoom]._compact?HOME[targetRoom]:await cacheGetRoom(targetRoom));
+   let local=(room===targetRoom&&G&&!G._compact)?G:(HOME?.[targetRoom]&&!HOME[targetRoom]._compact?HOME[targetRoom]:await cacheGetRoom(targetRoom));
+   if(!local||local._compact){
+    const cloudSnap=await pullRoomStateFromCloud(targetRoom);
+    if(cloudSnap)local=cloudSnap;
+   }
    if(!local||local._compact)return null;
    const rs=await S.restore(targetRoom,local);
    if(rs&&room===targetRoom)apply(rs);
@@ -2853,6 +2949,19 @@ async function sendOutboxItem(targetRoom,entry){
    }
    const cipher=await encryptMessageDelta(wireMsg,rkey);
    const payload={id:m.id,ts:m.ts||Date.now(),cipher,mediaIds,kind:mediaKind};
+   const cloudReady=Boolean(!entry._mediaRef&&!m.img&&!m.video&&!m.audio&&window.DUOVA_CLOUD?.getState?.().signedIn);
+   let cloudStarted=false;
+   let cloudPromise=null;
+   const startCloudPush=()=>{
+    if(cloudStarted||!window.DUOVA_CLOUD?.getState?.().signedIn)return null;
+    cloudStarted=true;
+    const cloudPayload={id:m.id,ts:payload.ts,cipher,kind:mediaKind};
+    cloudPromise=deriveJoinToken(rkey)
+     .then(jt=>window.DUOVA_CLOUD.pushMessage(targetRoom,jt,cloudPayload,0,me))
+     .then(ok=>Boolean(ok))
+     .catch(()=>false);
+    return cloudPromise;
+   };
    const sendHttp=async()=>{
     const joinTok=await deriveJoinToken(rkey);
     try{
@@ -2871,7 +2980,10 @@ async function sendOutboxItem(targetRoom,entry){
      throw httpErr;
     }
    };
+   // Send directly to Firestore in parallel when ready so delivery works even mid-deploy or while peer is offline.
+   if(cloudReady)startCloudPush();
    let ack=null;
+   let relayPromise=null;
    if(WS_ACTIVE&&WS_SEND){
     let wsDone=false;
     const wsAckPromise=new Promise(resolve=>{
@@ -2883,19 +2995,38 @@ async function sendOutboxItem(targetRoom,entry){
      const sent=WS_SEND({type:'msg:send',...payload});
      if(!sent){clearTimeout(timer);WS_ACK_WAITERS.delete(m.id);wsDone=true;resolve(null)}
     });
-    const earlyResult=await Promise.race([
-     wsAckPromise,
-     new Promise(resolve=>setTimeout(()=>resolve({__wsSlow:true}),1000))
-    ]);
-    if(earlyResult?.ok){
-     ack=earlyResult;
-    }else if(earlyResult?.__wsSlow){
-     // WS did not ack within 1s: race HTTP POST in parallel so half-open sockets never stall sending.
+    const earlyChecks=[
+     wsAckPromise.then(r=>({src:'ws',res:r})),
+     new Promise(resolve=>setTimeout(()=>resolve({src:'slow'}),1000))
+    ];
+    if(cloudPromise)earlyChecks.push(cloudPromise.then(ok=>({src:'cloud',ok})));
+    const earlyResult=await Promise.race(earlyChecks);
+    if(earlyResult?.src==='ws'&&earlyResult.res?.ok){
+     ack=earlyResult.res;
+    }else if(earlyResult?.src==='cloud'&&earlyResult.ok){
+     // Cloud confirmed first (e.g. WS stalled or server updating): show sent immediately and keep relay running for push/seq.
+     const bgRelay=wsAckPromise.then(r=>{
+      if(r?.ok)return r;
+      return sendHttp().catch(()=>null);
+     }).then(r=>{
+      if(r?.ok){
+       const s=Number(r.seq)||0;
+       if(s>0){
+        const cur=getDeltaMap(targetRoom).get(m.id);
+        if(cur&&!(Number(cur.seq)>0)){cur.seq=s;scheduleDeltaCacheSave(targetRoom)}
+        if(s===(DELTA_SEQ.get(targetRoom)||0)+1)DELTA_SEQ.set(targetRoom,s);
+       }
+      }
+     }).catch(()=>{});
+     void bgRelay;
+     return finishOk(0,payload.ts,null,false);
+    }else{
+     // WS did not ack within 1s (or returned non-ok): race HTTP POST alongside WS and Cloud.
      const httpPromise=sendHttp().then(r=>({src:'http',res:r})).catch(err=>({src:'http',err}));
-     const raceRes=await Promise.race([
-      wsAckPromise.then(r=>({src:'ws',res:r})),
-      httpPromise
-     ]);
+     relayPromise=httpPromise;
+     const raceCandidates=[wsAckPromise.then(r=>({src:'ws',res:r})),httpPromise];
+     if(cloudPromise)raceCandidates.push(cloudPromise.then(ok=>({src:'cloud',ok})));
+     const raceRes=await Promise.race(raceCandidates);
      if(raceRes.src==='ws'&&raceRes.res?.ok){
       ack=raceRes.res;
      }else if(raceRes.src==='http'&&raceRes.res?.ok){
@@ -2905,22 +3036,63 @@ async function sendOutboxItem(targetRoom,entry){
        if(w){clearTimeout(w.timer);WS_ACK_WAITERS.delete(m.id)}
        if(room===targetRoom)recycleSse();
       }
-     }else if(raceRes.src==='ws'){
+     }else if(raceRes.src==='cloud'&&raceRes.ok){
+      httpPromise.then(h=>{
+       if(h?.res?.ok){
+        const s=Number(h.res.seq)||0;
+        if(s>0){
+         const cur=getDeltaMap(targetRoom).get(m.id);
+         if(cur&&!(Number(cur.seq)>0)){cur.seq=s;scheduleDeltaCacheSave(targetRoom)}
+         if(s===(DELTA_SEQ.get(targetRoom)||0)+1)DELTA_SEQ.set(targetRoom,s);
+        }
+       }
+      }).catch(()=>{});
+      return finishOk(0,payload.ts,null,false);
+     }else{
       const httpFinal=await httpPromise;
       if(httpFinal.res?.ok)ack=httpFinal.res;
-      else if(httpFinal.err)throw httpFinal.err;
-     }else{
-      const wsFinal=await wsAckPromise;
-      if(wsFinal?.ok)ack=wsFinal;
-      else if(raceRes.err)throw raceRes.err;
+      else{
+       const wsFinal=await wsAckPromise;
+       if(wsFinal?.ok)ack=wsFinal;
+       else if(cloudPromise&&(await cloudPromise))return finishOk(0,payload.ts,null,false);
+       else if(httpFinal.err)throw httpFinal.err;
+      }
      }
     }
    }
    if(!ack){
-    ack=await sendHttp();
+    if(cloudPromise){
+     const httpRace=sendHttp().then(r=>({src:'http',res:r})).catch(err=>({src:'http',err}));
+     const first=await Promise.race([
+      httpRace,
+      cloudPromise.then(ok=>({src:'cloud',ok}))
+     ]);
+     if(first.src==='http'&&first.res?.ok){
+      ack=first.res;
+     }else if(first.src==='cloud'&&first.ok){
+      httpRace.then(h=>{
+       if(h?.res?.ok){
+        const s=Number(h.res.seq)||0;
+        if(s>0){
+         const cur=getDeltaMap(targetRoom).get(m.id);
+         if(cur&&!(Number(cur.seq)>0)){cur.seq=s;scheduleDeltaCacheSave(targetRoom)}
+         if(s===(DELTA_SEQ.get(targetRoom)||0)+1)DELTA_SEQ.set(targetRoom,s);
+        }
+       }
+      }).catch(()=>{});
+      return finishOk(0,payload.ts,null,false);
+     }else{
+      const httpFinal=await httpRace;
+      if(httpFinal.res?.ok)ack=httpFinal.res;
+      else if(await cloudPromise)return finishOk(0,payload.ts,null,false);
+      else if(httpFinal.err)throw httpFinal.err;
+     }
+    }else{
+     ack=await sendHttp();
+    }
    }
    if(ack?.ok){
-    return finishOk(Number(ack.seq)||0,ack.ts,payload,true);
+    return finishOk(Number(ack.seq)||0,ack.ts,payload,!cloudStarted);
    }
   }catch(err){
    if(err?.status===410||err?.data?.deleted){
@@ -3195,7 +3367,7 @@ async function loadHome(){
      if(getRoomKey(c)&&shouldPushMyProfile(s)){
       mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c,'','',true).catch(()=>{});
      }
-    }else if(s===null&&HOME[c]&&!HOME[c]._compact&&getRoomKey(c)){
+    }else if(s===null&&getRoomKey(c)){
      restoreQueue.push(c);
     }
    }catch(e){
@@ -3207,7 +3379,7 @@ async function loadHome(){
  for(const c of restoreQueue){
   if((room&&!isDeskSplit())||PAGE_UNLOADING)break;
   try{
-   const rs=await S.restore(c,HOME[c]);
+   const rs=await restoreRoomIfMissing(c);
    if(rs)HOME[c]=rs;
   }catch(e){
    if(e?.deleted){forgetRoom(c);delete HOME[c]}
