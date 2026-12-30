@@ -419,6 +419,8 @@ class MainActivity : ComponentActivity() {
 
     private fun resolveIntentUrl(intent: Intent?): String? {
         val data = intent?.data ?: return null
+        val canonicalBase = BuildConfig.DEFAULT_SERVER_URL.trimEnd('/')
+        val canonicalHost = Uri.parse(canonicalBase).host.orEmpty()
         val serverBase = prefs.getServerUrl().trimEnd('/')
         val serverHost = Uri.parse(serverBase).host.orEmpty()
         if (data.scheme.equals("duova", ignoreCase = true)) {
@@ -429,8 +431,16 @@ class MainActivity : ComponentActivity() {
                 else -> "$serverBase/"
             }
         }
-        if (data.scheme.equals("https", ignoreCase = true) && data.host.equals(serverHost, ignoreCase = true)) {
-            return data.toString()
+        if (data.scheme.equals("https", ignoreCase = true)) {
+            if (data.host.equals(serverHost, ignoreCase = true)) {
+                return data.toString()
+            }
+            if (data.host.equals(canonicalHost, ignoreCase = true)) {
+                if (serverHost.equals("duova.onrender.com", ignoreCase = true)) {
+                    prefs.setServerUrl(canonicalBase)
+                }
+                return data.toString()
+            }
         }
         return null
     }
@@ -557,7 +567,7 @@ class MainActivity : ComponentActivity() {
                 return null
             }
             val uri = req.url ?: return null
-            val serverHost = Uri.parse(prefs.getServerUrl()).host ?: "duova.onrender.com"
+            val serverHost = Uri.parse(prefs.getServerUrl()).host ?: "duova-zeta.vercel.app"
             if (!uri.scheme.equals("https", ignoreCase = true) ||
                 !uri.host.equals(serverHost, ignoreCase = true)
             ) {

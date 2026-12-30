@@ -29,10 +29,10 @@ android {
         applicationId = "com.duova.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.1.1"
 
-        buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://duova.onrender.com\"")
+        buildConfigField("String", "DEFAULT_SERVER_URL", "\"https://duova-zeta.vercel.app\"")
     }
 
     sourceSets {

@@ -601,7 +601,7 @@ function toPublicPayload(raw) {
 
 async function fetchRenderPeerFallback() {
   if (process.env.RENDER || process.env.NODE_ENV === 'test') return null;
-  const origin = String(process.env.APK_PEER_ORIGIN || 'https://duova.onrender.com').replace(/\/+$/, '');
+  const origin = String(process.env.APK_PEER_ORIGIN || 'https://duova-zeta.vercel.app').replace(/\/+$/, '');
   if (!/^https?:\/\//i.test(origin)) return null;
   try {
     const res = await fetch(`${origin}/api/apk/latest`, {

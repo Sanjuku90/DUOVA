@@ -2250,6 +2250,10 @@ async function joinByCode(rawInput,keyArg=''){
  let key=keyArg||parsed.key||(c===PENDING_JOIN?PENDING_KEY:'')||getRoomKey(c);
  if(!/^[A-Z0-9]{5}$/.test(c)){clearInviteUrl();return toast('Colle le lien secret ou le code à 5 lettres.')}
  if(parsed.origin&&parsed.origin!==location.origin){
+  if(parsed.origin==='https://duova-zeta.vercel.app'&&window.DuovaNative?.setServerUrl){
+   toast('Connexion automatique au serveur DUOVA…');
+   if(window.DuovaNative.setServerUrl(parsed.origin))return;
+  }
   let hostLbl=parsed.origin;try{hostLbl=new URL(parsed.origin).host}catch{}
   return toast(window.DuovaNative?.setServerUrl?`Ce lien vient de ${hostLbl}. Change l’URL du serveur dans Profil → Appareils.`:`Ce lien appartient au serveur ${hostLbl}. Ouvre-le directement depuis ce lien.`);
  }
@@ -5984,7 +5988,7 @@ function account(){
      <div class="row">${icoWrap(svgKey)}<span class="nm">Sauvegarde chiffrée<span class="pv">${lastBkTxt?`Dernière : ${esc(lastBkTxt)} · Fichier .duova`:'Fichier local protégé par mot de passe'}</span></span><div style="display:flex;gap:10px;flex:none"><button type="button" class="row-act" data-a="openbackup:import">Importer</button><button type="button" class="row-act" data-a="openbackup:export">Exporter</button></div></div>
      <button class="row" data-a="togglesync">${icoWrap(svgPhone)}<span class="nm">Transférer par QR / code<span class="pv">Clé chiffrée temporaire (24 h)</span></span><span class="chev">${SHOW_SYNC?'⌄':'›'}</span></button>
      ${syncBody}
-     ${window.DuovaNative?.getServerUrl?`<div class="row" style="gap:8px;flex-wrap:wrap">${icoWrap(ICO.link)}<span class="nm" style="min-width:120px">Serveur DUOVA</span><div class="join-bar" style="width:100%"><input id="srvurl" maxlength="200" placeholder="https://duova.onrender.com" value="${esc(window.DuovaNative.getServerUrl()||location.origin)}"><button class="jbtn" data-a="setserverurl">Sauver</button></div></div>`:''}
+     ${window.DuovaNative?.getServerUrl?`<div class="row" style="gap:8px;flex-wrap:wrap">${icoWrap(ICO.link)}<span class="nm" style="min-width:120px">Serveur DUOVA</span><div class="join-bar" style="width:100%"><input id="srvurl" maxlength="200" placeholder="https://duova-zeta.vercel.app" value="${esc(window.DuovaNative.getServerUrl()||location.origin)}"><button class="jbtn" data-a="setserverurl">Sauver</button></div></div>`:''}
      ${IS_ANDROID_APK&&window.DuovaNative?.requestAllPermissions?`<button class="row" data-a="reqandroidperms">${icoWrap(ICO.shield)}<span class="nm">Autorisations Android</span><span class="chev">›</span></button>`:''}
      ${IS_ANDROID_APK&&NATIVE_APK_UPDATE?`<button class="row" data-a="openapkdl">${icoWrap(svgDl)}<span class="nm">Mise à jour v${esc(NATIVE_APK_UPDATE.versionName||'')}</span><span class="chev">›</span></button>`:''}
      ${!IS_ANDROID_APK?`<div class="row row-split"><a class="row-main-link" href="/download">${icoWrap(svgDl)}<span class="nm">Application Android (APK)</span></a><button type="button" class="row-qr-btn" data-a="showqr:apk" aria-label="Afficher le QR code Android" title="QR code APK">${ICO.qr}<span>QR</span></button></div>`:''}

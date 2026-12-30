@@ -100,6 +100,23 @@
     }
   } catch {}
 
+  // Auto-migrate legacy Render APK installs to the active Vercel server (zero copy-paste)
+  try {
+    var TARGET_SERVER = 'https://duova-zeta.vercel.app';
+    if (typeof native.getServerUrl === 'function' && typeof native.setServerUrl === 'function') {
+      var curServer = String(native.getServerUrl() || '').trim().replace(/\/+$/, '');
+      var isLegacyRender = /^https:\/\/duova\.onrender\.com$/i.test(curServer) || /^https:\/\/duova\.onrender\.com$/i.test(String(location.origin || ''));
+      var migratedFlag = '';
+      try { migratedFlag = window.sessionStorage.getItem('duova_srv_migrated_vercel') || ''; } catch {}
+      if ((!curServer || isLegacyRender) && migratedFlag !== '1' && String(location.origin || '') !== TARGET_SERVER) {
+        try { window.sessionStorage.setItem('duova_srv_migrated_vercel', '1'); } catch {}
+        syncToNative();
+        native.setServerUrl(TARGET_SERVER);
+        return;
+      }
+    }
+  } catch {}
+
   // Watch localStorage writes/removals for credentials, rooms, keys, and discreet push flag
   try {
     var origSet = Storage.prototype.setItem;

@@ -82,7 +82,14 @@ class DuovaPrefs(context: Context) {
 
     fun getServerUrl(): String {
         val raw = sp.getString("server_url", "").orEmpty().trim().trimEnd('/')
-        return raw.ifBlank { BuildConfig.DEFAULT_SERVER_URL.trimEnd('/') }
+        if (raw.isBlank() || raw.equals("https://duova.onrender.com", ignoreCase = true)) {
+            val def = BuildConfig.DEFAULT_SERVER_URL.trimEnd('/')
+            if (raw.isNotBlank() && !def.equals(raw, ignoreCase = true)) {
+                sp.edit().putString("server_url", def).apply()
+            }
+            return def
+        }
+        return raw
     }
 
     fun setServerUrl(url: String) {

@@ -55,7 +55,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="duova.onrender.com"
+                    android:host="duova-zeta.vercel.app"
                     android:pathPrefix="/" />
             </intent-filter>
             <intent-filter>
