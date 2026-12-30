@@ -397,11 +397,13 @@ if (!process.env.VERCEL) {
       rooms: roomsStore.rooms.size,
     });
   });
+  roomsStore.attachWebSocketServer?.(server);
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 66000;
 
   function shutdown() {
     roomsStore.persistRooms();
+    roomsStore.persistMessageLogs?.();
     roomsStore.persistAuth();
     roomsStore.persistProfiles();
     roomsStore.persistPush();
@@ -416,6 +418,11 @@ if (!process.env.VERCEL) {
     for (const subs of roomsStore.listeners.values()) {
       for (const res of subs) {
         try { res.end(); } catch {}
+      }
+    }
+    for (const wsSubs of roomsStore.wsListeners?.values?.() || []) {
+      for (const ws of wsSubs) {
+        try { ws.close(); } catch {}
       }
     }
     server.close(() => process.exit(0));

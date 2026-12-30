@@ -2585,6 +2585,13 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 .msg-fail-btn,.msg-fail-del{border:0;background:transparent;color:var(--ko);font:inherit;padding:2px 6px;border-radius:8px;cursor:pointer}
 .msg-fail-btn:active,.msg-fail-del:active{background:color-mix(in srgb,var(--ko) 12%,transparent)}
 .msg-fail-del{opacity:.75;padding:2px 5px}
+.msg-media-loading{font-size:12.5px;opacity:.72;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,currentColor 8%,transparent);min-width:140px;text-align:center}
+.msg-tick{width:14px;height:10px;display:inline-block;vertical-align:-1px;margin-left:4px;opacity:.68}
+.msg-tick.is-read{color:#38bdf8;opacity:1}
+.msg-rcpt{font-size:11px;font-weight:500;color:var(--muted);margin-top:2px;padding-right:4px;line-height:1.2}
+.msg-rcpt.is-read{color:#38bdf8;font-weight:600}
+.who-sub.is-lastseen{opacity:.72;font-weight:500}
+.pdot.off{background:var(--muted);opacity:.55}
 
 @keyframes msgInMe{
   0%{opacity:0;transform:translate3d(8px,10px,0) scale(.94)}

@@ -2,6 +2,19 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import * as webpush from 'web-push';
+import { WebSocketServer } from 'ws';
+import {
+  appendDeltaMessage,
+  deleteDeltaMessage,
+  getDeltaMessages,
+  getRoomMsgSeq,
+  getRoomReadSeq,
+  markDeltaRead,
+  persistMessageLogs,
+  purgeRoomMessages,
+  registerMessageRoutes,
+} from './messages.mjs';
+export { persistMessageLogs };
 import {
   ROOMS_FILE,
   ROOMS_DIR,
@@ -38,6 +51,9 @@ import {
   isValidTimeZone,
   touchVisitor,
   touchVisitorFromTelemetry,
+  isIpWhitelisted,
+  findMatchingIpBan,
+  securityState,
 } from './security.mjs';
 import { ipMatchesRule } from './geo.mjs';
 import { pushStats, recordServerEvent, ingestClientTelemetry } from './telemetry.mjs';
@@ -50,9 +66,26 @@ export const pushSubs = new Map();
 export const fcmSubs = new Map();
 export const deletedRooms = new Map();
 export const listeners = new Map();
+export const wsListeners = new Map();
 export const presenceState = new Map();
+export const lastSeenState = new Map();
 export const sseTickets = new Map();
 export const lastTouchSave = new Map();
+
+export function recordLastSeen(code, pid, ts = Date.now()) {
+  if (!code || !pid) return;
+  let map = lastSeenState.get(code);
+  if (!map) {
+    map = {};
+    lastSeenState.set(code, map);
+  }
+  map[pid] = ts;
+}
+
+export function getLastSeenMap(code) {
+  const map = lastSeenState.get(code);
+  return map ? { ...map } : {};
+}
 
 const ROOM_CODE_RE = /^[A-Z0-9]{5}$/;
 const BLOB_PREFIX = '__BLOB__:';
@@ -535,25 +568,47 @@ function touchRoomActivity(code, { save = true, async = false } = {}) {
 }
 
 export function broadcast(code, payload, excludePid = '') {
+  const json = JSON.stringify(payload);
   const subs = listeners.get(code);
-  if (!subs || subs.size === 0) return;
-  const msg = `data: ${JSON.stringify(payload)}\n\n`;
-  for (const res of [...subs]) {
-    if (res.writableEnded || res.destroyed) {
-      subs.delete(res);
-      continue;
+  if (subs && subs.size > 0) {
+    const sseMsg = `data: ${json}\n\n`;
+    for (const res of [...subs]) {
+      if (res.writableEnded || res.destroyed) {
+        subs.delete(res);
+        continue;
+      }
+      if (excludePid && res._duovaPid === excludePid) {
+        continue;
+      }
+      try {
+        res.write(sseMsg);
+      } catch {
+        subs.delete(res);
+      }
     }
-    if (excludePid && res._duovaPid === excludePid) {
-      continue;
-    }
-    try {
-      res.write(msg);
-    } catch {
-      subs.delete(res);
+    if (subs.size === 0) {
+      listeners.delete(code);
     }
   }
-  if (subs.size === 0) {
-    listeners.delete(code);
+  const wsSubs = wsListeners.get(code);
+  if (wsSubs && wsSubs.size > 0) {
+    for (const ws of [...wsSubs]) {
+      if (ws.readyState !== 1) {
+        if (ws.readyState >= 2) wsSubs.delete(ws);
+        continue;
+      }
+      if (excludePid && ws._duovaPid === excludePid) {
+        continue;
+      }
+      try {
+        ws.send(json);
+      } catch {
+        wsSubs.delete(ws);
+      }
+    }
+    if (wsSubs.size === 0) {
+      wsListeners.delete(code);
+    }
   }
 }
 
@@ -573,6 +628,21 @@ export function kickBannedConnections(pid, ipOrRule) {
       listeners.delete(code);
     }
   }
+  for (const [code, wsSubs] of wsListeners.entries()) {
+    for (const ws of [...wsSubs]) {
+      const matchPid = Boolean(pid && ws._duovaPid === pid);
+      const matchIp = Boolean(ipOrRule && ws._duovaIp && ipMatchesRule(ws._duovaIp, ipOrRule));
+      if (!matchPid && !matchIp) continue;
+      try {
+        ws.send('{"type":"banned"}');
+        ws.close(4003, 'banned');
+      } catch {}
+      wsSubs.delete(ws);
+    }
+    if (wsSubs.size === 0) {
+      wsListeners.delete(code);
+    }
+  }
   if (pid) {
     for (const [code, roomPres] of presenceState.entries()) {
       if (roomPres && Object.hasOwn(roomPres, pid)) {
@@ -588,11 +658,13 @@ export function expireRoom(code) {
   rooms.delete(code);
   roomAuth.delete(code);
   presenceState.delete(code);
+  lastSeenState.delete(code);
   pushSubs.delete(code);
   fcmSubs.delete(code);
   lastTouchSave.delete(code);
   deletedRooms.set(code, { ts: Date.now(), reason: 'expired' });
   persistRooms(code);
+  purgeRoomMessages(code);
   persistAuth();
   persistPush();
   persistFcm();
@@ -936,6 +1008,136 @@ async function notifyPush(code, prevState, nextState) {
 
   const sender = (nextState.players || []).find((p) => p.id === senderId);
   const senderTitle = sender?.name || 'DUOVA';
+
+  if (roomMap) {
+    const normalPayload = JSON.stringify({
+      title: senderTitle,
+      body: normalBody,
+      url: `/?join=${code}`,
+      tag: `duova-${code}`,
+      room: code,
+      kind: msgKind,
+      discreet: false,
+    });
+    const discreetPayload = JSON.stringify({
+      title: 'DUOVA',
+      body: 'Nouveau message',
+      url: `/?join=${code}`,
+      tag: `duova-${code}`,
+      room: code,
+      kind: msgKind,
+      discreet: true,
+    });
+
+    const deliveries = [];
+    for (const [pid, list] of Object.entries(roomMap)) {
+      if (pid === senderId || !Array.isArray(list)) continue;
+      for (const item of list) {
+        const targetSub = item?.sub || item;
+        if (!targetSub?.endpoint || !isSafePushUrl(targetSub.endpoint)) continue;
+        deliveries.push({ pid, item, targetSub, payload: item?.discreet ? discreetPayload : normalPayload });
+      }
+    }
+    if (deliveries.length) {
+      const results = await Promise.allSettled(
+        deliveries.map((d) => webpush.sendNotification(d.targetSub, d.payload, PUSH_OPTIONS))
+      );
+      const deadEndpoints = new Set();
+      results.forEach((r, idx) => {
+        if (r.status === 'fulfilled') {
+          pushStats.sent += 1;
+        } else {
+          const err = r.reason;
+          if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+            pushStats.expiredCleaned += 1;
+            deadEndpoints.add(`${deliveries[idx].pid}|${deliveries[idx].targetSub.endpoint}`);
+          } else {
+            pushStats.failed += 1;
+          }
+        }
+      });
+      if (deadEndpoints.size) {
+        for (const [pid, list] of Object.entries(roomMap)) {
+          if (!Array.isArray(list)) continue;
+          roomMap[pid] = list.filter((item) => !deadEndpoints.has(`${pid}|${(item?.sub || item)?.endpoint || ''}`));
+        }
+        persistPushAsync();
+      }
+    }
+  }
+
+  if (fcmMap) {
+    const fcmDeliveries = [];
+    for (const [pid, list] of Object.entries(fcmMap)) {
+      if (pid === senderId || !Array.isArray(list)) continue;
+      for (const item of list) {
+        if (!item?.token) continue;
+        fcmDeliveries.push({
+          pid,
+          token: item.token,
+          data: {
+            roomCode: code,
+            type: 'message',
+            kind: msgKind,
+            msgId,
+            senderId,
+            title: item.discreet ? 'DUOVA' : senderTitle,
+            body: item.discreet ? 'Nouveau message' : normalBody,
+            discreet: item.discreet ? '1' : '0',
+            tag: `duova-${code}`,
+          },
+        });
+      }
+    }
+    if (fcmDeliveries.length) {
+      try {
+        const fcmRes = await sendFcmMessages(fcmDeliveries);
+        const deadTokens = new Set();
+        fcmRes.forEach((r) => {
+          if (r.ok) {
+            pushStats.sent += 1;
+          } else if (r.unregistered) {
+            pushStats.expiredCleaned += 1;
+            deadTokens.add(`${r.delivery.pid}|${r.delivery.token}`);
+          } else {
+            pushStats.failed += 1;
+          }
+        });
+        if (deadTokens.size) {
+          for (const [pid, list] of Object.entries(fcmMap)) {
+            if (!Array.isArray(list)) continue;
+            fcmMap[pid] = list.filter((item) => !deadTokens.has(`${pid}|${item?.token || ''}`));
+          }
+          persistFcmAsync();
+        }
+      } catch {
+        pushStats.failed += fcmDeliveries.length;
+      }
+    }
+  }
+}
+
+export async function notifyDeltaPush(code, senderId, entry) {
+  const fcmReady = isFcmConfigured();
+  if (!vapidKeys && !fcmReady) return;
+  const roomMap = vapidKeys ? pushSubs.get(code) : null;
+  const fcmMap = fcmReady ? fcmSubs.get(code) : null;
+  if (!roomMap && !fcmMap) return;
+  const state = rooms.get(code);
+  if (!state) return;
+
+  const msgId = String(entry?.id || '');
+  const msgKind = String(entry?.kind || 'm');
+  const sender = (state.players || []).find((p) => p.id === senderId);
+  const senderTitle = sender?.name || 'DUOVA';
+  const normalBody =
+    msgKind === 'img' ? 'Photo reçue' :
+    msgKind === 'video' ? 'Capsule vidéo reçue' :
+    msgKind === 'audio' ? 'Message vocal reçu' :
+    msgKind === 'card' ? 'Nouveau défi ou question reçu' :
+    msgKind === 'ludo' ? 'C’est ton tour au Ludo !' :
+    msgKind === 'pool' ? 'C’est ton tour au 8-Ball Pool !' :
+    'Nouveau message reçu';
 
   if (roomMap) {
     const normalPayload = JSON.stringify({
@@ -1421,7 +1623,10 @@ export function registerRoomRoutes(app) {
         return res.json({
           notModified: true,
           rev: state.rev || 0,
+          msgSeq: getRoomMsgSeq(code),
+          readSeq: getRoomReadSeq(code),
           presence: getFreshPresence(code),
+          lastSeen: getLastSeenMap(code),
           expiration: getRoomExpiration(code),
           ritual: getRoomRitual(code),
           ...(needsCodeWrap ? { needsCodeWrap: true } : {}),
@@ -1430,7 +1635,10 @@ export function registerRoomRoutes(app) {
     }
     return res.json({
       state,
+      msgSeq: getRoomMsgSeq(code),
+      readSeq: getRoomReadSeq(code),
       presence: getFreshPresence(code),
+      lastSeen: getLastSeenMap(code),
       expiration: getRoomExpiration(code),
       ritual: getRoomRitual(code),
       ...(needsCodeWrap ? { needsCodeWrap: true } : {}),
@@ -1767,11 +1975,13 @@ export function registerRoomRoutes(app) {
     rooms.delete(code);
     roomAuth.delete(code);
     presenceState.delete(code);
+    lastSeenState.delete(code);
     pushSubs.delete(code);
     fcmSubs.delete(code);
     lastTouchSave.delete(code);
     deletedRooms.set(code, { ts: Date.now(), reason: 'deleted' });
     persistRooms(code);
+    purgeRoomMessages(code);
     persistAuth();
     persistPush();
     persistFcm();
@@ -1900,6 +2110,7 @@ export function registerRoomRoutes(app) {
     const allowed = new Set(['online', 'typing', 'recording', 'offline', 'pulse']);
     const safeStatus = allowed.has(status) ? status : 'online';
     const ts = Date.now();
+    recordLastSeen(code, pid, ts);
     let roomPres = presenceState.get(code);
     if (!roomPres) {
       roomPres = {};
@@ -1909,7 +2120,7 @@ export function registerRoomRoutes(app) {
       touchRoomActivity(code, { save: false });
       roomPres[pid] = { status: roomPres[pid]?.status && roomPres[pid].status !== 'offline' ? roomPres[pid].status : 'online', ts };
       broadcast(code, { type: 'pulse', pid, ts });
-      return res.json({ ok: true, presence: getFreshPresence(code) });
+      return res.json({ ok: true, presence: getFreshPresence(code), lastSeen: getLastSeenMap(code) });
     }
     if (safeStatus === 'offline') {
       delete roomPres[pid];
@@ -1917,8 +2128,8 @@ export function registerRoomRoutes(app) {
       touchRoomActivity(code, { save: false });
       roomPres[pid] = { status: safeStatus, ts };
     }
-    broadcast(code, { type: 'presence', pid, status: safeStatus, ts });
-    return res.json({ ok: true, presence: getFreshPresence(code) });
+    broadcast(code, { type: 'presence', pid, status: safeStatus, ts, lastSeen: ts });
+    return res.json({ ok: true, presence: getFreshPresence(code), lastSeen: getLastSeenMap(code) });
   });
 
   app.post('/api/rooms/:code/sse-token', rateLimit('sse-tok', 180, 60000), (req, res) => {
@@ -2502,4 +2713,287 @@ export function registerRoomRoutes(app) {
     const result = ingestClientTelemetry(req.body);
     return res.status(202).json({ ok: true, ...result });
   });
+
+  registerMessageRoutes(app, {
+    rooms,
+    deletedRooms,
+    isRoomExpired,
+    expireRoom,
+    isMemberAuthorized,
+    touchRoomActivity,
+    broadcast,
+    notifyDeltaPush,
+  });
+}
+
+function isWsSameOrigin(req) {
+  const origin = req.headers?.origin;
+  if (!origin) return true;
+  try {
+    const originUrl = new URL(String(origin));
+    const originHost = originUrl.host.toLowerCase();
+    const originHostname = originUrl.hostname.toLowerCase();
+    const fwdHost = /host="?([^";,\s]+)/i.exec(String(req.headers?.forwarded || ''))?.[1] || '';
+    const xFwdHost = String(req.headers?.['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
+    const rawHost = (xFwdHost || fwdHost || String(req.headers?.host || '')).split(',')[0].trim().toLowerCase();
+    if (rawHost && originHost === rawHost) return true;
+    const reqProto = String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    const originProto = originUrl.protocol.replace(/:$/, '').toLowerCase();
+    if (xFwdHost && !xFwdHost.includes(':') && originHostname === xFwdHost && (!reqProto || originProto === reqProto)) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+function denyWsUpgrade(socket, statusLine) {
+  try {
+    socket.write(`HTTP/1.1 ${statusLine}\r\nConnection: close\r\n\r\n`);
+  } catch {}
+  try { socket.destroy(); } catch {}
+}
+
+export function attachWebSocketServer(httpServer) {
+  if (!httpServer) return null;
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 128 * 1024,
+    perMessageDeflate: false,
+  });
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    let url;
+    try {
+      url = new URL(req.url || '/', `http://${req.headers?.host || 'localhost'}`);
+    } catch {
+      return denyWsUpgrade(socket, '400 Bad Request');
+    }
+    if (url.pathname !== '/api/ws') {
+      return denyWsUpgrade(socket, '404 Not Found');
+    }
+    if (!isWsSameOrigin(req)) {
+      return denyWsUpgrade(socket, '403 Forbidden');
+    }
+    const code = String(url.searchParams.get('code') || '').toUpperCase();
+    const ticket = String(url.searchParams.get('t') || '');
+    if (!ROOM_CODE_RE.test(code) || !ticket) {
+      return denyWsUpgrade(socket, '401 Unauthorized');
+    }
+    const entry = sseTickets.get(ticket);
+    sseTickets.delete(ticket);
+    if (!entry || entry.code !== code || Date.now() >= entry.exp) {
+      return denyWsUpgrade(socket, '401 Unauthorized');
+    }
+    const state = rooms.get(code);
+    if (!state || isRoomExpired(code)) {
+      if (state && isRoomExpired(code)) expireRoom(code);
+      return denyWsUpgrade(socket, '410 Gone');
+    }
+    const ip = getClientIp(req);
+    const pid = String(entry.pid || '');
+    if (!isIpWhitelisted(ip) && (findMatchingIpBan(ip) || (pid && securityState.bannedUsers?.[pid]))) {
+      return denyWsUpgrade(socket, '403 Forbidden');
+    }
+    const isCurrentMember = (state.players || []).some((p) => p.id === pid);
+    if (!isCurrentMember) {
+      return denyWsUpgrade(socket, '403 Forbidden');
+    }
+
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      ws._duovaCode = code;
+      ws._duovaPid = pid;
+      ws._duovaIp = ip;
+      ws._isAlive = true;
+      ws._sendTimes = [];
+      wss.emit('connection', ws, req);
+    });
+  });
+
+  const allowWsAction = (ws, maxCount, windowMs) => {
+    const now = Date.now();
+    const arr = ws._sendTimes || (ws._sendTimes = []);
+    while (arr.length && now - arr[0] > windowMs) arr.shift();
+    if (arr.length >= maxCount) return false;
+    arr.push(now);
+    return true;
+  };
+
+  const sendSafe = (ws, obj) => {
+    if (ws.readyState !== 1) return;
+    try { ws.send(JSON.stringify(obj)); } catch {}
+  };
+
+  wss.on('connection', (ws) => {
+    const code = ws._duovaCode;
+    const pid = ws._duovaPid;
+
+    let subs = wsListeners.get(code);
+    if (!subs) {
+      subs = new Set();
+      wsListeners.set(code, subs);
+    }
+    subs.add(ws);
+
+    recordLastSeen(code, pid, Date.now());
+    sendSafe(ws, { type: 'presence_snapshot', map: getFreshPresence(code), lastSeen: getLastSeenMap(code) });
+    sendSafe(ws, { type: 'ws:ready', seq: getRoomMsgSeq(code), readSeq: getRoomReadSeq(code), lastSeen: getLastSeenMap(code) });
+
+    ws.on('pong', () => {
+      ws._isAlive = true;
+    });
+
+    ws.on('message', (rawBuf) => {
+      ws._isAlive = true;
+      let msg;
+      try {
+        msg = JSON.parse(String(rawBuf));
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg !== 'object') return;
+      const type = String(msg.type || '');
+
+      if (type === 'ping') {
+        sendSafe(ws, { type: 'pong', ts: Date.now() });
+        return;
+      }
+
+      if (!rooms.has(code) || isRoomExpired(code)) {
+        sendSafe(ws, { type: 'deleted' });
+        try { ws.close(4010, 'room_gone'); } catch {}
+        return;
+      }
+
+      if (type === 'presence') {
+        if (!allowWsAction(ws, 40, 10000)) return;
+        const allowed = new Set(['online', 'typing', 'recording', 'offline', 'pulse']);
+        const safeStatus = allowed.has(msg.status) ? msg.status : 'online';
+        const ts = Date.now();
+        recordLastSeen(code, pid, ts);
+        let roomPres = presenceState.get(code);
+        if (!roomPres) {
+          roomPres = {};
+          presenceState.set(code, roomPres);
+        }
+        if (safeStatus === 'pulse') {
+          touchRoomActivity(code, { save: false });
+          roomPres[pid] = { status: roomPres[pid]?.status && roomPres[pid].status !== 'offline' ? roomPres[pid].status : 'online', ts };
+          broadcast(code, { type: 'pulse', pid, ts });
+          return;
+        }
+        if (safeStatus === 'offline') {
+          delete roomPres[pid];
+        } else {
+          touchRoomActivity(code, { save: false });
+          roomPres[pid] = { status: safeStatus, ts };
+        }
+        broadcast(code, { type: 'presence', pid, status: safeStatus, ts, lastSeen: ts });
+        return;
+      }
+
+      if (type === 'msg:send') {
+        if (!allowWsAction(ws, 60, 10000)) {
+          sendSafe(ws, { type: 'msg:ack', id: String(msg.id || ''), ok: false, error: 'Trop de messages, patiente un instant.' });
+          return;
+        }
+        const result = appendDeltaMessage({
+          code,
+          pid,
+          id: msg.id,
+          ts: Number(msg.ts),
+          cipher: msg.cipher,
+          mediaIds: msg.mediaIds,
+          kind: msg.kind,
+        });
+        if (result.error) {
+          sendSafe(ws, { type: 'msg:ack', id: String(msg.id || ''), ok: false, error: result.error });
+          return;
+        }
+        recordLastSeen(code, pid, Date.now());
+        touchRoomActivity(code, { save: false, async: true });
+        sendSafe(ws, {
+          type: 'msg:ack',
+          ok: true,
+          id: result.entry.id,
+          seq: result.entry.seq,
+          ts: result.entry.ts,
+          duplicate: Boolean(result.duplicate),
+        });
+        if (!result.duplicate) {
+          broadcast(code, { type: 'msg:new', entry: result.entry }, pid);
+          notifyDeltaPush(code, pid, result.entry).catch(() => {});
+        }
+        return;
+      }
+
+      if (type === 'msg:read') {
+        if (!allowWsAction(ws, 60, 10000)) return;
+        const result = markDeltaRead({ code, pid, seq: msg.seq });
+        if (result.ok && result.changed) {
+          recordLastSeen(code, pid, Date.now());
+          broadcast(code, { type: 'msg:read', pid: result.pid, seq: result.seq }, pid);
+        }
+        return;
+      }
+
+      if (type === 'msg:del') {
+        if (!allowWsAction(ws, 30, 10000)) {
+          sendSafe(ws, { type: 'msg:del:ack', id: String(msg.id || ''), ok: false, error: 'Trop de requêtes.' });
+          return;
+        }
+        const result = deleteDeltaMessage({ code, pid, id: msg.id });
+        if (result.error) {
+          sendSafe(ws, { type: 'msg:del:ack', id: String(msg.id || ''), ok: false, error: result.error });
+          return;
+        }
+        sendSafe(ws, {
+          type: 'msg:del:ack',
+          ok: true,
+          id: result.id,
+          seq: result.seq,
+          duplicate: Boolean(result.duplicate),
+        });
+        if (!result.duplicate) {
+          broadcast(code, { type: 'msg:del', id: result.id, seq: result.seq }, pid);
+        }
+      }
+    });
+
+    const cleanup = () => {
+      const set = wsListeners.get(code);
+      if (set) {
+        set.delete(ws);
+        if (set.size === 0) wsListeners.delete(code);
+      }
+      const hasOtherConn = Boolean(set && [...set].some((other) => other._duovaPid === pid && other.readyState === 1));
+      if (!hasOtherConn && rooms.has(code)) {
+        const ts = Date.now();
+        recordLastSeen(code, pid, ts);
+        const roomPres = presenceState.get(code);
+        if (roomPres && roomPres[pid]) {
+          delete roomPres[pid];
+        }
+        broadcast(code, { type: 'presence', pid, status: 'offline', ts, lastSeen: ts }, pid);
+      }
+    };
+    ws.on('close', cleanup);
+    ws.on('error', cleanup);
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (ws._isAlive === false) {
+        try { ws.terminate(); } catch {}
+        continue;
+      }
+      ws._isAlive = false;
+      try { ws.ping(); } catch {}
+    }
+  }, 20000);
+  heartbeat.unref?.();
+
+  wss.on('close', () => clearInterval(heartbeat));
+  return wss;
 }

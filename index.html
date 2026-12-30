@@ -132,6 +132,92 @@ let REPLY=null,PICK_REACT=null,REC=null,TIMER_INT=null,REC_INT=null,PRES_INT=nul
 let LAST_TAP={id:null,ts:0},DEL_ASK=null,DEL_SIDE='',DEL_CONFIRM=null,LIGHTBOX=null,IOS_GUIDE=false,TRANSFER_CODE='',QR_SHEET=null,QR_SCAN=null,DEL_ACCT_OPEN=false,DEL_ACCT_BUSY=false,DEL_ACCT_DRAFT='',INV_OPEN=false,BACKUP_SHEET=null,BACKUP_BUSY=false,BACKUP_FILE_NAME='',BACKUP_FILE_OBJ=null,ACCT_SECS={},SHARED_MEDIA=null,SHARED_TEXT='',PENDING_QUICK_REPLY='',PENDING_ACTION='';
 let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EPHEMERAL=null,GAL_TAB='all',STATS_TAB='overview',SHOW_SYNC=false,ONB_TAB='new',ONB_NAME_DRAFT='',INVITE_PREVIEW=null,INVITE_BUSY=false;
 let PENDING_OUTBOX=[];const MUT_CHAINS=new Map();let LAST_TYPING_AT=0,TYPING_LIVE=false,CACHED_VAPID_KEY='',LAST_PUSH_SIG='',RESYNC_TIMER=null;
+const DELTA_MSGS=new Map(),DELTA_SEQ=new Map(),DELETED_MSG_IDS=new Map(),MEDIA_MEM_CACHE=new Map(),MEDIA_INFLIGHT=new Set(),WS_ACK_WAITERS=new Map();
+const READ_SEQ=new Map(),SENT_READ_SEQ=new Map();
+let LAST_SEEN={},_READ_ACK_TIMER=null;
+let WS_SEND=null,WS_ACTIVE=false,DELTA_SYNC_BUSY=new Map();
+function mergeLastSeen(map){
+ if(!map||typeof map!=='object')return;
+ Object.entries(map).forEach(([pid,ts])=>{
+  if(!pid||pid===me)return;
+  const n=Number(ts)||0;
+  if(n>(Number(LAST_SEEN[pid])||0))LAST_SEEN[pid]=n;
+ });
+}
+function mergeReadSeq(targetRoom,map){
+ if(!targetRoom||!map||typeof map!=='object')return false;
+ let cur=READ_SEQ.get(targetRoom);
+ if(!cur){cur={};READ_SEQ.set(targetRoom,cur)}
+ let changed=false;
+ Object.entries(map).forEach(([pid,val])=>{
+  const n=Number(val)||0;
+  if(pid&&n>(Number(cur[pid])||0)){cur[pid]=n;changed=true}
+ });
+ return changed;
+}
+function fmtLastSeen(ts,tz){
+ const n=Number(ts)||0;
+ if(!n)return'';
+ const diff=Date.now()-n;
+ if(diff<60000)return'Vu à l’instant';
+ if(diff<3600000)return`Vu il y a ${Math.max(1,Math.floor(diff/60000))} min`;
+ const dKey=dayKey(tz,new Date(n));
+ const tKey=dayKey(tz,new Date());
+ const yKey=prev(tKey);
+ const hhmm=fmt(n);
+ if(dKey===tKey)return`Vu à ${hhmm}`;
+ if(dKey===yKey)return`Vu hier à ${hhmm}`;
+ try{return`Vu le ${new Date(n).toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',timeZone:tz})}`}catch{return`Vu à ${hhmm}`}
+}
+function isMsgReadByOther(targetRoom,msg){
+ if(!msg||!msg.seq||msg.by!==me)return false;
+ const rMap=READ_SEQ.get(targetRoom);
+ if(!rMap)return false;
+ return Object.entries(rMap).some(([pid,seq])=>pid!==me&&(Number(seq)||0)>=msg.seq);
+}
+function sendReadReceipt(targetRoom=room,seqOverride=null){
+ if(!targetRoom||room!==targetRoom||LOCKED||document.hidden||VIEW!=='chat')return;
+ const seq=seqOverride!==null?Number(seqOverride)||0:(DELTA_SEQ.get(targetRoom)||0);
+ if(seq<=0)return;
+ const prevSent=SENT_READ_SEQ.get(targetRoom)||0;
+ if(seq<=prevSent)return;
+ clearTimeout(_READ_ACK_TIMER);
+ _READ_ACK_TIMER=setTimeout(()=>{
+  _READ_ACK_TIMER=null;
+  if(room!==targetRoom||LOCKED||document.hidden||VIEW!=='chat')return;
+  const cur=Math.max(seq,DELTA_SEQ.get(targetRoom)||0);
+  if(cur<=(SENT_READ_SEQ.get(targetRoom)||0))return;
+  SENT_READ_SEQ.set(targetRoom,cur);
+  if(WS_ACTIVE&&WS_SEND&&WS_SEND({type:'msg:read',seq:cur}))return;
+  const rkey=getRoomKey(targetRoom);
+  if(!rkey)return;
+  deriveJoinToken(rkey).then(jt=>api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages/read',{
+   method:'POST',headers:authHeaders(jt),body:JSON.stringify({seq:cur})
+  })).catch(()=>{});
+ },280);
+}
+function getDeltaMap(c){let m=DELTA_MSGS.get(c);if(!m){m=new Map();DELTA_MSGS.set(c,m)}return m}
+function getDeletedSet(c){let s=DELETED_MSG_IDS.get(c);if(!s){s=new Set();DELETED_MSG_IDS.set(c,s)}return s}
+function findChatMsg(id,targetRoom=room){
+ if(!id)return null;
+ return G?.msgs?.find(x=>x.id===id)||DELTA_MSGS.get(targetRoom)?.get(id)||G?.moments?.find(x=>x.id===id)||PENDING_OUTBOX.find(x=>x.room===targetRoom&&x.msg?.id===id)?.msg||null;
+}
+function mergeRoomMsgs(g,targetRoom=room){
+ const base=Array.isArray(g?.msgs)?g.msgs:[];
+ const dMap=DELTA_MSGS.get(targetRoom);
+ const delSet=DELETED_MSG_IDS.get(targetRoom);
+ if((!dMap||!dMap.size)&&(!delSet||!delSet.size))return base;
+ const byId=new Map();
+ for(const m of base){
+  if(m&&m.id&&!delSet?.has(m.id))byId.set(m.id,m);
+ }
+ if(dMap){
+  for(const [id,dm] of dMap.entries()){
+   if(!delSet?.has(id)&&!byId.has(id))byId.set(id,dm);
+  }
+ }
+ return [...byId.values()].sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0));
+}
 let WISH_TAB='todo',WISH_CAT='sortie';
 let DATE_CAT='retrouvailles',DATE_REPEAT=false,DATE_PIN=true;
 let GOAL_TAB='active',GOAL_CAT='weekend',GOAL_FORM=false,GOAL_CUR=(GOAL_CURS[LS.getItem('aov_goal_cur')]?LS.getItem('aov_goal_cur'):'EUR');
@@ -1178,13 +1264,226 @@ function openCacheDb(){
   const finish=v=>{if(!done){done=true;res(v)}};
   const to=setTimeout(()=>finish(null),2500);
   try{
-   const req=indexedDB.open('duova-cache',1);
-   req.onupgradeneeded=()=>{try{req.result.createObjectStore('rooms',{keyPath:'code'})}catch{}};
+   const req=indexedDB.open('duova-cache',2);
+   req.onupgradeneeded=()=>{
+    const db=req.result;
+    try{if(!db.objectStoreNames.contains('rooms'))db.createObjectStore('rooms',{keyPath:'code'})}catch{}
+    try{
+     if(!db.objectStoreNames.contains('outbox')){
+      const os=db.createObjectStore('outbox',{keyPath:'id'});
+      os.createIndex('room','room',{unique:false});
+     }
+    }catch{}
+    try{if(!db.objectStoreNames.contains('media'))db.createObjectStore('media',{keyPath:'id'})}catch{}
+   };
    req.onblocked=()=>{clearTimeout(to);finish(null)};
    req.onsuccess=()=>{clearTimeout(to);IDB_CONN=req.result;IDB_CONN.onversionchange=()=>{try{IDB_CONN.close()}catch{}IDB_CONN=null};finish(IDB_CONN)};
    req.onerror=()=>{clearTimeout(to);finish(null)};
   }catch{clearTimeout(to);finish(null)}
  });
+}
+async function outboxPut(entry){
+ if(!entry?.msg?.id||!entry?.room)return;
+ const db=await openCacheDb();if(!db)return;
+ return new Promise(res=>{
+  const to=setTimeout(res,2000);
+  try{
+   const tx=db.transaction('outbox','readwrite');
+   tx.objectStore('outbox').put({
+    id:entry.msg.id,
+    room:entry.room,
+    msg:entry.msg,
+    mediaRef:entry._mediaRef||null,
+    mediaIds:entry._mediaIds||[],
+    failed:Boolean(entry._failed),
+    ts:entry.msg.ts||Date.now()
+   });
+   tx.oncomplete=()=>{clearTimeout(to);res()};
+   tx.onerror=()=>{clearTimeout(to);res()};
+   tx.onabort=()=>{clearTimeout(to);res()};
+  }catch{clearTimeout(to);res()}
+ });
+}
+async function outboxDelete(id){
+ if(!id)return;
+ const db=await openCacheDb();if(!db)return;
+ return new Promise(res=>{
+  const to=setTimeout(res,2000);
+  try{
+   const tx=db.transaction('outbox','readwrite');
+   tx.objectStore('outbox').delete(id);
+   tx.oncomplete=()=>{clearTimeout(to);res()};
+   tx.onerror=()=>{clearTimeout(to);res()};
+   tx.onabort=()=>{clearTimeout(to);res()};
+  }catch{clearTimeout(to);res()}
+ });
+}
+async function outboxList(code){
+ if(!code)return[];
+ const db=await openCacheDb();if(!db)return[];
+ return new Promise(res=>{
+  const to=setTimeout(()=>res([]),2000);
+  try{
+   const tx=db.transaction('outbox','readonly');
+   const idx=tx.objectStore('outbox').index('room');
+   const req=idx.getAll(code);
+   req.onsuccess=()=>{clearTimeout(to);res(Array.isArray(req.result)?req.result:[])};
+   req.onerror=()=>{clearTimeout(to);res([])};
+  }catch{clearTimeout(to);res([])}
+ });
+}
+async function mediaCacheGet(id){
+ if(!id)return null;
+ if(MEDIA_MEM_CACHE.has(id))return MEDIA_MEM_CACHE.get(id);
+ const db=await openCacheDb();if(!db)return null;
+ return new Promise(res=>{
+  const to=setTimeout(()=>res(null),2500);
+  try{
+   const tx=db.transaction('media','readonly');
+   const req=tx.objectStore('media').get(id);
+   req.onsuccess=()=>{
+    clearTimeout(to);
+    const val=req.result?.dataUrl||null;
+    if(val){if(MEDIA_MEM_CACHE.size>60)MEDIA_MEM_CACHE.clear();MEDIA_MEM_CACHE.set(id,val)}
+    res(val);
+   };
+   req.onerror=()=>{clearTimeout(to);res(null)};
+  }catch{clearTimeout(to);res(null)}
+ });
+}
+async function mediaCachePut(id,dataUrl){
+ if(!id||!dataUrl)return;
+ if(MEDIA_MEM_CACHE.size>60)MEDIA_MEM_CACHE.clear();
+ MEDIA_MEM_CACHE.set(id,dataUrl);
+ const db=await openCacheDb();if(!db)return;
+ return new Promise(res=>{
+  const to=setTimeout(res,2500);
+  try{
+   const tx=db.transaction('media','readwrite');
+   tx.objectStore('media').put({id,dataUrl,ts:Date.now()});
+   tx.oncomplete=()=>{clearTimeout(to);res()};
+   tx.onerror=()=>{clearTimeout(to);res()};
+   tx.onabort=()=>{clearTimeout(to);res()};
+  }catch{clearTimeout(to);res()}
+ });
+}
+async function uploadEncryptedMedia(targetRoom,dataUrl,kind){
+ const rkey=getRoomKey(targetRoom);
+ if(!rkey||typeof encryptMediaBlob!=='function')throw new Error('Chiffrement média indisponible.');
+ const mid='m_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
+ const enc=await encryptMediaBlob(dataUrl,rkey);
+ const joinTok=await deriveJoinToken(rkey);
+ await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/media',{
+  method:'POST',
+  headers:authHeaders(joinTok),
+  body:JSON.stringify({id:mid,mime:enc.mime,iv:enc.iv,ct:enc.ct,kind})
+ });
+ await mediaCachePut(mid,dataUrl);
+ return mid;
+}
+function attachHydratedMedia(msg,ref,dataUrl){
+ if(!msg||!ref||!dataUrl)return;
+ if(ref.kind==='img')msg.img=dataUrl;
+ else if(ref.kind==='video')msg.video=dataUrl;
+ else if(ref.kind==='audio')msg.audio=dataUrl;
+}
+async function ensureDeltaMedia(targetRoom,msg){
+ const ref=msg?.mediaRef;
+ if(!ref?.id)return;
+ if((ref.kind==='img'&&msg.img)||(ref.kind==='video'&&msg.video)||(ref.kind==='audio'&&msg.audio))return;
+ const mem=MEDIA_MEM_CACHE.get(ref.id);
+ if(mem){attachHydratedMedia(msg,ref,mem);return}
+ const key=targetRoom+':'+ref.id;
+ if(MEDIA_INFLIGHT.has(key))return;
+ MEDIA_INFLIGHT.add(key);
+ try{
+  const cached=await mediaCacheGet(ref.id);
+  if(cached){
+   attachHydratedMedia(msg,ref,cached);
+   if(room===targetRoom)render();
+   return;
+  }
+  const rkey=getRoomKey(targetRoom);
+  if(!rkey||typeof decryptMediaBlob!=='function')return;
+  const joinTok=await deriveJoinToken(rkey);
+  const env=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/media/'+encodeURIComponent(ref.id),{
+   method:'GET',headers:authHeaders(joinTok)
+  });
+  const dataUrl=await decryptMediaBlob(env,rkey);
+  if(dataUrl){
+   await mediaCachePut(ref.id,dataUrl);
+   attachHydratedMedia(msg,ref,dataUrl);
+   if(room===targetRoom)render();
+  }
+ }catch{}finally{MEDIA_INFLIGHT.delete(key)}
+}
+async function applyIncomingDelta(targetRoom,entry,notify=false){
+ if(!entry||!entry.id||!entry.cipher)return false;
+ const delSet=getDeletedSet(targetRoom);
+ if(delSet.has(entry.id))return false;
+ const seq=Number(entry.seq)||0;
+ if(seq>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,seq);
+ const dMap=getDeltaMap(targetRoom);
+ if(dMap.has(entry.id))return false;
+ const rkey=getRoomKey(targetRoom);
+ if(!rkey||typeof decryptMessageDelta!=='function')return false;
+ const dec=await decryptMessageDelta(entry.cipher,rkey);
+ if(!dec||typeof dec!=='object')return false;
+ const msg={...dec,id:entry.id,by:entry.by||dec.by,ts:Number(entry.ts)||dec.ts||Date.now(),seq};
+ if(msg.mediaRef?.id){
+  const cached=MEDIA_MEM_CACHE.get(msg.mediaRef.id);
+  if(cached)attachHydratedMedia(msg,msg.mediaRef,cached);
+  else ensureDeltaMedia(targetRoom,msg);
+ }
+ dMap.set(msg.id,msg);
+ const hadOutbox=PENDING_OUTBOX.some(x=>x.room===targetRoom&&x.msg?.id===msg.id);
+ if(hadOutbox){
+  PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>!(x.room===targetRoom&&x.msg?.id===msg.id));
+  outboxDelete(msg.id).catch(()=>{});
+ }
+ if(notify&&msg.by&&msg.by!==me&&(PRESENCE[msg.by]?.status==='typing'||PRESENCE[msg.by]?.status==='recording')){
+  PRESENCE[msg.by]={status:'online',ts:Date.now()};
+ }
+ if(msg.by&&msg.by!==me&&room===targetRoom){
+  try{window.DUOVA_FEATS?.onNewMessage?.(msg,targetRoom)}catch{}
+ }
+ return true;
+}
+async function syncDeltaMessages(targetRoom=room){
+ if(!targetRoom||LOCKED||!navigator.onLine||DELTA_SYNC_BUSY.get(targetRoom))return;
+ const rkey=getRoomKey(targetRoom);
+ if(!rkey)return;
+ DELTA_SYNC_BUSY.set(targetRoom,true);
+ try{
+  const afterSeq=DELTA_SEQ.get(targetRoom)||0;
+  const joinTok=await deriveJoinToken(rkey);
+  const res=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages?afterSeq='+encodeURIComponent(afterSeq)+'&limit=200',{
+   method:'GET',headers:authHeaders(joinTok)
+  });
+  if(room!==targetRoom)return;
+  let changed=false;
+  const dMap=getDeltaMap(targetRoom);
+  const delSet=getDeletedSet(targetRoom);
+  if(Array.isArray(res?.entries)){
+   for(const e of res.entries){
+    if(await applyIncomingDelta(targetRoom,e,false))changed=true;
+   }
+  }
+  if(Array.isArray(res?.deleted)){
+   for(const d of res.deleted){
+    if(!d?.id)continue;
+    if(!delSet.has(d.id)){delSet.add(d.id);changed=true}
+    if(dMap.delete(d.id))changed=true;
+    if(Number(d.seq)>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,Number(d.seq));
+   }
+  }
+  if(Number(res?.seq)>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,Number(res.seq));
+  if(res?.readSeq&&mergeReadSeq(targetRoom,res.readSeq))changed=true;
+  if(changed&&room===targetRoom){
+   render();
+   if(VIEW==='chat'&&!document.hidden)sendReadReceipt(targetRoom,DELTA_SEQ.get(targetRoom)||0);
+  }
+ }catch{}finally{DELTA_SYNC_BUSY.set(targetRoom,false)}
 }
 function compactForLs(snap){
  return {...snap,_compact:true,msgs:(snap.msgs||[]).slice(-60).map(m=>{const x={...m};delete x.img;delete x.video;delete x.audio;return x}),moments:(snap.moments||[]).slice(0,20).map(m=>{const x={...m};delete x.img;delete x.video;delete x.audio;return x})};
@@ -1378,6 +1677,8 @@ const S={
    const d=await api('/api/rooms/'+encodeURIComponent(c)+q,{headers:authHeaders(tok)});
    if(d.expiration)saveRoomExp(c,d.expiration);
    if(c===room&&d.presence)syncPresenceMap(d.presence);
+   if(c===room&&d.lastSeen){mergeLastSeen(d.lastSeen);updateHeader()}
+   if(c===room&&d.readSeq&&mergeReadSeq(c,d.readSeq)&&VIEW==='chat')render();
    if(d.notModified){
     if(c===room&&G&&d.ritual)G.ritual=d.ritual;
     return {_notModified:true,rev:d.rev};
@@ -1517,12 +1818,16 @@ function syncPresenceMap(map){
 function sendPresence(status){
  if(!room)return;
  if(status==='typing'&&PRES_IN_FLIGHT)return;
+ if(WS_ACTIVE&&WS_SEND&&status!=='offline'){
+  if(WS_SEND({type:'presence',status}))return;
+ }
  const target=room;
  if(status==='typing')PRES_IN_FLIGHT=true;
  fetch('/api/rooms/'+encodeURIComponent(target)+'/presence',{
   method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},
   body:JSON.stringify({pid:me,status}),keepalive:status==='offline'
  }).then(r=>r.ok?r.json():null).then(d=>{
+  if(room===target&&d?.lastSeen)mergeLastSeen(d.lastSeen);
   if(room===target&&d?.presence)syncPresenceMap(d.presence);
  }).catch(()=>{}).finally(()=>{if(status==='typing')PRES_IN_FLIGHT=false});
 }
@@ -1606,7 +1911,7 @@ function enter(c,g){
  LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;INV_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;VEL_SUBMITTING=false;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  const incomingShared=SHARED_MEDIA;SHARED_MEDIA=null;
  const incomingText=PENDING_QUICK_REPLY||SHARED_TEXT||'';PENDING_QUICK_REPLY='';SHARED_TEXT='';
- UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=incomingShared?{type:'img',src:incomingShared.src,once:false,cap:'',dur:0,fromCam:false}:null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
+ UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=incomingShared?{type:'img',src:incomingShared.src,once:false,cap:'',dur:0,fromCam:false}:null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_SEEN={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
  const l=rooms();if(!l.includes(c))LS.setItem('aov_rooms',JSON.stringify([...l,c]));
  if(!G._compact)cacheSaveRoom(c,G).catch(()=>{});
  else cacheGetRoom(c).then(full=>{if(full&&!full._compact&&room===c)apply(full)});
@@ -1614,6 +1919,19 @@ function enter(c,g){
  if(history.state?.duovaRoom&&history.state.duovaRoom!==c){try{history.replaceState({duovaRoom:c},'','/')}catch{}}
  else if(history.state?.duovaRoom!==c){try{history.pushState({duovaRoom:c},'','/')}catch{}}
  subscribe();render();
+ outboxList(c).then(saved=>{
+  if(room!==c||!saved.length)return;
+  let added=false;
+  for(const rec of saved){
+   if(!rec?.msg?.id)continue;
+   if(PENDING_OUTBOX.some(x=>x.room===c&&x.msg?.id===rec.msg.id))continue;
+   if(DELTA_MSGS.get(c)?.has(rec.msg.id)||G?.msgs?.some(m=>m.id===rec.msg.id)){outboxDelete(rec.msg.id).catch(()=>{});continue}
+   PENDING_OUTBOX.push({room:c,msg:rec.msg,_mediaRef:rec.mediaRef||null,_mediaIds:rec.mediaIds||[],_sending:false,_failed:true});
+   added=true;
+  }
+  if(added){render();if(navigator.onLine)flushFailedOutbox(c)}
+ }).catch(()=>{});
+ syncDeltaMessages(c);
  if(incomingShared){requestAnimationFrame(()=>{renderMediaPreview();syncActionBtn();})}
  const savedDraft=incomingText?'':getDraft(c);
  if(incomingText){requestAnimationFrame(()=>{const inp=$('msg');if(inp&&!inp.value){inp.value=incomingText;saveDraft(c,incomingText);syncActionBtn();inp.focus()}})}
@@ -1697,9 +2015,11 @@ async function subscribe(){
  stop();
  clearInterval(PRES_INT);
  resyncSse=()=>{};forceSseReconnect=()=>{};
+ WS_SEND=null;WS_ACTIVE=false;
  const targetRoom=room;
- let es=null,closed=false,sseOpen=false,connecting=false,backoff=400,lastSseAt=Date.now(),hasOpened=false;
- let reconnTimer=null,watchdogTimer=null,fallbackTimer=null,graceTimer=null,restoredTimer=null;
+ let es=null,ws=null,closed=false,sseOpen=false,connecting=false,backoff=400,lastSseAt=Date.now(),hasOpened=false;
+ let wsSupported=(typeof WebSocket==='function'),wsFailStreak=0;
+ let reconnTimer=null,watchdogTimer=null,fallbackTimer=null,graceTimer=null,restoredTimer=null,wsOpenTimer=null,wsPingTimer=null;
  const clearNetTimers=()=>{clearTimeout(graceTimer);graceTimer=null;clearTimeout(restoredTimer);restoredTimer=null};
  const setState=(open,reconn,immediate=false)=>{
   const wasReconn=SSE_DIAG.reconnecting;
@@ -1731,7 +2051,6 @@ async function subscribe(){
    SSE_DIAG.reconnecting=true;
    syncNetStrip();
   }else if(!SSE_DIAG.reconnecting&&!graceTimer){
-   // Délai de grâce 4,5 s : évite le clignotement lors des bascules Wi-Fi ↔ 4G/5G mobiles
    graceTimer=setTimeout(()=>{
     graceTimer=null;
     if(!closed&&room===targetRoom&&!sseOpen&&navigator.onLine){
@@ -1741,91 +2060,212 @@ async function subscribe(){
    },4500);
   }
  };
- const closeEs=()=>{if(es){try{es.close()}catch{}es=null}sseOpen=false;SSE_DIAG.sseOpen=false};
+ const failPendingAcks=()=>{
+  for(const [id,w] of WS_ACK_WAITERS.entries()){
+   clearTimeout(w.timer);
+   WS_ACK_WAITERS.delete(id);
+   w.resolve({ok:false,error:'Connexion interrompue'});
+  }
+ };
+ const closeTransport=()=>{
+  clearTimeout(wsOpenTimer);wsOpenTimer=null;
+  clearInterval(wsPingTimer);wsPingTimer=null;
+  if(ws){try{ws.onopen=null;ws.onmessage=null;ws.onclose=null;ws.onerror=null;ws.close()}catch{}ws=null}
+  if(es){try{es.close()}catch{}es=null}
+  WS_ACTIVE=false;WS_SEND=null;sseOpen=false;SSE_DIAG.sseOpen=false;
+  failPendingAcks();
+ };
+ const handleEvent=async d=>{
+  if(!d||typeof d!=='object')return;
+  if(d.type==='pong')return;
+  if(d.type==='ws:ready'){
+   if(d.lastSeen){mergeLastSeen(d.lastSeen);updateHeader()}
+   if(d.readSeq&&mergeReadSeq(targetRoom,d.readSeq)&&room===targetRoom&&VIEW==='chat')render();
+   if(Number(d.seq)>(DELTA_SEQ.get(targetRoom)||0))syncDeltaMessages(targetRoom);
+   return;
+  }
+  if(d.type==='msg:ack'){
+   const w=WS_ACK_WAITERS.get(d.id);
+   if(w){clearTimeout(w.timer);WS_ACK_WAITERS.delete(d.id);w.resolve(d)}
+   return;
+  }
+  if(d.type==='msg:new'&&d.entry){
+   if(await applyIncomingDelta(targetRoom,d.entry,true)&&room===targetRoom){
+    if(d.entry.by&&d.entry.by!==me)LAST_SEEN[d.entry.by]=Date.now();
+    render();
+    if(VIEW==='chat'&&!document.hidden&&d.entry.by&&d.entry.by!==me)sendReadReceipt(targetRoom,Number(d.entry.seq)||0);
+   }
+   return;
+  }
+  if(d.type==='msg:read'&&d.pid&&d.pid!==me){
+   const patch={};patch[d.pid]=Number(d.seq)||0;
+   if(mergeReadSeq(targetRoom,patch)&&room===targetRoom&&VIEW==='chat')render();
+   return;
+  }
+  if(d.type==='msg:del'||(d.type==='msg:del:ack'&&d.ok)){
+   if(d.id){
+    const delSet=getDeletedSet(targetRoom);
+    delSet.add(d.id);
+    const dMap=getDeltaMap(targetRoom);
+    const removed=dMap.delete(d.id);
+    if(Number(d.seq)>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,Number(d.seq));
+    if(removed&&room===targetRoom)render();
+   }
+   return;
+  }
+  if(d.type==='banned'){
+   ACCESS_DENIED='Ton accès à DUOVA a été restreint par l’administrateur.';
+   closeTransport();stop();render();return;
+  }
+  if(d.type==='deleted')gone(targetRoom,d.reason==='expired');
+  else if(d.type==='expiration'&&d.expiration){
+   saveRoomExp(targetRoom,d.expiration);
+   if(room===targetRoom)render();
+  }else if(d.type==='ritual'&&d.ritual){
+   if(room===targetRoom&&G){G.ritual=d.ritual;render()}
+  }else if(d.type==='state'){
+   if(room===targetRoom&&G&&!G._compact&&Number(d.state?.rev)<=(G.rev||0))return;
+   const rkey=getRoomKey(targetRoom);
+   if(!rkey&&d.state?.cipher){syncRoom(targetRoom);return}
+   const dec=await decryptRoomState(d.state,rkey).catch(err=>{
+    window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'crypto',severity:'error',source:'sse:decryptRoomState',meta:{roomCode:targetRoom}});
+    throw err;
+   });
+   if(room===targetRoom)apply(dec);
+  }else if(d.type==='pulse'){
+   if(d.pid&&d.pid!==me){
+    LAST_SEEN[d.pid]=d.ts||Date.now();
+    const sender=G?.players?.find(p=>p.id===d.pid)?.name||otherName(G);
+    PULSE_UNTIL=Date.now()+5500;
+    showPulseAnim(false,sender);
+    updateHeader();
+    setTimeout(()=>{if(room===targetRoom)updateHeader()},5600);
+   }
+  }else if(d.type==='presence'){
+   if(d.pid&&d.pid!==me){
+    const seenTs=Number(d.lastSeen)||Number(d.ts)||Date.now();
+    LAST_SEEN[d.pid]=Math.max(Number(LAST_SEEN[d.pid])||0,seenTs);
+    if(d.status==='offline')delete PRESENCE[d.pid];
+    else PRESENCE[d.pid]={status:d.status,ts:d.ts||Date.now()};
+    updateHeader();
+   }
+  }else if(d.type==='presence_snapshot'&&d.map){
+   if(d.lastSeen)mergeLastSeen(d.lastSeen);
+   Object.entries(d.map).forEach(([pid,info])=>{
+    if(pid!==me){
+     PRESENCE[pid]=info;
+     if(info?.ts)LAST_SEEN[pid]=Math.max(Number(LAST_SEEN[pid])||0,Number(info.ts));
+    }
+   });
+   updateHeader();
+  }else if(d.type==='signal'){
+   window.DUOVA_FEATS?.onSignal?.(d,targetRoom);
+  }
+ };
  const scheduleReconnect=(delay=backoff)=>{
   if(closed||room!==targetRoom||reconnTimer)return;
   setState(false,hasOpened&&navigator.onLine);
   const wait=Math.min(8000,delay)+Math.floor(Math.random()*250);
   backoff=Math.min(8000,Math.round(backoff*1.6));
-  reconnTimer=setTimeout(()=>{reconnTimer=null;connectSse()},wait);
+  reconnTimer=setTimeout(()=>{reconnTimer=null;connectTransport()},wait);
  };
- const connectSse=async()=>{
+ const connectSseWithTicket=ticket=>{
+  if(closed||room!==targetRoom)return;
+  const nextEs=new EventSource('/api/rooms/'+encodeURIComponent(targetRoom)+'/events?t='+encodeURIComponent(ticket));
+  es=nextEs;
+  nextEs.onopen=()=>{
+   if(closed||es!==nextEs)return;
+   if(hasOpened)SSE_DIAG.reconnects++;
+   hasOpened=true;backoff=400;lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
+   setState(true,false);
+   syncDeltaMessages(targetRoom);
+   syncRoom(targetRoom);
+   flushFailedOutbox(targetRoom);
+  };
+  nextEs.addEventListener('ping',()=>{
+   if(es!==nextEs)return;
+   lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
+   if(!sseOpen)setState(true,false);
+  });
+  nextEs.onmessage=async e=>{
+   if(es!==nextEs)return;
+   lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
+   if(!sseOpen)setState(true,false);
+   try{await handleEvent(JSON.parse(e.data))}catch{}
+  };
+  nextEs.onerror=()=>{
+   if(es!==nextEs)return;
+   closeTransport();
+   scheduleReconnect();
+  };
+ };
+ const connectTransport=async(preferSse=false)=>{
   if(closed||room!==targetRoom||connecting||LOCKED||!navigator.onLine)return;
   connecting=true;
   clearTimeout(reconnTimer);reconnTimer=null;
-  closeEs();
+  closeTransport();
   try{
    const rkey=getRoomKey(targetRoom);
    const joinTok=rkey?await deriveJoinToken(rkey):'';
    const {ticket}=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/sse-token',{method:'POST',headers:authHeaders(joinTok)});
    if(closed||room!==targetRoom)return;
-   const nextEs=new EventSource('/api/rooms/'+encodeURIComponent(targetRoom)+'/events?t='+encodeURIComponent(ticket));
-   es=nextEs;
-   nextEs.onopen=()=>{
-    if(closed||es!==nextEs)return;
-    if(hasOpened)SSE_DIAG.reconnects++;
-    hasOpened=true;backoff=400;lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
-    setState(true,false);
-    syncRoom(targetRoom);
-    flushFailedOutbox(targetRoom);
-   };
-   nextEs.addEventListener('ping',()=>{
-    if(es!==nextEs)return;
-    lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
-    if(!sseOpen)setState(true,false);
-   });
-   nextEs.onmessage=async e=>{
-    if(es!==nextEs)return;
-    lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
-    if(!sseOpen)setState(true,false);
-    try{
-     const d=JSON.parse(e.data);
-     if(d.type==='banned'){
-      ACCESS_DENIED='Ton accès à DUOVA a été restreint par l’administrateur.';
-      closeEs();stop();render();return;
+   if(wsSupported&&!preferSse&&wsFailStreak<3){
+    const proto=location.protocol==='https:'?'wss://':'ws://';
+    const wsUrl=`${proto}${location.host}/api/ws?code=${encodeURIComponent(targetRoom)}&t=${encodeURIComponent(ticket)}`;
+    let openedThisTry=false;
+    const nextWs=new WebSocket(wsUrl);
+    ws=nextWs;
+    wsOpenTimer=setTimeout(()=>{
+     if(!closed&&ws===nextWs&&!openedThisTry){
+      wsFailStreak++;
+      try{nextWs.close()}catch{}
      }
-     if(d.type==='deleted')gone(targetRoom,d.reason==='expired');
-     else if(d.type==='expiration'&&d.expiration){
-      saveRoomExp(targetRoom,d.expiration);
-      if(room===targetRoom)render();
-     }else if(d.type==='ritual'&&d.ritual){
-      if(room===targetRoom&&G){G.ritual=d.ritual;render()}
-     }else if(d.type==='state'){
-      if(room===targetRoom&&G&&!G._compact&&Number(d.state?.rev)<=(G.rev||0))return;
-      const rkey=getRoomKey(targetRoom);
-      if(!rkey&&d.state?.cipher){syncRoom(targetRoom);return}
-      const dec=await decryptRoomState(d.state,rkey).catch(err=>{
-       window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'crypto',severity:'error',source:'sse:decryptRoomState',meta:{roomCode:targetRoom}});
-       throw err;
-      });
-      if(room===targetRoom)apply(dec);
-     }else if(d.type==='pulse'){
-      if(d.pid&&d.pid!==me){
-       const sender=G?.players?.find(p=>p.id===d.pid)?.name||otherName(G);
-       PULSE_UNTIL=Date.now()+5500;
-       showPulseAnim(false,sender);
-       updateHeader();
-       setTimeout(()=>{if(room===targetRoom)updateHeader()},5600);
-      }
-     }else if(d.type==='presence'){
-      if(d.pid&&d.pid!==me){
-       if(d.status==='offline')delete PRESENCE[d.pid];
-       else PRESENCE[d.pid]={status:d.status,ts:d.ts||Date.now()};
-       updateHeader();
-      }
-     }else if(d.type==='presence_snapshot'&&d.map){
-      Object.entries(d.map).forEach(([pid,info])=>{if(pid!==me)PRESENCE[pid]=info});
-      updateHeader();
-     }else if(d.type==='signal'){
-      window.DUOVA_FEATS?.onSignal?.(d,targetRoom);
+    },2500);
+    nextWs.onopen=()=>{
+     if(closed||ws!==nextWs)return;
+     clearTimeout(wsOpenTimer);wsOpenTimer=null;
+     openedThisTry=true;wsFailStreak=0;WS_ACTIVE=true;
+     WS_SEND=obj=>{
+      if(!ws||ws.readyState!==1)return false;
+      try{ws.send(JSON.stringify(obj));return true}catch{return false}
+     };
+     if(hasOpened)SSE_DIAG.reconnects++;
+     hasOpened=true;backoff=400;lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
+     setState(true,false);
+     clearInterval(wsPingTimer);
+     wsPingTimer=setInterval(()=>{
+      if(ws&&ws.readyState===1)try{ws.send('{"type":"ping"}')}catch{}
+     },18000);
+     syncDeltaMessages(targetRoom);
+     syncRoom(targetRoom);
+     flushFailedOutbox(targetRoom);
+     if(REC)sendPresence('recording');
+    };
+    nextWs.onmessage=async e=>{
+     if(ws!==nextWs)return;
+     lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
+     if(!sseOpen)setState(true,false);
+     try{await handleEvent(JSON.parse(e.data))}catch{}
+    };
+    const onWsFailOrClose=()=>{
+     if(ws!==nextWs)return;
+     clearTimeout(wsOpenTimer);wsOpenTimer=null;
+     clearInterval(wsPingTimer);wsPingTimer=null;
+     const wasOpen=openedThisTry;
+     closeTransport();
+     if(closed||room!==targetRoom)return;
+     if(!wasOpen){
+      wsFailStreak++;
+      connectTransport(true);
+     }else{
+      scheduleReconnect();
      }
-    }catch{}
-   };
-   nextEs.onerror=()=>{
-    if(es!==nextEs)return;
-    closeEs();
-    scheduleReconnect();
-   };
+    };
+    nextWs.onerror=onWsFailOrClose;
+    nextWs.onclose=onWsFailOrClose;
+    return;
+   }
+   connectSseWithTicket(ticket);
   }catch(err){
    if(closed||room!==targetRoom)return;
    if(err?.status===410||err?.data?.deleted){gone(targetRoom,Boolean(err?.data?.expired));return}
@@ -1841,11 +2281,12 @@ async function subscribe(){
  const onConnChange=()=>{
   if(closed||room!==targetRoom||LOCKED)return;
   SSE_DIAG.handoffs++;
-  backoff=600;
+  backoff=600;wsFailStreak=0;
   if(navigator.onLine){
    setState(false,hasOpened,false);
-   closeEs();
-   connectSse();
+   closeTransport();
+   connectTransport();
+   syncDeltaMessages(targetRoom);
    syncRoom(targetRoom);
   }else{
    setState(false,false);
@@ -1854,18 +2295,20 @@ async function subscribe(){
  connObj?.addEventListener?.('change',onConnChange);
  resyncSse=()=>{
   if(closed||room!==targetRoom||LOCKED||!navigator.onLine)return;
-  if(!es||es.readyState!==EventSource.OPEN||Date.now()-lastSseAt>38000){
-   backoff=600;
-   connectSse();
+  const alive=(ws&&ws.readyState===1)||(es&&es.readyState===EventSource.OPEN);
+  if(!alive||Date.now()-lastSseAt>38000){
+   backoff=600;wsFailStreak=0;
+   connectTransport();
   }
  };
  forceSseReconnect=()=>{
   if(closed||room!==targetRoom||LOCKED)return;
-  backoff=600;
+  backoff=600;wsFailStreak=0;
   SSE_DIAG.handoffs++;
   setState(false,navigator.onLine,true);
-  closeEs();
-  connectSse();
+  closeTransport();
+  connectTransport();
+  syncDeltaMessages(targetRoom);
   syncRoom(targetRoom);
  };
  stop=()=>{
@@ -1876,23 +2319,26 @@ async function subscribe(){
   clearInterval(watchdogTimer);watchdogTimer=null;
   clearInterval(fallbackTimer);fallbackTimer=null;
   clearInterval(TIMER_INT);clearInterval(PRES_INT);TIMER_INT=null;PRES_INT=null;
-  closeEs();
+  closeTransport();
   SSE_DIAG.reconnecting=false;
   SSE_DIAG.restored=false;
   syncNetStrip();
  };
- connectSse();
+ connectTransport();
  watchdogTimer=setInterval(()=>{
   if(closed||room!==targetRoom||document.hidden||LOCKED||!navigator.onLine)return;
-  if((!es||es.readyState===EventSource.CLOSED)&&!reconnTimer&&!connecting){
-   connectSse();
-  }else if(es&&Date.now()-lastSseAt>45000&&!connecting){
-   setState(false,true,false);closeEs();connectSse();syncRoom(targetRoom);
+  const alive=(ws&&ws.readyState===1)||(es&&es.readyState===EventSource.OPEN);
+  if(!alive&&!reconnTimer&&!connecting){
+   connectTransport();
+  }else if(alive&&Date.now()-lastSseAt>45000&&!connecting){
+   setState(false,true,false);closeTransport();connectTransport();syncDeltaMessages(targetRoom);syncRoom(targetRoom);
   }
  },10000);
  fallbackTimer=setInterval(()=>{
   if(closed||room!==targetRoom||document.hidden||LOCKED||!navigator.onLine)return;
-  if(!sseOpen||!es||es.readyState!==EventSource.OPEN){
+  const alive=(ws&&ws.readyState===1)||(es&&es.readyState===EventSource.OPEN);
+  if(!sseOpen||!alive){
+   syncDeltaMessages(targetRoom);
    syncRoom(targetRoom);
   }
  },4500);
@@ -1941,7 +2387,68 @@ const post=(g,m)=>{if(m.id){const ex=g.msgs.find(x=>x.id===m.id);if(ex)return ex
 async function sendOutboxItem(targetRoom,entry){
  if(!entry||!targetRoom)return false;
  entry._failed=false;entry._sending=true;
+ outboxPut(entry).catch(()=>{});
  if(room===targetRoom)render();
+ const m=entry.msg||{};
+ const rkey=getRoomKey(targetRoom);
+ const canDelta=Boolean(m.k==='m'&&!m.once&&rkey&&window.crypto?.subtle&&typeof encryptMessageDelta==='function');
+ if(canDelta){
+  try{
+   const wireMsg={...m};
+   const mediaIds=Array.isArray(entry._mediaIds)?[...entry._mediaIds]:[];
+   let mediaKind=m.video?'video':m.img?'img':m.audio?'audio':'m';
+   if(!entry._mediaRef){
+    if(m.img){
+     const mid=await uploadEncryptedMedia(targetRoom,m.img,'img');
+     entry._mediaRef={id:mid,kind:'img'};mediaIds.push(mid);
+    }else if(m.video){
+     const mid=await uploadEncryptedMedia(targetRoom,m.video,'video');
+     entry._mediaRef={id:mid,kind:'video',dur:m.dur||0};mediaIds.push(mid);
+    }else if(m.audio){
+     const mid=await uploadEncryptedMedia(targetRoom,m.audio,'audio');
+     entry._mediaRef={id:mid,kind:'audio',dur:m.dur||0};mediaIds.push(mid);
+    }
+    if(entry._mediaRef){entry._mediaIds=mediaIds;outboxPut(entry).catch(()=>{})}
+   }
+   if(entry._mediaRef){
+    wireMsg.mediaRef=entry._mediaRef;
+    delete wireMsg.img;delete wireMsg.video;delete wireMsg.audio;
+   }
+   const cipher=await encryptMessageDelta(wireMsg,rkey);
+   const payload={id:m.id,ts:m.ts||Date.now(),cipher,mediaIds,kind:mediaKind};
+   let ack=null;
+   if(WS_ACTIVE&&WS_SEND){
+    ack=await new Promise(resolve=>{
+     const timer=setTimeout(()=>{WS_ACK_WAITERS.delete(m.id);resolve(null)},6500);
+     WS_ACK_WAITERS.set(m.id,{resolve,timer});
+     const sent=WS_SEND({type:'msg:send',...payload});
+     if(!sent){clearTimeout(timer);WS_ACK_WAITERS.delete(m.id);resolve(null)}
+    });
+   }
+   if(!ack){
+    const joinTok=await deriveJoinToken(rkey);
+    ack=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages',{
+     method:'POST',headers:authHeaders(joinTok),body:JSON.stringify(payload)
+    });
+   }
+   if(ack?.ok){
+    const seq=Number(ack.seq)||0;
+    if(seq>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,seq);
+    const finalMsg={...m,...(entry._mediaRef?{mediaRef:entry._mediaRef}:{}),seq,ts:Number(ack.ts)||m.ts||Date.now()};
+    getDeltaMap(targetRoom).set(finalMsg.id,finalMsg);
+    PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==m.id);
+    outboxDelete(m.id).catch(()=>{});
+    if(room===targetRoom)render();
+    return true;
+   }
+  }catch(err){
+   if(err?.status===410||err?.data?.deleted){gone(targetRoom,Boolean(err?.data?.expired));return false}
+  }
+  entry._sending=false;entry._failed=true;
+  outboxPut(entry).catch(()=>{});
+  if(room===targetRoom)render();
+  return false;
+ }
  let r=null;
  try{
   r=await mut(g=>{
@@ -1952,10 +2459,12 @@ async function sendOutboxItem(targetRoom,entry){
  }catch{}
  if(r){
   PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==entry.msg.id);
+  outboxDelete(entry.msg.id).catch(()=>{});
   if(room===targetRoom)render();
   return true;
  }
  entry._sending=false;entry._failed=true;
+ outboxPut(entry).catch(()=>{});
  if(room===targetRoom)render();
  return false;
 }
@@ -3861,15 +4370,15 @@ const ACT={
   render();
  },
  zoomimg(id){
-  const m=G?.msgs.find(x=>x.id===id)||G?.moments?.find(x=>x.id===id)||PENDING_OUTBOX.find(x=>x.room===room&&x.msg.id===id)?.msg;
+  const m=findChatMsg(id);
   if(m?.img)ACT.openMediaViewer(m,'img');
  },
  zoomvid(id){
-  const m=G?.msgs.find(x=>x.id===id)||G?.moments?.find(x=>x.id===id)||PENDING_OUTBOX.find(x=>x.room===room&&x.msg.id===id)?.msg;
+  const m=findChatMsg(id);
   if(m?.video)ACT.openMediaViewer(m,'video');
  },
  zoomgal(id){
-  const m=G?.msgs.find(x=>x.id===id);
+  const m=findChatMsg(id);
   if(m)ACT.openMediaViewer(m,m.video?'video':'img');
  },
  closelightbox(){LIGHTBOX=null;render()},
@@ -3927,7 +4436,7 @@ const ACT={
   ACT.copyTextSafe(l,'Lien copié','Code : '+c);
  },
  copymsg(id){
-  const m=G?.msgs?.find(x=>x.id===id);
+  const m=findChatMsg(id);
   SEL_MSG=null;PICK_REACT=null;
   if(!m){render();return}
   const raw=String(m.t||m.cap||m.text||m.prompt||m.url||'').trim();
@@ -3980,10 +4489,28 @@ const ACT={
  },
  dropmsg(id){
   PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>!(x.room===room&&x.msg.id===id));
+  outboxDelete(id).catch(()=>{});
   render();
  },
- delmsg(id){
+ async delmsg(id){
   SEL_MSG=null;PICK_REACT=null;
+  const targetRoom=room;
+  const dm=DELTA_MSGS.get(targetRoom)?.get(id);
+  if(dm&&dm.by===me&&dm.k==='m'){
+   getDeletedSet(targetRoom).add(id);
+   getDeltaMap(targetRoom).delete(id);
+   render();
+   if(WS_ACTIVE&&WS_SEND&&WS_SEND({type:'msg:del',id}))return true;
+   try{
+    const rkey=getRoomKey(targetRoom);
+    const joinTok=rkey?await deriveJoinToken(rkey):'';
+    await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages/'+encodeURIComponent(id),{
+     method:'DELETE',headers:authHeaders(joinTok)
+    });
+    return true;
+   }catch{}
+   return false;
+  }
   return mut(g=>{
    const i=g.msgs.findIndex(m=>m.id===id&&m.by===me&&m.k==='m');
    if(i<0)return false;
@@ -3998,7 +4525,7 @@ const ACT={
   document.querySelectorAll('.aplay-spd').forEach(b=>{b.textContent=next+'x'});
  },
  playaud(id,seekRatio=null){
-  const m=G?.msgs.find(x=>x.id===id)||G?.moments?.find(x=>x.id===id)||PENDING_OUTBOX.find(x=>x.room===room&&x.msg.id===id)?.msg;
+  const m=findChatMsg(id);
   if(!m?.audio)return;
   if(AUD.id===id&&AUD.el){
    AUD.el.playbackRate=AUD.rate||1;
@@ -4734,7 +5261,7 @@ const ACT={
   })
  },
  reply(id){
-  const msg=G?.msgs.find(m=>m.id===id);if(!msg)return;
+  const msg=findChatMsg(id);if(!msg)return;
   const who=G.players.find(p=>p.id===msg.by)?.name||'Carte';
   REPLY={id:msg.id,who,preview:msgPreview(msg).slice(0,80)};
   SEL_MSG=null;render();$('msg')?.focus()
@@ -7337,7 +7864,9 @@ function updateHeader(){
    const st=PRESENCE[typingOther.id].status==='recording'?'enregistre…':'écrit…';
    sub=`<span class="who-sub"><span class="pdot"></span>${esc(typingOther.name)} ${st}</span>`;
   }else{
-   sub=`<span class="who-sub"><span class="pdot"></span>${onlineCount} en ligne · ${G.players.length}/${maxP}</span>`;
+   const lastOtherTs=others.reduce((mx,pl)=>Math.max(mx,Number(LAST_SEEN[pl.id])||0),0);
+   const lsTxt=(onlineCount<=1&&lastOtherTs)?fmtLastSeen(lastOtherTs,G.tz):'';
+   sub=`<span class="who-sub"><span class="pdot${onlineCount<=1?' off':''}"></span>${onlineCount>1?`${onlineCount} en ligne`:(lsTxt||'Hors ligne')} · ${G.players.length}/${maxP}</span>`;
   }
   const titleName=G.duoName||('Groupe · '+rel.label);
   const nameBtn=`<button type="button" class="who-prof-btn" data-a="openmembers" aria-label="Membres du groupe">${esc(titleName)}</button>`;
@@ -7356,6 +7885,8 @@ function updateHeader(){
    if(p.status==='typing')sub='<span class="who-sub"><span class="pdot"></span>écrit…</span>';
    else if(p.status==='recording')sub='<span class="who-sub"><span class="pdot"></span>enregistre un vocal…</span>';
    else sub='<span class="who-sub"><span class="pdot"></span>En ligne</span>';
+  }else if(LAST_SEEN[o.id]){
+   sub=`<span class="who-sub is-lastseen">${esc(fmtLastSeen(LAST_SEEN[o.id],G.tz))}</span>`;
   }
  }
  if(!sub&&G.duoName)sub=`<span class="who-sub">${esc(G.duoName)}</span>`;
@@ -8227,8 +8758,11 @@ function chat(){
  renderChatSheets();
  const starSet=new Set(g.moments.map(x=>x.id));
  const favSet=new Set((g.favorites||[]).map(x=>x.text));
- const pendingForRoom=PENDING_OUTBOX.filter(x=>x.room===room&&!g.msgs.some(m=>m.id===x.msg.id)).map(x=>({...x.msg,_sending:Boolean(x._sending&&!x._failed),_failed:Boolean(x._failed)}));
- const dispMsgs=pendingForRoom.length?[...g.msgs,...pendingForRoom]:g.msgs;
+ const mergedMsgs=mergeRoomMsgs(g,room);
+ const pendingForRoom=PENDING_OUTBOX.filter(x=>x.room===room&&!mergedMsgs.some(m=>m.id===x.msg.id)).map(x=>({...x.msg,_sending:Boolean(x._sending&&!x._failed),_failed:Boolean(x._failed)}));
+ const dispMsgs=pendingForRoom.length?[...mergedMsgs,...pendingForRoom]:mergedMsgs;
+ if(!document.hidden&&!LOCKED&&VIEW==='chat')sendReadReceipt(room,DELTA_SEQ.get(room)||0);
+ let lastMyMsgIdx=-1;for(let i=dispMsgs.length-1;i>=0;i--){if(dispMsgs[i].k==='m'&&dispMsgs[i].by===me){lastMyMsgIdx=i;break}}
  let lastLudoIdx=-1;for(let i=dispMsgs.length-1;i>=0;i--){if(dispMsgs[i].k==='ludo'){lastLudoIdx=i;break}}
  let lastPoolIdx=-1;for(let i=dispMsgs.length-1;i>=0;i--){if(dispMsgs[i].k==='pool'){lastPoolIdx=i;break}}
  const yd=prev(s.t);let last='',h='';
@@ -8255,12 +8789,13 @@ function chat(){
     else if(m.viewedBy?.[me])bodyHtml=`<span class="once-done">${isVid?'Capsule vidéo':'Photo'} vue unique ouverte</span>`;
     else bodyHtml=`<button class="once-btn" data-a="openonce:${m.id}">${isVid?ICO.video:ICO.cam} Ouvrir ${isVid?'la vidéo':'la photo'} (vue unique)</button>`;
    }else{
-    const hasVisual=!!(m.img||m.video);
+    const hasVisual=!!(m.img||m.video||m.mediaRef?.kind==='img'||m.mediaRef?.kind==='video');
     const hasCap=!!(m.t&&m.t.trim());
-    overlayTime=hasVisual&&!hasCap&&!m.audio;
+    overlayTime=hasVisual&&!hasCap&&!m.audio&&m.mediaRef?.kind!=='audio';
     const tBadge=overlayTime?`<time class="mtime">${fmt(m.ts)}</time>`:'';
     const capHtml=hasVisual&&hasCap?`<div class="mcap">${esc(m.t)}</div>`:(!hasVisual?esc(m.t):'');
-    bodyHtml=`${m.img?imgTag(m.img,m.id,tBadge):''}${m.video?vidTag(m.video,m.id,m.dur||0,tBadge):''}${m.audio?audioTag(m.id,m.dur):''}${capHtml}`;
+    const mediaLoading=m.mediaRef&&!m.img&&!m.video&&!m.audio?`<div class="msg-media-loading">${m.mediaRef.kind==='audio'?'Chargement du vocal…':m.mediaRef.kind==='video'?'Chargement de la vidéo…':'Chargement de la photo…'}</div>`:'';
+    bodyHtml=`${m.img?imgTag(m.img,m.id,tBadge):''}${m.video?vidTag(m.video,m.id,m.dur||0,tBadge):''}${m.audio?audioTag(m.id,m.dur):''}${mediaLoading}${capHtml}`;
    }
    const newCls=isNewMsg(m.id)?' is-new':'';
    const sendCls=m._failed?' failed':m._sending?' sending':'';
@@ -8272,8 +8807,15 @@ function chat(){
     bodyHtml=stkSrc?`<img class="msg-sticker" data-stk-id="${esc(m.id)}" src="${esc(stkSrc)}" alt="${esc(m.t||'Sticker')}" width="138" height="138" decoding="sync" draggable="false">`:esc(m.t||'Sticker');
     overlayTime=true;
    }
+   const isMeMsg=m.by===me;
+   const isRead=isMeMsg&&!m._sending&&!m._failed&&isMsgReadByOther(room,m);
+   const tickSvg=isMeMsg&&!m._sending&&!m._failed?(isRead
+    ?'<svg class="msg-tick is-read" viewBox="0 0 18 11" aria-label="Lu"><path d="M1 5.5 4.2 8.7 10.5 2M6.8 5.5 10 8.7 16.3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    :'<svg class="msg-tick" viewBox="0 0 13 11" aria-label="Envoyé"><path d="M1.2 5.5 4.6 8.8 11.4 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'):'';
    const failBar=m._failed?`<div class="msg-fail-bar"><button type="button" class="msg-fail-btn" data-a="retrymsg:${m.id}">Non envoyé · Réessayer</button><button type="button" class="msg-fail-del" data-a="dropmsg:${m.id}" aria-label="Supprimer">✕</button></div>`:'';
-   h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}${newCls}${sendCls}">${senderHdr}<div class="b ${m.by===me?'me':'th'}${m.sticker?' is-sticker':''}"${selAttr}>${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${m.sticker?'':BTAIL}</div>${failBar}${m._sending||m._failed?'':renderReacts(m,starred)}</div>`;
+   const rcptBar=(isMeMsg&&idx===lastMyMsgIdx&&!m._failed)?`<div class="msg-rcpt${isRead?' is-read':''}">${m._sending?'Envoi…':isRead?'Lu':'Envoyé'}</div>`:'';
+   const timeHtml=overlayTime?'':`<time>${fmt(m.ts)}${tickSvg}</time>`;
+   h+=`<div class="msgw ${isMeMsg?'me':'th'} ${grpCls}${newCls}${sendCls}">${senderHdr}<div class="b ${isMeMsg?'me':'th'}${m.sticker?' is-sticker':''}"${selAttr}>${rep}${bodyHtml}${timeHtml}${m.sticker?'':BTAIL}</div>${failBar}${rcptBar}${m._sending||m._failed?'':renderReacts(m,starred)}</div>`;
   }else if(m.k==='card'){
    const w=g.players.find(p=>p.id===m.by),th=AMBIANCES[m.theme]?.label;
    const klbl=m.duel?'Duel chrono':m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question';
@@ -8743,7 +9285,7 @@ window.DUOVA_FEATS?.init?.({
    const img=prof?.img?safeMediaSrc(prof.img,'img'):'';
    return [p.id,{name:p.id===me?(name||'Toi'):(p.name||'Ami'),color:col.hex,img}];
   }));
-  const rawMsgs=Array.isArray(G.msgs)?G.msgs:[];
+  const rawMsgs=mergeRoomMsgs(G,room);
   const pending=PENDING_OUTBOX.filter(x=>x.room===room&&x.msg).map(x=>x.msg);
   const seen=new Set(rawMsgs.map(m=>m.id));
   const combined=[...rawMsgs,...pending.filter(m=>!seen.has(m.id))];

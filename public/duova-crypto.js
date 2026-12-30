@@ -453,3 +453,70 @@ async function computeSafetyNumber(code, rkey, players, keyGen = 0) {
   };
 }
 
+async function encryptMessageDelta(msgObj, rkey) {
+  if (!rkey || !window.crypto?.subtle) {
+    throw new Error('Chiffrement indisponible.');
+  }
+  const key = await deriveE2eeKey(rkey);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    key,
+    new TextEncoder().encode(JSON.stringify(msgObj))
+  );
+  return { v: 1, iv: b64Enc(iv), ct: b64Enc(ct) };
+}
+
+async function decryptMessageDelta(cipher, rkey) {
+  if (!cipher || cipher.v !== 1 || !cipher.iv || !cipher.ct || !rkey || !window.crypto?.subtle) {
+    return null;
+  }
+  try {
+    const key = await deriveE2eeKey(rkey);
+    const pt = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64Dec(cipher.iv) },
+      key,
+      b64Dec(cipher.ct)
+    );
+    return JSON.parse(new TextDecoder().decode(pt));
+  } catch {
+    return null;
+  }
+}
+
+async function encryptMediaBlob(dataUrl, rkey) {
+  if (!rkey || !window.crypto?.subtle) {
+    throw new Error('Chiffrement média indisponible.');
+  }
+  const raw = String(dataUrl || '');
+  const match = /^data:([^;,]+(?:;[^,]+)*?)(;base64)?,(.*)$/i.exec(raw);
+  if (!match) throw new Error('Format média invalide.');
+  const mime = (match[1] || 'application/octet-stream').trim();
+  const isB64 = Boolean(match[2]);
+  const bytes = isB64
+    ? b64Dec(match[3])
+    : new TextEncoder().encode(decodeURIComponent(match[3] || ''));
+  const key = await deriveE2eeKey(rkey);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes);
+  return { mime, iv: b64Enc(iv), ct: b64Enc(ct) };
+}
+
+async function decryptMediaBlob(env, rkey) {
+  if (!env || !env.iv || !env.ct || !env.mime || !rkey || !window.crypto?.subtle) {
+    return null;
+  }
+  try {
+    const key = await deriveE2eeKey(rkey);
+    const pt = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: b64Dec(env.iv) },
+      key,
+      b64Dec(env.ct)
+    );
+    return `data:${env.mime};base64,${b64Enc(pt)}`;
+  } catch {
+    return null;
+  }
+}
+
+
