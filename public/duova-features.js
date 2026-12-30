@@ -624,6 +624,8 @@
     openStickers,
   };
 
+  let callSignalChain = Promise.resolve();
+
   window.DUOVA_FEATS = {
     init(hooks) { ctx = hooks; },
     buildWaveBars,
@@ -645,12 +647,20 @@
       if (targetRoom !== activeRoom && !isWatchForDetached) return;
       const rkey = ctx?.getRoomKey?.(targetRoom);
       if (!rkey || typeof window.decryptSignalPayload !== 'function') return;
+      if (ev.kind === 'call') {
+        callSignalChain = callSignalChain
+          .then(async () => {
+            const data = await window.decryptSignalPayload(ev.env, rkey);
+            if (!data) return;
+            const mod = await loadFxModule('calls', '/modules/fx-calls.js').catch(() => null);
+            await mod?.handleCallSignal?.(data, ev.from);
+          })
+          .catch(() => {});
+        return callSignalChain;
+      }
       const data = await window.decryptSignalPayload(ev.env, rkey);
       if (!data) return;
-      if (ev.kind === 'call') {
-        const mod = await loadFxModule('calls', '/modules/fx-calls.js').catch(() => null);
-        mod?.handleCallSignal?.(data, ev.from);
-      } else if ((isWatchForActive || isWatchForDetached) && ev.from !== ctx?.getMe?.()) {
+      if ((isWatchForActive || isWatchForDetached) && ev.from !== ctx?.getMe?.()) {
         if (loadedWatch) {
           if (isWatchForDetached || !loadedWatch.getRoom?.() || loadedWatch.getRoom?.() === targetRoom) {
             loadedWatch.applyWpMediaAction(data, ev.from, targetRoom);
