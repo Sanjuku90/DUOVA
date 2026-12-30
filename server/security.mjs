@@ -994,8 +994,9 @@ export function enforceAccessControl(getRoomsStore) {
     const reqPath = req.path || req.originalUrl || '/';
     if (!isProtectedPath(reqPath)) return next();
 
+    const isHotRoomApi = /^\/api\/rooms\/[A-Z0-9]{5}(?:\/(?:presence|sse-token|events|signal))?$/i.test(reqPath);
     const ip = getClientIp(req);
-    const geo = await resolveGeoContext(req, ip);
+    const geo = await resolveGeoContext(req, ip, { skipNetwork: isHotRoomApi });
     req.duovaGeo = geo;
 
     const pid = clipText(req.get('x-duova-pid') || req.body?.pid || '', 64).trim();

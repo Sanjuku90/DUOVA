@@ -1176,7 +1176,7 @@ function openCacheDb(){
  return new Promise(res=>{
   let done=false;
   const finish=v=>{if(!done){done=true;res(v)}};
-  const to=setTimeout(()=>finish(null),400);
+  const to=setTimeout(()=>finish(null),2500);
   try{
    const req=indexedDB.open('duova-cache',1);
    req.onupgradeneeded=()=>{try{req.result.createObjectStore('rooms',{keyPath:'code'})}catch{}};
@@ -1217,30 +1217,45 @@ function readAllLocalCacheSync(){
  }catch{}
  return out;
 }
-async function cacheSaveRoom(c,g){
+const _CACHE_SAVE_TIMERS=new Map();
+function _flushCacheSave(c,snap){
+ return (async()=>{
+  try{LS.setItem('aov_cache_'+c,JSON.stringify(compactForLs(snap)))}catch{}
+  const db=await openCacheDb();if(!db)return;
+  return new Promise(res=>{
+   const to=setTimeout(res,2500);
+   try{
+    const tx=db.transaction('rooms','readwrite');
+    tx.objectStore('rooms').put({code:c,state:snap,ts:Date.now()});
+    tx.oncomplete=()=>{clearTimeout(to);res()};
+    tx.onerror=()=>{clearTimeout(to);res()};
+    tx.onabort=()=>{clearTimeout(to);res()};
+   }catch{clearTimeout(to);res()}
+  });
+ })();
+}
+async function cacheSaveRoom(c,g,immediate=false){
  if(!c||!g||g._compact)return;
- const snap=ensureShape(structuredClone(g));
+ const snap=ensureShape(g);
  delete snap._compact;
  LOCAL_CACHE[c]=snap;
- try{LS.setItem('aov_cache_'+c,JSON.stringify(compactForLs(snap)))}catch{}
- const db=await openCacheDb();if(!db)return;
- return new Promise(res=>{
-  const to=setTimeout(res,400);
-  try{
-   const tx=db.transaction('rooms','readwrite');
-   tx.objectStore('rooms').put({code:c,state:snap,ts:Date.now()});
-   tx.oncomplete=()=>{clearTimeout(to);res()};
-   tx.onerror=()=>{clearTimeout(to);res()};
-   tx.onabort=()=>{clearTimeout(to);res()};
-  }catch{clearTimeout(to);res()}
- });
+ const prev=_CACHE_SAVE_TIMERS.get(c);
+ if(prev){clearTimeout(prev);_CACHE_SAVE_TIMERS.delete(c)}
+ if(immediate){
+  return _flushCacheSave(c,structuredClone(snap));
+ }
+ const t=setTimeout(()=>{
+  _CACHE_SAVE_TIMERS.delete(c);
+  _flushCacheSave(c,LOCAL_CACHE[c]||snap).catch(()=>{});
+ },450);
+ _CACHE_SAVE_TIMERS.set(c,t);
 }
 async function cacheGetRoom(c){
  if(!c)return null;
  const db=await openCacheDb();
  if(db){
   const rec=await new Promise(res=>{
-   const to=setTimeout(()=>res(null),400);
+   const to=setTimeout(()=>res(null),2500);
    try{
     const tx=db.transaction('rooms','readonly');
     const req=tx.objectStore('rooms').get(c);
@@ -1257,7 +1272,7 @@ async function cacheGetAllRooms(){
  const db=await openCacheDb();
  if(db){
   const rows=await new Promise(res=>{
-   const to=setTimeout(()=>res([]),400);
+   const to=setTimeout(()=>res([]),2500);
    try{
     const tx=db.transaction('rooms','readonly');
     const req=tx.objectStore('rooms').getAll();
@@ -1355,13 +1370,18 @@ async function resolveKeyFromCode(c){
 }
 
 const S={
- async get(c,joinTok='',keyOverride=''){
+ async get(c,joinTok='',keyOverride='',sinceRev=null){
   let rkey=keyOverride||getRoomKey(c);
   const tok=joinTok||(rkey?await deriveJoinToken(rkey):'');
+  const q=Number.isInteger(sinceRev)&&sinceRev>=0?'?sinceRev='+encodeURIComponent(String(sinceRev)):'';
   try{
-   const d=await api('/api/rooms/'+encodeURIComponent(c),{headers:authHeaders(tok)});
+   const d=await api('/api/rooms/'+encodeURIComponent(c)+q,{headers:authHeaders(tok)});
    if(d.expiration)saveRoomExp(c,d.expiration);
    if(c===room&&d.presence)syncPresenceMap(d.presence);
+   if(d.notModified){
+    if(c===room&&G&&d.ritual)G.ritual=d.ritual;
+    return {_notModified:true,rev:d.rev};
+   }
    if(!rkey&&d.state?.cipher){
     if(d.codeWrap&&typeof unwrapRoomKeyForCode==='function'){
      try{rkey=await unwrapRoomKeyForCode(c,d.codeWrap)}catch{}
@@ -1390,11 +1410,11 @@ const S={
   const codeWrap=typeof wrapRoomKeyForCode==='function'?await wrapRoomKeyForCode(c,rkey).catch(()=>null):null;
   const d=await api('/api/rooms',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload,...(codeWrap?{codeWrap}:{})})});
   if(d?.expiration)saveRoomExp(c,d.expiration);
-  await cacheSaveRoom(c,g);
+  await cacheSaveRoom(c,g,true);
  },
  async restore(c,g){
   const rkey=getRoomKey(c);
-  if(!rkey)return null;
+  if(!rkey||!g||g._compact)return null;
   const joinTok=await deriveJoinToken(rkey),payload=await encryptRoomState(g,rkey);
   try{
    const d=await api('/api/rooms/restore',{method:'POST',headers:authHeaders(joinTok),body:JSON.stringify({code:c,state:payload})});
@@ -1403,7 +1423,7 @@ const S={
     window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'crypto',severity:'error',source:'S.restore:decryptRoomState',meta:{roomCode:c}});
     throw err;
    });
-   await cacheSaveRoom(c,dec);
+   await cacheSaveRoom(c,dec,true);
    return dec;
   }catch(e){
    if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true,expired:Boolean(e.data?.expired)});
@@ -1414,14 +1434,21 @@ const S={
   try{
    const rkey=getRoomKey(c),tok=joinTok||(rkey?await deriveJoinToken(rkey):''),payload=await encryptRoomState(g,rkey);
    const bodyStr=JSON.stringify({state:payload,rev});
-   const tmo=bodyStr.length>80000?45000:25000;
+   const tmo=bodyStr.length>80000?45000:20000;
    const d=await api('/api/rooms/'+encodeURIComponent(c),{method:'PUT',timeoutMs:tmo,headers:authHeaders(tok),body:bodyStr});
    if(d?.expiration)saveRoomExp(c,d.expiration);
    cacheSaveRoom(c,g).catch(()=>{});
-   return true;
+   return {ok:true};
   }catch(e){
    if(e.status===410||e.data?.deleted)throw Object.assign(e,{deleted:true,expired:Boolean(e.data?.expired)});
-   if(e.status===409)return false;
+   if(e.status===409){
+    const rkey=getRoomKey(c);
+    let latest=null;
+    if(e.data?.state&&rkey){
+     try{latest=await decryptRoomState(e.data.state,rkey)}catch{}
+    }
+    return {ok:false,conflict:true,state:latest};
+   }
    throw e;
   }
  },
@@ -1431,28 +1458,43 @@ function mut(fn,c=room,joinTok='',keyOverride='',silent=false){
  if(!c)return Promise.resolve(null);
  const prev=MUT_CHAINS.get(c)||Promise.resolve();
  const run=prev.catch(()=>{}).then(async()=>{
-  try{for(let i=0;i<5;i++){
-   let cur=(i===0&&!keyOverride&&c===room&&G&&!G._compact)?G:await S.get(c,joinTok,keyOverride);
-   if(!cur){
-    const local=(c===room&&G)?G:await cacheGetRoom(c);
-    if(local&&(keyOverride||getRoomKey(c)))cur=await S.restore(c,local).catch(e=>{if(e.deleted)throw e;return null});
-   }
-   if(!cur){if(!silent)toast('Salon introuvable.');return null}
-   const prevSk=cur.streak?.n||0;
-   const g=ensureShape(structuredClone(cur)),rev=g.rev||0,r=fn(g);
-   if(r===false)return null;if(typeof r==='string'){if(!silent)toast(r);return null}
-   g.rev=rev+1;
-   try{
-    if(await S.put(c,g,rev,joinTok)){if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;if(HOME)HOME[c]=g;render()}else if(HOME&&HOME[c]){HOME[c]=g}return g}
-   }catch(putErr){
-    if(putErr?.deleted)throw putErr;
-    if(i<2&&!PAGE_UNLOADING&&navigator.onLine!==false){
-     await new Promise(rs=>setTimeout(rs,650*(i+1)));
-     continue;
+  try{
+   let conflictState=null;
+   for(let i=0;i<5;i++){
+    let cur=conflictState||((i===0&&!keyOverride&&c===room&&G&&!G._compact)?G:await S.get(c,joinTok,keyOverride));
+    conflictState=null;
+    if(!cur||cur._notModified){
+     const local=(c===room&&G&&!G._compact)?G:await cacheGetRoom(c);
+     if(local&&!local._compact&&(keyOverride||getRoomKey(c)))cur=await S.restore(c,local).catch(e=>{if(e.deleted)throw e;return null});
     }
-    throw putErr;
+    if(!cur||cur._notModified){if(!silent)toast('Salon introuvable.');return null}
+    const prevSk=cur.streak?.n||0;
+    const g=ensureShape(structuredClone(cur)),rev=g.rev||0,r=fn(g);
+    if(r===false)return null;if(typeof r==='string'){if(!silent)toast(r);return null}
+    g.rev=rev+1;
+    try{
+     const putRes=await S.put(c,g,rev,joinTok);
+     if(putRes?.ok){
+      if(c===room){if((g.streak?.n||0)>prevSk)celebrate();G=g;if(HOME)HOME[c]=g;render()}
+      else if(HOME&&HOME[c]){HOME[c]=g}
+      return g;
+     }
+     if(putRes?.conflict&&putRes.state){
+      conflictState=putRes.state;
+      if(c===room)apply(putRes.state);
+      continue;
+     }
+    }catch(putErr){
+     if(putErr?.deleted)throw putErr;
+     if(i<2&&!PAGE_UNLOADING&&navigator.onLine!==false){
+      await new Promise(rs=>setTimeout(rs,450*(i+1)));
+      continue;
+     }
+     throw putErr;
+    }
    }
-  }if(!silent)toast('Réseau chargé, réessaie.')}catch(e){
+   if(!silent)toast('Réseau chargé, réessaie.');
+  }catch(e){
    if(e?.deleted){gone(c,Boolean(e.expired));return null}
    if(!silent)toast(e.message||'Synchronisation impossible')
   }
@@ -1604,20 +1646,26 @@ function syncNetStrip(){
  }
  el.innerHTML='<div class="net-strip-wrap"><button type="button" class="net-pill" data-a="retrysse" role="status" aria-live="polite"><span class="net-spin" aria-hidden="true"></span><span>Reconnexion…</span><span class="net-pill-act">Réessayer</span></button></div>';
 }
-let SYNC_BUSY=false;
+let SYNC_BUSY=false,SYNC_BUSY_AT=0;
 const _KEY_ERR_TOASTED=new Set();
 async function syncRoom(targetRoom=room){
- if(!targetRoom||room!==targetRoom||LOCKED||!navigator.onLine||SYNC_BUSY)return;
- SYNC_BUSY=true;
+ if(!targetRoom||room!==targetRoom||LOCKED||!navigator.onLine)return;
+ if(SYNC_BUSY&&Date.now()-SYNC_BUSY_AT<8000)return;
+ SYNC_BUSY=true;SYNC_BUSY_AT=Date.now();
  try{
-  const s=await S.get(targetRoom);
+  const sinceRev=(room===targetRoom&&G&&!G._compact&&Number.isInteger(G.rev)&&G.rev>0)?G.rev:null;
+  const s=await S.get(targetRoom,'','',sinceRev);
   if(room!==targetRoom)return;
+  if(s?._notModified){
+   _KEY_ERR_TOASTED.delete(targetRoom);
+   return;
+  }
   if(!s){
-   const local=G||(await cacheGetRoom(targetRoom));
-   if(local&&getRoomKey(targetRoom)){
+   const local=(G&&!G._compact)?G:(await cacheGetRoom(targetRoom));
+   if(local&&!local._compact&&getRoomKey(targetRoom)){
     const rs=await S.restore(targetRoom,local).catch(e=>{if(e.deleted)throw e;return null});
     if(room===targetRoom&&rs)apply(rs);
-   }else{
+   }else if(!local){
     gone(targetRoom);
    }
    return;
@@ -1650,7 +1698,7 @@ async function subscribe(){
  clearInterval(PRES_INT);
  resyncSse=()=>{};forceSseReconnect=()=>{};
  const targetRoom=room;
- let es=null,closed=false,sseOpen=false,connecting=false,backoff=600,lastSseAt=Date.now(),hasOpened=false;
+ let es=null,closed=false,sseOpen=false,connecting=false,backoff=400,lastSseAt=Date.now(),hasOpened=false;
  let reconnTimer=null,watchdogTimer=null,fallbackTimer=null,graceTimer=null,restoredTimer=null;
  const clearNetTimers=()=>{clearTimeout(graceTimer);graceTimer=null;clearTimeout(restoredTimer);restoredTimer=null};
  const setState=(open,reconn,immediate=false)=>{
@@ -1697,8 +1745,8 @@ async function subscribe(){
  const scheduleReconnect=(delay=backoff)=>{
   if(closed||room!==targetRoom||reconnTimer)return;
   setState(false,hasOpened&&navigator.onLine);
-  const wait=Math.min(12000,delay)+Math.floor(Math.random()*320);
-  backoff=Math.min(12000,Math.round(backoff*1.7));
+  const wait=Math.min(8000,delay)+Math.floor(Math.random()*250);
+  backoff=Math.min(8000,Math.round(backoff*1.6));
   reconnTimer=setTimeout(()=>{reconnTimer=null;connectSse()},wait);
  };
  const connectSse=async()=>{
@@ -1716,9 +1764,10 @@ async function subscribe(){
    nextEs.onopen=()=>{
     if(closed||es!==nextEs)return;
     if(hasOpened)SSE_DIAG.reconnects++;
-    hasOpened=true;backoff=600;lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
+    hasOpened=true;backoff=400;lastSseAt=Date.now();SSE_DIAG.lastPingAt=lastSseAt;
     setState(true,false);
     syncRoom(targetRoom);
+    flushFailedOutbox(targetRoom);
    };
    nextEs.addEventListener('ping',()=>{
     if(es!==nextEs)return;
@@ -1888,7 +1937,34 @@ function sk(g){
  return{t,y,n,ok,by,freezes,canFreeze,urgent,timeLeft:fmtLeft(msLeft),tier:streakTier(n)};
 }
 const makeMsgId=()=>Math.random().toString(36).slice(2,9);
-const post=(g,m)=>{if(m.id){const ex=g.msgs.find(x=>x.id===m.id);if(ex)return ex}const msg={ts:Date.now(),...m,id:m.id||makeMsgId()};g.msgs.push(msg);if(g.msgs.length>120)g.msgs.splice(0,g.msgs.length-120);return msg};
+const post=(g,m)=>{if(m.id){const ex=g.msgs.find(x=>x.id===m.id);if(ex)return ex}const msg={ts:Date.now(),...m,id:m.id||makeMsgId()};g.msgs.push(msg);if(g.msgs.length>200)g.msgs.splice(0,g.msgs.length-200);return msg};
+async function sendOutboxItem(targetRoom,entry){
+ if(!entry||!targetRoom)return false;
+ entry._failed=false;entry._sending=true;
+ if(room===targetRoom)render();
+ let r=null;
+ try{
+  r=await mut(g=>{
+   post(g,{...entry.msg});
+   recordTurnEvidence(g,me,entry.msg);
+   credit(g,me);
+  },targetRoom,'','',true);
+ }catch{}
+ if(r){
+  PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==entry.msg.id);
+  if(room===targetRoom)render();
+  return true;
+ }
+ entry._sending=false;entry._failed=true;
+ if(room===targetRoom)render();
+ return false;
+}
+function flushFailedOutbox(targetRoom=room){
+ if(!targetRoom||!navigator.onLine)return;
+ const failed=PENDING_OUTBOX.filter(x=>x.room===targetRoom&&x._failed&&!x._sending);
+ if(!failed.length)return;
+ failed.forEach(entry=>{sendOutboxItem(targetRoom,entry)});
+}
 function credit(g,pid){
  ensureShape(g);
  const s=g.streak,t=dayKey(g.tz),y=prev(t),yy=prev(y);
@@ -2098,7 +2174,9 @@ async function loadHome(){
    if((room&&!isDeskSplit())||PAGE_UNLOADING)return;
    const c=queue.shift();
    try{
-    const s=await S.get(c);
+    const sinceRev=(HOME[c]&&!HOME[c]._compact&&Number.isInteger(HOME[c].rev)&&HOME[c].rev>0)?HOME[c].rev:null;
+    const s=await S.get(c,'','',sinceRev);
+    if(s?._notModified)continue;
     if(s&&s.players?.some(p=>p.id===me)){
      if(isNewerSnap(s,HOME[c])||(s.rev||0)>=(HOME[c]?.rev||0)){
       HOME[c]=s;
@@ -2107,7 +2185,7 @@ async function loadHome(){
      if(getRoomKey(c)&&shouldPushMyProfile(s)){
       mut(st=>{st.profiles=st.profiles||{};st.profiles[me]=MY_PROFILE},c,'','',true).catch(()=>{});
      }
-    }else if(s===null&&HOME[c]&&getRoomKey(c)){
+    }else if(s===null&&HOME[c]&&!HOME[c]._compact&&getRoomKey(c)){
      restoreQueue.push(c);
     }
    }catch(e){
@@ -2865,24 +2943,14 @@ const ACT={
   const draft=media.type==='video'
    ?{id:mid,k:'m',by:me,ts:Date.now(),video:media.src,once:once||undefined,kind:once?'video':undefined,dur:media.dur||0,t:cap,replyTo:rep||undefined}
    :{id:mid,k:'m',by:me,ts:Date.now(),img:media.src,once:once||undefined,kind:once?'img':undefined,t:cap,replyTo:rep||undefined};
-  PENDING_OUTBOX.push({room:targetRoom,msg:draft});
+  const entry={room:targetRoom,msg:draft,_sending:true,_failed:false};
+  PENDING_OUTBOX.push(entry);
   render();
-  let ok=null;
-  try{
-   ok=await mut(g=>{
-    post(g,{...draft});
-    recordTurnEvidence(g,me,draft);
-    credit(g,me);
-   },targetRoom);
-  }finally{
-   PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==mid);
-  }
-  if(!ok){
-   PENDING_MEDIA={...media,cap};REPLY=rep;
-   renderMediaPreview();render();
-  }else{
-   if(wasTyping&&room===targetRoom)sendPresence('online');
+  const ok=await sendOutboxItem(targetRoom,entry);
+  if(ok){
    window.DUOVA_TELEMETRY?.track('media_send',{type:media.type,once:Boolean(once)},'media','info');
+  }else{
+   toast('Envoi du média en attente · Touche pour réessayer');
   }
  },
  togglevidonce(){VID_ONCE=!VID_ONCE;renderVidModal()},
@@ -3898,23 +3966,21 @@ const ACT={
   }
   const mid=makeMsgId();
   const draft={id:mid,k:'m',by:me,ts:Date.now(),t:raw.slice(0,500),replyTo:rep||undefined};
-  PENDING_OUTBOX.push({room:targetRoom,msg:draft});
+  const entry={room:targetRoom,msg:draft,_sending:true,_failed:false};
+  PENDING_OUTBOX.push(entry);
   render();
-  let r=null;
-  try{
-   r=await mut(g=>{
-    post(g,{...draft});
-    recordTurnEvidence(g,me,draft);
-    credit(g,me);
-   },targetRoom);
-  }finally{
-   PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==mid);
-  }
+  const r=await sendOutboxItem(targetRoom,entry);
   if(!r){
-   restoreOnFail();
-  }else if(wasTyping&&room===targetRoom){
-   sendPresence('online');
+   toast('Message non envoyé · Touche pour réessayer');
   }
+ },
+ retrymsg(id){
+  const entry=PENDING_OUTBOX.find(x=>x.room===room&&x.msg.id===id);
+  if(entry&&!entry._sending)sendOutboxItem(room,entry);
+ },
+ dropmsg(id){
+  PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>!(x.room===room&&x.msg.id===id));
+  render();
  },
  delmsg(id){
   SEL_MSG=null;PICK_REACT=null;
@@ -4866,15 +4932,11 @@ async function startRec(){
    fr.onload=async()=>{
     const mid=makeMsgId();
     const draft={id:mid,k:'m',by:me,ts:Date.now(),audio:fr.result,dur,t:'',replyTo:rep||undefined};
-    PENDING_OUTBOX.push({room:c,msg:draft});
+    const entry={room:c,msg:draft,_sending:true,_failed:false};
+    PENDING_OUTBOX.push(entry);
     render();
-    try{
-     await mut(g=>{post(g,{...draft});recordTurnEvidence(g,me,draft);credit(g,me)},c);
-    }finally{
-     PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==mid);
-     if(room===c)sendPresence('online');
-     render();
-    }
+    await sendOutboxItem(c,entry);
+    if(room===c)sendPresence('online');
    };
    fr.readAsDataURL(blob);
   };
@@ -8165,7 +8227,7 @@ function chat(){
  renderChatSheets();
  const starSet=new Set(g.moments.map(x=>x.id));
  const favSet=new Set((g.favorites||[]).map(x=>x.text));
- const pendingForRoom=PENDING_OUTBOX.filter(x=>x.room===room&&!g.msgs.some(m=>m.id===x.msg.id)).map(x=>({...x.msg,_sending:true}));
+ const pendingForRoom=PENDING_OUTBOX.filter(x=>x.room===room&&!g.msgs.some(m=>m.id===x.msg.id)).map(x=>({...x.msg,_sending:Boolean(x._sending&&!x._failed),_failed:Boolean(x._failed)}));
  const dispMsgs=pendingForRoom.length?[...g.msgs,...pendingForRoom]:g.msgs;
  let lastLudoIdx=-1;for(let i=dispMsgs.length-1;i>=0;i--){if(dispMsgs[i].k==='ludo'){lastLudoIdx=i;break}}
  let lastPoolIdx=-1;for(let i=dispMsgs.length-1;i>=0;i--){if(dispMsgs[i].k==='pool'){lastPoolIdx=i;break}}
@@ -8201,8 +8263,8 @@ function chat(){
     bodyHtml=`${m.img?imgTag(m.img,m.id,tBadge):''}${m.video?vidTag(m.video,m.id,m.dur||0,tBadge):''}${m.audio?audioTag(m.id,m.dur):''}${capHtml}`;
    }
    const newCls=isNewMsg(m.id)?' is-new':'';
-   const sendCls=m._sending?' sending':'';
-   const selAttr=m._sending?'':` data-a="selmsg:${m.id}"`;
+   const sendCls=m._failed?' failed':m._sending?' sending':'';
+   const selAttr=m._failed?` data-a="retrymsg:${m.id}"`:m._sending?'':` data-a="selmsg:${m.id}"`;
    const senderObj=m.by!==me?g.players.find(p=>p.id===m.by):null;
    const senderHdr=grp&&m.by!==me&&!samePrev&&senderObj?`<span class="msender" style="color:${senderColor(g,m.by)}">${esc(senderObj.name)}</span>`:'';
    if(m.sticker){
@@ -8210,7 +8272,8 @@ function chat(){
     bodyHtml=stkSrc?`<img class="msg-sticker" data-stk-id="${esc(m.id)}" src="${esc(stkSrc)}" alt="${esc(m.t||'Sticker')}" width="138" height="138" decoding="sync" draggable="false">`:esc(m.t||'Sticker');
     overlayTime=true;
    }
-   h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}${newCls}${sendCls}">${senderHdr}<div class="b ${m.by===me?'me':'th'}${m.sticker?' is-sticker':''}"${selAttr}>${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${m.sticker?'':BTAIL}</div>${m._sending?'':renderReacts(m,starred)}</div>`;
+   const failBar=m._failed?`<div class="msg-fail-bar"><button type="button" class="msg-fail-btn" data-a="retrymsg:${m.id}">Non envoyé · Réessayer</button><button type="button" class="msg-fail-del" data-a="dropmsg:${m.id}" aria-label="Supprimer">✕</button></div>`:'';
+   h+=`<div class="msgw ${m.by===me?'me':'th'} ${grpCls}${newCls}${sendCls}">${senderHdr}<div class="b ${m.by===me?'me':'th'}${m.sticker?' is-sticker':''}"${selAttr}>${rep}${bodyHtml}${overlayTime?'':`<time>${fmt(m.ts)}</time>`}${m.sticker?'':BTAIL}</div>${failBar}${m._sending||m._failed?'':renderReacts(m,starred)}</div>`;
   }else if(m.k==='card'){
    const w=g.players.find(p=>p.id===m.by),th=AMBIANCES[m.theme]?.label;
    const klbl=m.duel?'Duel chrono':m.type==='action'?'Défi':m.type==='prefer'?'Tu préfères':'Question';
@@ -8708,15 +8771,11 @@ window.DUOVA_FEATS?.init?.({
   if(!raw||!room||!G)return false;
   const targetRoom=room,mid=makeMsgId();
   const draft={id:mid,k:'m',by:me,ts:Date.now(),t:raw};
-  PENDING_OUTBOX.push({room:targetRoom,msg:draft});
+  const entry={room:targetRoom,msg:draft,_sending:true,_failed:false};
+  PENDING_OUTBOX.push(entry);
   window.DUOVA_FEATS?.onState?.(G,targetRoom);
-  let r=null;
-  try{
-   r=await mut(g=>{post(g,{...draft});recordTurnEvidence(g,me,draft);credit(g,me)},targetRoom);
-  }finally{
-   PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==mid);
-   window.DUOVA_FEATS?.onState?.(G,targetRoom);
-  }
+  const r=await sendOutboxItem(targetRoom,entry);
+  window.DUOVA_FEATS?.onState?.(G,targetRoom);
   return Boolean(r);
  },
  authHeaders:jt=>authHeaders(jt),
@@ -8726,7 +8785,7 @@ window.DUOVA_FEATS?.init?.({
   if(!room||!G)return null;
   const g=ensureShape(structuredClone(G)),rev=g.rev||0;
   fn(g);g.rev=rev+1;
-  if(await S.put(room,g,rev)){G=g;if(HOME)HOME[room]=g;render();return g}
+  if((await S.put(room,g,rev))?.ok){G=g;if(HOME)HOME[room]=g;render();return g}
   return null;
  },
  sendSticker:(dataUrl,label)=>mut(g=>{

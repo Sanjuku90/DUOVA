@@ -317,7 +317,7 @@ async function lookupExternalGeo(ip) {
   return null;
 }
 
-export async function resolveGeoContext(req, clientIp) {
+export async function resolveGeoContext(req, clientIp, opts = {}) {
   const allowTest = process.env.DUOVA_ALLOW_TEST_GEO === '1';
   const effectiveIp = normalizeIp((allowTest && req.get('x-test-ip')) || clientIp);
   const edge = extractEdgeCountry(req);
@@ -410,18 +410,52 @@ export async function resolveGeoContext(req, clientIp) {
 
   let promise = geoInflight.get(effectiveIp);
   if (!promise) {
-    promise = lookupExternalGeo(effectiveIp).finally(() => {
+    promise = lookupExternalGeo(effectiveIp).then((fetched) => {
+      if (geoCache.size >= GEO_CACHE_MAX) {
+        const oldestKey = geoCache.keys().next().value;
+        if (oldestKey) geoCache.delete(oldestKey);
+      }
+      geoCache.set(effectiveIp, fetched ? { ts: Date.now(), fail: false, data: fetched } : { ts: Date.now(), fail: true, data: null });
+      return fetched;
+    }).finally(() => {
       geoInflight.delete(effectiveIp);
     });
     geoInflight.set(effectiveIp, promise);
   }
 
-  const fetched = await promise;
-  if (geoCache.size >= GEO_CACHE_MAX) {
-    const oldestKey = geoCache.keys().next().value;
-    if (oldestKey) geoCache.delete(oldestKey);
+  if (opts?.skipNetwork) {
+    const base = {
+      ip: effectiveIp,
+      countryCode: edge.countryCode || '',
+      countryName: edge.countryCode ? getCountryName(edge.countryCode) : 'Inconnu',
+      region: '',
+      city: '',
+      timezone: '',
+      isp: '',
+      org: '',
+      as: '',
+      proxy: false,
+      hosting: false,
+      source: 'pending',
+    };
+    const countryCode = edge.countryCode || '';
+    const classified = classifyNetworkMetadata({
+      ...base,
+      countryCode,
+      isTor: edge.isTor || headerSignals.isTorHeader,
+      isProxy: headerSignals.isProxyHeader,
+    });
+    return {
+      ...base,
+      isPrivate: false,
+      countryCode,
+      countryName: base.countryName,
+      ...classified,
+      headerSignals,
+    };
   }
-  geoCache.set(effectiveIp, fetched ? { ts: now, fail: false, data: fetched } : { ts: now, fail: true, data: null });
+
+  const fetched = await promise;
 
   const base = fetched || {
     ip: effectiveIp,

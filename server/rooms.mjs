@@ -196,6 +196,68 @@ function restoreRoomFromDisk(code, meta) {
   return restored;
 }
 
+const roomWriteInflight = new Map();
+
+async function atomicWriteStrAsync(filePath, content) {
+  const tmp = `${filePath}.${process.pid}.${Date.now()}.async.tmp`;
+  await fs.promises.writeFile(tmp, content, { mode: 0o600 });
+  await fs.promises.rename(tmp, filePath);
+}
+
+async function unlinkQuietAsync(filePath) {
+  if (!filePath) return;
+  try {
+    await fs.promises.unlink(filePath);
+  } catch {}
+}
+
+async function writeRoomToDiskAsync(code) {
+  if (roomWriteInflight.has(code)) {
+    dirtyRoomCodes.add(code);
+    return false;
+  }
+  const metaPath = safeRoomFile(ROOMS_DIR, code, '.json');
+  const ctPath = safeRoomFile(BLOBS_DIR, code, '.ct');
+  const mediaPath = safeRoomFile(BLOBS_DIR, code, '-media.json');
+  if (!metaPath || !ctPath || !mediaPath) return false;
+
+  const task = (async () => {
+    const state = rooms.get(code);
+    if (!state) {
+      await Promise.all([
+        unlinkQuietAsync(metaPath),
+        unlinkQuietAsync(ctPath),
+        unlinkQuietAsync(mediaPath),
+      ]);
+      return true;
+    }
+    try {
+      ensureRoomDirs();
+      const { meta, ctBlob, mediaBlobs } = splitRoomForDisk(code, state);
+      const ops = [];
+      if (ctBlob !== null) ops.push(atomicWriteStrAsync(ctPath, ctBlob));
+      else ops.push(unlinkQuietAsync(ctPath));
+      if (mediaBlobs) ops.push(atomicWriteStrAsync(mediaPath, JSON.stringify(mediaBlobs)));
+      else ops.push(unlinkQuietAsync(mediaPath));
+      await Promise.all(ops);
+      await atomicWriteStrAsync(metaPath, JSON.stringify(meta));
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  roomWriteInflight.set(code, task);
+  try {
+    return await task;
+  } finally {
+    roomWriteInflight.delete(code);
+    if (dirtyRoomCodes.delete(code)) {
+      persistRoomsAsync(code);
+    }
+  }
+}
+
 function writeRoomToDisk(code) {
   const metaPath = safeRoomFile(ROOMS_DIR, code, '.json');
   const ctPath = safeRoomFile(BLOBS_DIR, code, '.ct');
@@ -335,9 +397,9 @@ export function persistRoomsAsync(onlyCode = '') {
     const t = setTimeout(() => {
       roomWriteTimers.delete(c);
       if (dirtyRoomCodes.delete(c)) {
-        writeRoomToDisk(c);
+        writeRoomToDiskAsync(c).catch(() => {});
       }
-    }, 120);
+    }, 180);
     t.unref?.();
     roomWriteTimers.set(c, t);
   }
@@ -472,13 +534,16 @@ function touchRoomActivity(code, { save = true, async = false } = {}) {
   }
 }
 
-export function broadcast(code, payload) {
+export function broadcast(code, payload, excludePid = '') {
   const subs = listeners.get(code);
   if (!subs || subs.size === 0) return;
   const msg = `data: ${JSON.stringify(payload)}\n\n`;
   for (const res of [...subs]) {
     if (res.writableEnded || res.destroyed) {
       subs.delete(res);
+      continue;
+    }
+    if (excludePid && res._duovaPid === excludePid) {
       continue;
     }
     try {
@@ -1349,6 +1414,20 @@ export function registerRoomRoutes(app) {
     const auth = roomAuth.get(code);
     const cap = normalizeMaxPlayers(state.maxPlayers, 2);
     const needsCodeWrap = Boolean(isMem && auth?.joinHash && !auth?.codeWrap && (state.players?.length || 0) < cap);
+    const sinceRevRaw = req.query?.sinceRev;
+    if (sinceRevRaw !== undefined && sinceRevRaw !== '') {
+      const sinceRev = Number(sinceRevRaw);
+      if (Number.isInteger(sinceRev) && sinceRev >= 0 && sinceRev === (state.rev || 0)) {
+        return res.json({
+          notModified: true,
+          rev: state.rev || 0,
+          presence: getFreshPresence(code),
+          expiration: getRoomExpiration(code),
+          ritual: getRoomRitual(code),
+          ...(needsCodeWrap ? { needsCodeWrap: true } : {}),
+        });
+      }
+    }
     return res.json({
       state,
       presence: getFreshPresence(code),
@@ -1556,7 +1635,7 @@ export function registerRoomRoutes(app) {
         return res.status(403).json({ error: maxP > 2 ? 'Accès non autorisé à ce groupe.' : 'Accès non autorisé à ce duo.' });
       }
       if ((current.rev || 0) !== rev) {
-        return res.status(409).json({ conflict: true });
+        return res.status(409).json({ conflict: true, rev: current.rev || 0, state: current });
       }
       const nextMembers = { ...(auth?.members || {}) };
       nextMembers[creds.pid] = sha256Hex(creds.secret);
@@ -1575,7 +1654,7 @@ export function registerRoomRoutes(app) {
       persistAuthAsync();
     } else {
       if ((current.rev || 0) !== rev) {
-        return res.status(409).json({ conflict: true });
+        return res.status(409).json({ conflict: true, rev: current.rev || 0, state: current });
       }
       if (state.players.length > current.players.length) {
         return res.status(403).json({ error: 'Seul le membre invité peut s’ajouter lui-même.' });
@@ -1585,7 +1664,7 @@ export function registerRoomRoutes(app) {
 
     rooms.set(code, state);
     const expiration = getRoomExpiration(code);
-    broadcast(code, { type: 'state', state });
+    broadcast(code, { type: 'state', state }, creds.pid);
     notifyPush(code, current, state).catch(() => {});
     persistRoomsAsync(code);
     const callerPlayer = state.players.find((p) => p.id === creds.pid);
