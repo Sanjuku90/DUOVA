@@ -768,6 +768,51 @@ async function ensureSwReg(timeoutMs=6000){
   new Promise(res=>setTimeout(()=>res(reg),timeoutMs))
  ]);
 }
+const NOTIFIED_MSG_IDS=new Set();
+async function clearRoomWebNotifs(code){
+ if(!code)return;
+ try{
+  const reg=await ensureSwReg(1200);
+  const list=await reg?.getNotifications?.({tag:'duova-room-'+code});
+  list?.forEach?.(n=>{try{n.close()}catch{}});
+ }catch{}
+}
+async function maybeShowWebNotif(targetRoom,msg){
+ if(!targetRoom||!msg||!msg.id||msg.by===me)return;
+ if(window.DuovaNative?.syncPushNow)return;
+ if(!('Notification' in window)||Notification.permission!=='granted')return;
+ const shouldNotify=Boolean(document.hidden||LOCKED||room!==targetRoom||VIEW!=='chat');
+ if(!shouldNotify)return;
+ if(NOTIFIED_MSG_IDS.has(msg.id))return;
+ NOTIFIED_MSG_IDS.add(msg.id);
+ if(NOTIFIED_MSG_IDS.size>200){const first=NOTIFIED_MSG_IDS.values().next().value;if(first)NOTIFIED_MSG_IDS.delete(first)}
+ const sender=G?.players?.find(p=>p.id===msg.by)?.name||'DUOVA';
+ const rawBody=msg.video||msg.mediaRef?.kind==='video'?'Capsule vidéo reçue':
+  msg.img||msg.mediaRef?.kind==='img'?(msg.t?`Photo : ${String(msg.t).slice(0,80)}`:'Photo reçue'):
+  msg.audio||msg.mediaRef?.kind==='audio'?'Message vocal reçu':
+  msg.sticker?'Sticker reçu':
+  String(msg.t||'Nouveau message').slice(0,140);
+ const title=DISCREET_PUSH?'DUOVA':sender;
+ const body=DISCREET_PUSH?'Nouveau message privé':rawBody;
+ const tag='duova-room-'+targetRoom;
+ const data={url:'/?join='+encodeURIComponent(targetRoom),room:targetRoom,tag,msgId:msg.id};
+ try{
+  const reg=await ensureSwReg(1500);
+  if(reg?.showNotification){
+   try{
+    await reg.showNotification(title,{body,icon:'/pwa-192x192.png',badge:'/notif-badge.png',tag,renotify:true,data});
+    return;
+   }catch{
+    await reg.showNotification(title,{body,icon:'/pwa-192x192.png',tag,data});
+    return;
+   }
+  }
+ }catch{}
+ try{
+  const n=new Notification(title,{body,icon:'/pwa-192x192.png',tag,data});
+  n.onclick=()=>{try{window.focus()}catch{}try{if(room!==targetRoom&&typeof ACT?.open==='function')ACT.open(targetRoom)}catch{}try{n.close()}catch{}};
+ }catch{}
+}
 async function syncPushSubscriptions(silent=true){
  if(window.DuovaNative?.syncPushNow){
   try{return Boolean(window.DuovaNative.syncPushNow())}catch{return false}
@@ -779,7 +824,7 @@ async function syncPushSubscriptions(silent=true){
  }
  if(!sw||!('PushManager' in window)||!('Notification' in window)||Notification.permission!=='granted')return false;
  try{
-  const reg=await ensureSwReg();
+  const reg=await ensureSwReg(4000);
   if(!reg||!reg.pushManager)return false;
   if(!CACHED_VAPID_KEY){
    const d=await api('/api/push/key');
@@ -796,19 +841,26 @@ async function syncPushSubscriptions(silent=true){
    }
   }
   if(!sub){
-   sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:expectedKey});
+   try{
+    sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:expectedKey});
+   }catch{
+    const stale=await reg.pushManager.getSubscription().catch(()=>null);
+    if(stale)await stale.unsubscribe().catch(()=>{});
+    sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:expectedKey});
+   }
   }
   const subJson=typeof sub.toJSON==='function'?sub.toJSON():sub;
   const targets=[...new Set([...(room?[room]:[]),...rooms()])];
+  if(!targets.length)return true;
   const sig=`${subJson?.endpoint||''}|${DISCREET_PUSH?1:0}|${targets.join(',')}`;
   if(silent&&sig&&sig===LAST_PUSH_SIG)return true;
-  if(targets.length){
-   const resList=await Promise.all(targets.map(c=>fetch('/api/rooms/'+encodeURIComponent(c)+'/push',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({pid:me,subscription:subJson,discreet:DISCREET_PUSH})}).catch(()=>null)));
-   if(resList.some(r=>r&&r.ok))LAST_PUSH_SIG=sig;
-  }else{
-   LAST_PUSH_SIG=sig;
+  const resList=await Promise.all(targets.map(c=>fetch('/api/rooms/'+encodeURIComponent(c)+'/push',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders()},body:JSON.stringify({pid:me,subscription:subJson,discreet:DISCREET_PUSH})}).catch(()=>null)));
+  const okCount=resList.filter(r=>r&&r.ok).length;
+  if(okCount>0){
+   if(okCount===targets.length)LAST_PUSH_SIG=sig;
+   return true;
   }
-  return true;
+  return false;
  }catch(e){if(!silent)toast('Push indisponible sur ce navigateur');return false}
 }
 
@@ -941,8 +993,17 @@ window.addEventListener('offline',()=>{if(ready)render()});
   sw.addEventListener?.('message',e=>{
    if(e?.data?.type==='duova-sw-updated'&&!swReloading&&(!hadCtrl||IS_PREVIEW)){
     runAutoNotifTest('sw_activate');
+   }else if(e?.data?.type==='duova-push-inapp'){
+    if(e.data.msgId)NOTIFIED_MSG_IDS.add(String(e.data.msgId));
    }else if(e?.data?.type==='duova-notif-read'){
-    if(e.data.room&&room===e.data.room){UNREAD_BELOW=0;render()}
+    const rc=String(e.data.room||'').toUpperCase();
+    if(rc){
+     sendReadReceipt(rc,DELTA_SEQ.get(rc)||0);
+     if(room===rc){UNREAD_BELOW=0;render()}
+    }
+   }else if(e?.data?.type==='duova-notif-open'){
+    const rc=String(e.data.room||'').toUpperCase();
+    if(/^[A-Z0-9]{5}$/.test(rc)&&room!==rc&&!LOCKED&&name){ACT.open(rc)}
    }else if(e?.data?.type==='duova-notif-reply'){
     const rc=String(e.data.room||'').toUpperCase();
     const txt=String(e.data.text||'').trim().slice(0,500);
@@ -1444,8 +1505,9 @@ async function applyIncomingDelta(targetRoom,entry,notify=false){
  if(notify&&msg.by&&msg.by!==me&&(PRESENCE[msg.by]?.status==='typing'||PRESENCE[msg.by]?.status==='recording')){
   PRESENCE[msg.by]={status:'online',ts:Date.now()};
  }
- if(msg.by&&msg.by!==me&&room===targetRoom){
-  try{window.DUOVA_FEATS?.onNewMessage?.(msg,targetRoom)}catch{}
+ if(msg.by&&msg.by!==me){
+  if(room===targetRoom){try{window.DUOVA_FEATS?.onNewMessage?.(msg,targetRoom)}catch{}}
+  if(notify)maybeShowWebNotif(targetRoom,msg).catch(()=>{});
  }
  return true;
 }
@@ -1916,6 +1978,7 @@ function enter(c,g){
  if(!G._compact)cacheSaveRoom(c,G).catch(()=>{});
  else cacheGetRoom(c).then(full=>{if(full&&!full._compact&&room===c)apply(full)});
  syncPushSubscriptions(true);
+ clearRoomWebNotifs(c);
  if(history.state?.duovaRoom&&history.state.duovaRoom!==c){try{history.replaceState({duovaRoom:c},'','/')}catch{}}
  else if(history.state?.duovaRoom!==c){try{history.pushState({duovaRoom:c},'','/')}catch{}}
  subscribe();render();
@@ -3998,15 +4061,25 @@ const ACT={
   if(Notification.permission==='granted'){
    if(APP_BUILD_ID)LS.setItem(NOTIF_BUILD_KEY,APP_BUILD_ID);
    const ok=await syncPushSubscriptions(false);
-   try{
-    const reg=await ensureSwReg(2500);
-    if(reg?.showNotification){
-     await reg.showNotification('DUOVA',{body:'Les notifications fonctionnent bien.',icon:'/pwa-192x192.png',tag:'duova-test'});
-    }else{
-     new Notification('DUOVA',{body:'Les notifications fonctionnent bien.',tag:'duova-test'});
-    }
-   }catch{}
-   toast(ok?'Notifications push synchronisées':'Notification de test envoyée');
+   let pushedReal=false;
+   if(ok&&room){
+    try{
+     const tr=await api('/api/rooms/'+encodeURIComponent(room)+'/push/test',{method:'POST',headers:authHeaders()});
+     pushedReal=Boolean(tr?.ok);
+    }catch{}
+   }
+   if(!pushedReal){
+    try{
+     const reg=await ensureSwReg(2500);
+     if(reg?.showNotification){
+      try{await reg.showNotification('DUOVA',{body:'Les notifications web fonctionnent bien.',icon:'/pwa-192x192.png',badge:'/notif-badge.png',tag:'duova-test',renotify:true})}
+      catch{await reg.showNotification('DUOVA',{body:'Les notifications web fonctionnent bien.',icon:'/pwa-192x192.png',tag:'duova-test'})}
+     }else{
+      new Notification('DUOVA',{body:'Les notifications web fonctionnent bien.',icon:'/pwa-192x192.png',tag:'duova-test'});
+     }
+    }catch{}
+   }
+   toast(pushedReal?'Push web vérifié et actif (même onglet fermé)':(ok?'Notifications web synchronisées':'Notification de test envoyée'));
    return render();
   }
   let r='denied';
@@ -4015,6 +4088,14 @@ const ACT={
    if(APP_BUILD_ID)LS.setItem(NOTIF_BUILD_KEY,APP_BUILD_ID);
    const ok=await syncPushSubscriptions(false);
    window.DUOVA_TELEMETRY?.track('push_enable',{ok:Boolean(ok)},'system','info');
+   try{
+    const reg=await ensureSwReg(2500);
+    if(reg?.showNotification){
+     await reg.showNotification('DUOVA',{body:ok?'Notifications push web activées (même onglet fermé).':'Notifications web activées.',icon:'/pwa-192x192.png',tag:'duova-test'});
+    }else{
+     new Notification('DUOVA',{body:'Notifications web activées.',icon:'/pwa-192x192.png',tag:'duova-test'});
+    }
+   }catch{}
    toast(ok?'Notifications push activées (même app fermée)':'Notifications activées');
   }else if(r==='denied'){
    toast(IN_FRAME?'Ouvre DUOVA dans un onglet pour autoriser les notifications.':'Notifications bloquées dans les réglages du navigateur.');

@@ -1014,18 +1014,20 @@ async function notifyPush(code, prevState, nextState) {
       title: senderTitle,
       body: normalBody,
       url: `/?join=${code}`,
-      tag: `duova-${code}`,
+      tag: `duova-room-${code}`,
       room: code,
       kind: msgKind,
+      msgId,
       discreet: false,
     });
     const discreetPayload = JSON.stringify({
       title: 'DUOVA',
       body: 'Nouveau message',
       url: `/?join=${code}`,
-      tag: `duova-${code}`,
+      tag: `duova-room-${code}`,
       room: code,
       kind: msgKind,
+      msgId,
       discreet: true,
     });
 
@@ -1144,18 +1146,20 @@ export async function notifyDeltaPush(code, senderId, entry) {
       title: senderTitle,
       body: normalBody,
       url: `/?join=${code}`,
-      tag: `duova-${code}`,
+      tag: `duova-room-${code}`,
       room: code,
       kind: msgKind,
+      msgId,
       discreet: false,
     });
     const discreetPayload = JSON.stringify({
       title: 'DUOVA',
       body: 'Nouveau message',
       url: `/?join=${code}`,
-      tag: `duova-${code}`,
+      tag: `duova-room-${code}`,
       room: code,
       kind: msgKind,
+      msgId,
       discreet: true,
     });
 
@@ -1183,6 +1187,7 @@ export async function notifyDeltaPush(code, senderId, entry) {
             deadEndpoints.add(`${deliveries[idx].pid}|${deliveries[idx].targetSub.endpoint}`);
           } else {
             pushStats.failed += 1;
+            recordServerEvent('system', 'push_fail', { roomCode: code, statusCode: Number(err?.statusCode) || 0 });
           }
         }
       });
@@ -1483,6 +1488,68 @@ export function registerRoomRoutes(app) {
       persistPushAsync();
     }
     return res.json({ ok: true });
+  });
+
+  app.post('/api/rooms/:code/push/test', rateLimit('push-test', 12, 60000), async (req, res) => {
+    const code = String(req.params.code || '').toUpperCase();
+    const creds = readCallerCreds(req);
+    const current = rooms.get(code);
+    if (!/^[A-Z0-9]{5}$/.test(code) || !current) {
+      if (deletedRooms.has(code)) return res.status(410).json(deletedErrorPayload(code));
+      return res.status(404).json({ error: 'Duo introuvable.' });
+    }
+    if (isRoomExpired(code)) {
+      expireRoom(code);
+      return res.status(410).json(deletedErrorPayload(code));
+    }
+    if (!isMemberAuthorized(code, current, creds)) {
+      return res.status(403).json({ error: 'Accès refusé.' });
+    }
+    if (!vapidKeys) {
+      return res.status(503).json({ error: 'Push web indisponible.' });
+    }
+    const roomMap = pushSubs.get(code);
+    const list = roomMap && Array.isArray(roomMap[creds.pid]) ? roomMap[creds.pid] : [];
+    const valid = list.map((item) => item?.sub || item).filter((s) => s?.endpoint && isSafePushUrl(s.endpoint));
+    if (!valid.length) {
+      return res.json({ ok: false, sent: 0, failed: 0, cleaned: 0, error: 'Aucun abonnement enregistré.' });
+    }
+    const payload = JSON.stringify({
+      title: 'DUOVA',
+      body: 'Les notifications web fonctionnent bien.',
+      url: `/?join=${code}`,
+      tag: 'duova-test',
+      room: code,
+      kind: 'sys',
+      isTest: true,
+      discreet: false,
+    });
+    const results = await Promise.allSettled(
+      valid.map((targetSub) => webpush.sendNotification(targetSub, payload, PUSH_OPTIONS))
+    );
+    let sent = 0;
+    let failed = 0;
+    const dead = new Set();
+    results.forEach((r, idx) => {
+      if (r.status === 'fulfilled') {
+        sent += 1;
+        pushStats.sent += 1;
+      } else {
+        const err = r.reason;
+        if (err && (err.statusCode === 404 || err.statusCode === 410)) {
+          dead.add(valid[idx].endpoint);
+          pushStats.expiredCleaned += 1;
+        } else {
+          failed += 1;
+          pushStats.failed += 1;
+        }
+      }
+    });
+    if (dead.size && roomMap) {
+      roomMap[creds.pid] = list.filter((item) => !dead.has((item?.sub || item)?.endpoint || ''));
+      persistPushAsync();
+    }
+    return res.json({ ok: sent > 0, sent, failed, cleaned: dead.size });
   });
 
   app.post('/api/rooms/:code/fcm', rateLimit('fcm', 40, 60000), (req, res) => {

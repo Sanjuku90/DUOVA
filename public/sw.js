@@ -1,4 +1,4 @@
-const CACHE_NAME = 'duova-shell-v60';
+const CACHE_NAME = 'duova-shell-v61';
 const MEDIA_CACHE = 'duova-media-v1';
 const SHARE_CACHE = 'duova-share-v1';
 const NOTIF_CACHE = 'duova-notif-v1';
@@ -270,7 +270,7 @@ async function clearRoomNotifGroup(roomKey) {
 }
 
 self.addEventListener('push', (event) => {
-  let data = { title: 'DUOVA', body: 'Nouveau message', url: '/', kind: 'm', discreet: false, room: '' };
+  let data = { title: 'DUOVA', body: 'Nouveau message', url: '/', kind: 'm', discreet: false, room: '', msgId: '', isTest: false };
   try {
     if (event.data) {
       const parsed = event.data.json();
@@ -282,43 +282,90 @@ self.addEventListener('push', (event) => {
   const safeUrl = safeLocalPath(data.url);
   const rawRoom = String(data.room || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const safeRoom = /^[A-Z0-9]{5}$/.test(rawRoom) ? rawRoom : '';
-  const groupTag = safeRoom ? `duova-room-${safeRoom}` : String(data.tag || 'duova-msg').slice(0, 40);
+  const groupTag = data.isTest
+    ? 'duova-test'
+    : safeRoom
+      ? `duova-room-${safeRoom}`
+      : String(data.tag || 'duova-msg').slice(0, 40);
   const isDiscreet = Boolean(data.discreet);
-  const isReplyable = !isDiscreet && Boolean(safeRoom) && data.kind === 'm';
+  const isTest = Boolean(data.isTest);
+  const isReplyable = !isTest && !isDiscreet && Boolean(safeRoom) && data.kind === 'm';
 
-  const actions = isReplyable
-    ? [
-        { action: 'reply', type: 'text', title: 'Répondre', placeholder: 'Écrire une réponse…' },
-        { action: 'mark_read', title: 'Marquer lu' }
-      ]
-    : [
-        { action: 'open', title: 'Ouvrir' },
-        { action: 'mark_read', title: 'Marquer lu' }
-      ];
+  const maxActions = typeof Notification !== 'undefined' && typeof Notification.maxActions === 'number'
+    ? Notification.maxActions
+    : 2;
+  const actions = isTest || maxActions <= 0
+    ? []
+    : isReplyable
+      ? [
+          { action: 'reply', type: 'text', title: 'Répondre', placeholder: 'Écrire une réponse…' },
+          { action: 'mark_read', title: 'Marquer lu' }
+        ].slice(0, maxActions)
+      : [
+          { action: 'open', title: 'Ouvrir' },
+          { action: 'mark_read', title: 'Marquer lu' }
+        ].slice(0, maxActions);
 
   event.waitUntil((async () => {
-    const prev = await getRoomNotifGroup(groupTag);
-    const nextCount = prev.count + 1;
+    if (!isTest) {
+      const openClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      const hasFocusedVisible = openClients.some((c) => c.focused && c.visibilityState === 'visible');
+      if (hasFocusedVisible) {
+        try {
+          openClients.forEach((c) => {
+            if (c.focused && c.visibilityState === 'visible') {
+              c.postMessage({ type: 'duova-push-inapp', room: safeRoom, msgId: String(data.msgId || '') });
+            }
+          });
+        } catch {}
+        return;
+      }
+    }
+
+    const prev = isTest ? { count: 0, lines: [] } : await getRoomNotifGroup(groupTag);
+    const nextCount = isTest ? 1 : prev.count + 1;
     const rawBody = String(data.body || 'Nouveau message').slice(0, 140);
-    const nextLines = isDiscreet ? [] : [...prev.lines, rawBody].slice(-4);
-    await setRoomNotifGroup(groupTag, { count: nextCount, lines: nextLines });
+    const nextLines = (isDiscreet || isTest) ? [] : [...prev.lines, rawBody].slice(-4);
+    if (!isTest) {
+      await setRoomNotifGroup(groupTag, { count: nextCount, lines: nextLines });
+    }
 
-    const title = isDiscreet
-      ? (nextCount > 1 ? `DUOVA (${nextCount})` : 'DUOVA')
-      : String(data.title || 'DUOVA').slice(0, 60) + (nextCount > 1 ? ` · ${nextCount}` : '');
-    const body = isDiscreet
-      ? (nextCount > 1 ? `${nextCount} nouveaux messages privés` : 'Nouveau message privé')
-      : (nextCount > 1 ? nextLines.slice(-3).join('\n') : rawBody);
+    const title = isTest
+      ? String(data.title || 'DUOVA').slice(0, 60)
+      : isDiscreet
+        ? (nextCount > 1 ? `DUOVA (${nextCount})` : 'DUOVA')
+        : String(data.title || 'DUOVA').slice(0, 60) + (nextCount > 1 ? ` · ${nextCount}` : '');
+    const body = isTest
+      ? rawBody
+      : isDiscreet
+        ? (nextCount > 1 ? `${nextCount} nouveaux messages privés` : 'Nouveau message privé')
+        : (nextCount > 1 ? nextLines.slice(-3).join('\n') : rawBody);
 
-    await self.registration.showNotification(title, {
+    const baseOpts = {
       body: body.slice(0, 260),
       icon: '/pwa-192x192.png',
       badge: '/notif-badge.png',
       tag: groupTag,
       renotify: true,
-      actions,
-      data: { url: safeUrl, room: safeRoom, tag: groupTag, count: nextCount }
-    });
+      timestamp: Date.now(),
+      data: { url: safeUrl, room: safeRoom, tag: groupTag, count: nextCount, msgId: String(data.msgId || '') }
+    };
+
+    try {
+      await self.registration.showNotification(title, actions.length ? { ...baseOpts, actions } : baseOpts);
+    } catch {
+      // Fallback for browsers rejecting text actions or badge/renotify options (e.g. Safari, older Firefox)
+      try {
+        await self.registration.showNotification(title, {
+          body: baseOpts.body,
+          icon: baseOpts.icon,
+          tag: baseOpts.tag,
+          data: baseOpts.data
+        });
+      } catch {
+        await self.registration.showNotification(title, { body: baseOpts.body, data: baseOpts.data });
+      }
+    }
   })());
 });
 
@@ -334,15 +381,18 @@ self.addEventListener('notificationclick', (event) => {
   const replyText = typeof event.reply === 'string' ? event.reply.trim().slice(0, 600) : '';
   event.notification.close();
 
-  if (tag) clearRoomNotifGroup(tag);
+  const clearPromise = tag ? clearRoomNotifGroup(tag) : Promise.resolve();
 
   if (action === 'mark_read') {
     event.waitUntil(
-      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-        for (const client of clients) {
-          try { client.postMessage({ type: 'duova-notif-read', room: notifData.room || '' }); } catch {}
-        }
-      })
+      Promise.all([
+        clearPromise,
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+          for (const client of clients) {
+            try { client.postMessage({ type: 'duova-notif-read', room: notifData.room || '' }); } catch {}
+          }
+        })
+      ])
     );
     return;
   }
@@ -353,20 +403,26 @@ self.addEventListener('notificationclick', (event) => {
   }
 
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      for (const client of clients) {
-        if ('focus' in client) {
-          if (action === 'reply' && replyText && notifData.room) {
-            try {
-              client.postMessage({ type: 'duova-notif-reply', room: notifData.room, text: replyText });
-            } catch {}
+    clearPromise.then(() =>
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        for (const client of clients) {
+          if ('focus' in client) {
+            if (action === 'reply' && replyText && notifData.room) {
+              try {
+                client.postMessage({ type: 'duova-notif-reply', room: notifData.room, text: replyText });
+              } catch {}
+              return client.focus();
+            }
+            if (notifData.room) {
+              try { client.postMessage({ type: 'duova-notif-open', room: notifData.room }); } catch {}
+            } else {
+              client.navigate(targetUrl).catch(() => {});
+            }
             return client.focus();
           }
-          client.navigate(targetUrl).catch(() => {});
-          return client.focus();
         }
-      }
-      return self.clients.openWindow(targetUrl);
-    })
+        return self.clients.openWindow(targetUrl);
+      })
+    )
   );
 });
