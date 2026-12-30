@@ -308,23 +308,28 @@ export function deleteDeltaMessage({ code, pid, id }) {
   return { ok: true, id: cleanId, seq: delEntry.seq, duplicate: false };
 }
 
-export function getDeltaMessages(code, afterSeq = 0, limit = 150) {
+export function getDeltaMessages(code, afterSeq = 0, limit = 200) {
   const c = String(code || '').toUpperCase();
   const store = loadLog(c);
   const since = Number.isInteger(afterSeq) && afterSeq >= 0 ? afterSeq : 0;
-  const max = Math.min(500, Math.max(1, Number(limit) || 150));
+  const max = Math.min(500, Math.max(1, Number(limit) || 200));
 
-  const entries = store.entries
-    .filter((e) => e.seq > since)
-    .slice(0, max);
+  const filtered = store.entries
+    .filter((e) => (Number(e.seq) || 0) > since)
+    .sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0));
+  const entries = filtered.slice(0, max);
+  const hasMore = filtered.length > max;
 
-  const deleted = store.deleted.filter((d) => d.seq > since);
+  const deleted = store.deleted
+    .filter((d) => (Number(d.seq) || 0) > since)
+    .sort((a, b) => (Number(a.seq) || 0) - (Number(b.seq) || 0));
   return {
     seq: store.seq,
     readSeq: { ...(store.readSeq || {}) },
     lastSeen: { ...(store.lastSeen || {}) },
     entries,
     deleted,
+    hasMore,
   };
 }
 

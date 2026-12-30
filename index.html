@@ -133,6 +133,7 @@ let LAST_TAP={id:null,ts:0},DEL_ASK=null,DEL_SIDE='',DEL_CONFIRM=null,LIGHTBOX=n
 let PLUS_MENU=false,PENDING_MEDIA=null,VID_ONCE=false,VREC=null,VREC_INT=null,EPHEMERAL=null,GAL_TAB='all',STATS_TAB='overview',SHOW_SYNC=false,ONB_TAB='new',ONB_NAME_DRAFT='',INVITE_PREVIEW=null,INVITE_BUSY=false;
 let PENDING_OUTBOX=[];const MUT_CHAINS=new Map();let LAST_TYPING_AT=0,TYPING_LIVE=false,CACHED_VAPID_KEY='',LAST_PUSH_SIG='',RESYNC_TIMER=null;
 const DELTA_MSGS=new Map(),DELTA_SEQ=new Map(),DELETED_MSG_IDS=new Map(),MEDIA_MEM_CACHE=new Map(),MEDIA_INFLIGHT=new Set(),WS_ACK_WAITERS=new Map();
+const DELTA_SYNC_PENDING=new Set(),DELTA_FULL_SYNCED=new Set(),_DELTA_SAVE_TIMERS=new Map();
 const READ_SEQ=new Map(),SENT_READ_SEQ=new Map();
 let LAST_SEEN={},_READ_ACK_TIMER=null;
 let WS_SEND=null,WS_ACTIVE=false,DELTA_SYNC_BUSY=new Map();
@@ -231,6 +232,57 @@ function sendReadReceipt(targetRoom=room,seqOverride=null){
 }
 function getDeltaMap(c){let m=DELTA_MSGS.get(c);if(!m){m=new Map();DELTA_MSGS.set(c,m)}return m}
 function getDeletedSet(c){let s=DELETED_MSG_IDS.get(c);if(!s){s=new Set();DELETED_MSG_IDS.set(c,s)}return s}
+function stripDeltaForCache(m){
+ if(!m||typeof m!=='object')return null;
+ const x={...m};
+ if(x.mediaRef?.id){delete x.img;delete x.video;delete x.audio}
+ else{
+  if(typeof x.img==='string'&&x.img.length>2048)delete x.img;
+  if(typeof x.video==='string'&&x.video.length>2048)delete x.video;
+  if(typeof x.audio==='string'&&x.audio.length>2048)delete x.audio;
+ }
+ delete x._sending;delete x._failed;
+ return x;
+}
+function saveDeltaCacheNow(targetRoom){
+ if(!targetRoom)return;
+ const dMap=DELTA_MSGS.get(targetRoom);
+ const delSet=DELETED_MSG_IDS.get(targetRoom);
+ try{
+  const list=dMap?[...dMap.values()].filter(Boolean).sort((a,b)=>(Number(a.ts)||0)-(Number(b.ts)||0)).slice(-300).map(stripDeltaForCache).filter(Boolean):[];
+  const del=delSet?[...delSet].slice(-500):[];
+  LS.setItem('aov_delta_'+targetRoom,JSON.stringify({seq:DELTA_SEQ.get(targetRoom)||0,msgs:list,del}));
+ }catch{}
+}
+function scheduleDeltaCacheSave(targetRoom){
+ if(!targetRoom)return;
+ const prev=_DELTA_SAVE_TIMERS.get(targetRoom);
+ if(prev)return;
+ const t=setTimeout(()=>{_DELTA_SAVE_TIMERS.delete(targetRoom);saveDeltaCacheNow(targetRoom)},180);
+ _DELTA_SAVE_TIMERS.set(targetRoom,t);
+}
+function loadDeltaCache(targetRoom){
+ if(!targetRoom)return;
+ try{
+  const raw=LS.getItem('aov_delta_'+targetRoom);
+  if(!raw)return;
+  const parsed=JSON.parse(raw);
+  if(!parsed||typeof parsed!=='object')return;
+  const delSet=getDeletedSet(targetRoom);
+  if(Array.isArray(parsed.del))parsed.del.forEach(id=>{if(id)delSet.add(String(id))});
+  const dMap=getDeltaMap(targetRoom);
+  if(Array.isArray(parsed.msgs)){
+   for(const m of parsed.msgs){
+    if(m?.id&&!delSet.has(m.id)&&!dMap.has(m.id)){
+     dMap.set(m.id,m);
+     if(m.mediaRef?.id)ensureDeltaMedia(targetRoom,m);
+    }
+   }
+  }
+  const savedSeq=Number(parsed.seq)||0;
+  if(savedSeq>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,savedSeq);
+ }catch{}
+}
 function findChatMsg(id,targetRoom=room){
  if(!id)return null;
  return G?.msgs?.find(x=>x.id===id)||DELTA_MSGS.get(targetRoom)?.get(id)||G?.moments?.find(x=>x.id===id)||PENDING_OUTBOX.find(x=>x.room===targetRoom&&x.msg?.id===id)?.msg||null;
@@ -1512,17 +1564,17 @@ async function ensureDeltaMedia(targetRoom,msg){
  }catch{}finally{MEDIA_INFLIGHT.delete(key)}
 }
 async function applyIncomingDelta(targetRoom,entry,notify=false){
- if(!entry||!entry.id||!entry.cipher)return false;
- const delSet=getDeletedSet(targetRoom);
- if(delSet.has(entry.id))return false;
+ if(!entry||!entry.id||!entry.cipher)return{added:false,ok:false,seq:Number(entry?.seq)||0};
  const seq=Number(entry.seq)||0;
- if(seq>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,seq);
+ const delSet=getDeletedSet(targetRoom);
+ if(delSet.has(entry.id))return{added:false,ok:true,seq};
  const dMap=getDeltaMap(targetRoom);
- if(dMap.has(entry.id))return false;
+ if(dMap.has(entry.id))return{added:false,ok:true,seq};
  const rkey=getRoomKey(targetRoom);
- if(!rkey||typeof decryptMessageDelta!=='function')return false;
- const dec=await decryptMessageDelta(entry.cipher,rkey);
- if(!dec||typeof dec!=='object')return false;
+ if(!rkey||typeof decryptMessageDelta!=='function')return{added:false,ok:false,seq};
+ let dec=null;
+ try{dec=await decryptMessageDelta(entry.cipher,rkey)}catch{dec=null}
+ if(!dec||typeof dec!=='object')return{added:false,ok:false,seq};
  const msg={...dec,id:entry.id,by:entry.by||dec.by,ts:Number(entry.ts)||dec.ts||Date.now(),seq};
  if(msg.mediaRef?.id){
   const cached=MEDIA_MEM_CACHE.get(msg.mediaRef.id);
@@ -1530,6 +1582,7 @@ async function applyIncomingDelta(targetRoom,entry,notify=false){
   else ensureDeltaMedia(targetRoom,msg);
  }
  dMap.set(msg.id,msg);
+ scheduleDeltaCacheSave(targetRoom);
  const hadOutbox=PENDING_OUTBOX.some(x=>x.room===targetRoom&&x.msg?.id===msg.id);
  if(hadOutbox){
   PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>!(x.room===targetRoom&&x.msg?.id===msg.id));
@@ -1542,47 +1595,80 @@ async function applyIncomingDelta(targetRoom,entry,notify=false){
   if(room===targetRoom){try{window.DUOVA_FEATS?.onNewMessage?.(msg,targetRoom)}catch{}}
   if(notify)maybeShowWebNotif(targetRoom,msg).catch(()=>{});
  }
- return true;
+ return{added:true,ok:true,seq};
 }
-async function syncDeltaMessages(targetRoom=room){
- if(!targetRoom||LOCKED||!navigator.onLine||DELTA_SYNC_BUSY.get(targetRoom))return;
+async function syncDeltaMessages(targetRoom=room,forceFromZero=false){
+ if(!targetRoom||LOCKED||!navigator.onLine)return;
+ if(DELTA_SYNC_BUSY.get(targetRoom)){DELTA_SYNC_PENDING.add(targetRoom);return}
  const rkey=getRoomKey(targetRoom);
  if(!rkey)return;
  DELTA_SYNC_BUSY.set(targetRoom,true);
  try{
-  const afterSeq=DELTA_SEQ.get(targetRoom)||0;
   const joinTok=await deriveJoinToken(rkey);
-  const res=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages?afterSeq='+encodeURIComponent(afterSeq)+'&limit=200',{
-   method:'GET',headers:authHeaders(joinTok)
-  });
-  if(room!==targetRoom)return;
-  let changed=false;
+  const fullCheck=forceFromZero||!DELTA_FULL_SYNCED.has(targetRoom);
+  let cursor=fullCheck?0:(DELTA_SEQ.get(targetRoom)||0);
+  let changed=false,anyLs=false,decryptFailed=false;
   const dMap=getDeltaMap(targetRoom);
   const delSet=getDeletedSet(targetRoom);
-  if(Array.isArray(res?.entries)){
-   for(const e of res.entries){
-    if(await applyIncomingDelta(targetRoom,e,false))changed=true;
+  let pages=0,hasMore=true,latestServerSeq=DELTA_SEQ.get(targetRoom)||0;
+  while(hasMore&&pages<12){
+   pages++;
+   const res=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages?afterSeq='+encodeURIComponent(cursor)+'&limit=200',{
+    method:'GET',headers:authHeaders(joinTok)
+   });
+   if(room!==targetRoom)return;
+   const entries=Array.isArray(res?.entries)?res.entries:[];
+   const deleted=Array.isArray(res?.deleted)?res.deleted:[];
+   let maxPageSeq=cursor;
+   let pageAllOk=true;
+   for(const e of entries){
+    const eSeq=Number(e?.seq)||0;
+    if(eSeq>maxPageSeq)maxPageSeq=eSeq;
+    const out=await applyIncomingDelta(targetRoom,e,false);
+    if(out.added)changed=true;
+    if(!out.ok){pageAllOk=false;decryptFailed=true}
    }
-  }
-  if(Array.isArray(res?.deleted)){
-   for(const d of res.deleted){
+   for(const d of deleted){
     if(!d?.id)continue;
     if(!delSet.has(d.id)){delSet.add(d.id);changed=true}
     if(dMap.delete(d.id))changed=true;
-    if(Number(d.seq)>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,Number(d.seq));
+    const dSeq=Number(d.seq)||0;
+    if(dSeq>maxPageSeq)maxPageSeq=dSeq;
+   }
+   const serverSeq=Number(res?.seq)||0;
+   if(serverSeq>latestServerSeq)latestServerSeq=serverSeq;
+   if(res?.lastSeen){mergeLastSeen(res.lastSeen,targetRoom);anyLs=true}
+   if(res?.readSeq&&mergeReadSeq(targetRoom,res.readSeq))changed=true;
+   hasMore=Boolean(res?.hasMore)&&maxPageSeq>cursor;
+   if(pageAllOk){
+    cursor=Math.max(cursor,maxPageSeq);
+    if(!hasMore&&!decryptFailed){
+     if(serverSeq>cursor)cursor=serverSeq;
+     if(cursor>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,cursor);
+     else if(fullCheck)DELTA_SEQ.set(targetRoom,cursor);
+     DELTA_FULL_SYNCED.add(targetRoom);
+    }else if(cursor>(DELTA_SEQ.get(targetRoom)||0)){
+     DELTA_SEQ.set(targetRoom,cursor);
+    }
+   }else{
+    hasMore=false;
    }
   }
-  if(Number(res?.seq)>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,Number(res.seq));
-  if(res?.lastSeen)mergeLastSeen(res.lastSeen,targetRoom);
-  if(seedLastSeenFromMsgs(G,targetRoom))updateHeader();
-  if(res?.readSeq&&mergeReadSeq(targetRoom,res.readSeq))changed=true;
+  if(seedLastSeenFromMsgs(G,targetRoom))anyLs=true;
+  if(changed)scheduleDeltaCacheSave(targetRoom);
   if(changed&&room===targetRoom){
    render();
-   if(VIEW==='chat'&&!document.hidden)sendReadReceipt(targetRoom,DELTA_SEQ.get(targetRoom)||0);
-  }else if(room===targetRoom&&res?.lastSeen){
+   if(VIEW==='chat'&&!document.hidden)sendReadReceipt(targetRoom,latestServerSeq||DELTA_SEQ.get(targetRoom)||0);
+  }else if(room===targetRoom&&anyLs){
    updateHeader();
   }
- }catch{}finally{DELTA_SYNC_BUSY.set(targetRoom,false)}
+ }catch{}finally{
+  DELTA_SYNC_BUSY.set(targetRoom,false);
+  if(DELTA_SYNC_PENDING.has(targetRoom)){
+   DELTA_SYNC_PENDING.delete(targetRoom);
+   if(room===targetRoom&&navigator.onLine&&!LOCKED)setTimeout(()=>syncDeltaMessages(targetRoom),80);
+  }
+ }
 }
 function compactForLs(snap){
  return {...snap,_compact:true,msgs:(snap.msgs||[]).slice(-60).map(m=>{const x={...m};delete x.img;delete x.video;delete x.audio;return x}),moments:(snap.moments||[]).slice(0,20).map(m=>{const x={...m};delete x.img;delete x.video;delete x.audio;return x})};
@@ -1740,6 +1826,8 @@ function forgetRoom(c){
  if(HOME_ORDER.includes(c))saveHomeOrder(HOME_ORDER.filter(x=>x!==c));
  delete ROOM_EXP[c];
  delRoomKey(c);
+ DELTA_MSGS.delete(c);DELTA_SEQ.delete(c);DELETED_MSG_IDS.delete(c);DELTA_FULL_SYNCED.delete(c);
+ try{LS.removeItem('aov_delta_'+c);LS.removeItem('aov_ls_'+c)}catch{}
  cacheDeleteRoom(c);
 }
 
@@ -2012,7 +2100,7 @@ function enter(c,g){
  LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;INV_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;VEL_SUBMITTING=false;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  const incomingShared=SHARED_MEDIA;SHARED_MEDIA=null;
  const incomingText=PENDING_QUICK_REPLY||SHARED_TEXT||'';PENDING_QUICK_REPLY='';SHARED_TEXT='';
- UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=incomingShared?{type:'img',src:incomingShared.src,once:false,cap:'',dur:0,fromCam:false}:null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_SEEN=loadLastSeenCache(c);seedLastSeenFromMsgs(G,c);LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
+ UNREAD_BELOW=0;LAST_MSG_COUNT=G.msgs.length;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=incomingShared?{type:'img',src:incomingShared.src,once:false,cap:'',dur:0,fromCam:false}:null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};loadDeltaCache(c);LAST_SEEN=loadLastSeenCache(c);seedLastSeenFromMsgs(G,c);LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
  const l=rooms();if(!l.includes(c))LS.setItem('aov_rooms',JSON.stringify([...l,c]));
  if(!G._compact)cacheSaveRoom(c,G).catch(()=>{});
  else cacheGetRoom(c).then(full=>{if(full&&!full._compact&&room===c)apply(full)});
@@ -2104,7 +2192,7 @@ async function syncRoom(targetRoom=room){
 function resyncActive(){
  if(!ready||LOCKED)return;
  if(room){
-  syncRoom(room);sendPresence(REC?'recording':'online');resyncSse();
+  syncDeltaMessages(room);syncRoom(room);sendPresence(REC?'recording':'online');resyncSse();
  }else if(name&&!ACCT){
   loadHome();
  }
@@ -2192,10 +2280,16 @@ async function subscribe(){
    return;
   }
   if(d.type==='msg:new'&&d.entry){
-   if(await applyIncomingDelta(targetRoom,d.entry,true)&&room===targetRoom){
+   const curSeq=DELTA_SEQ.get(targetRoom)||0;
+   const inSeq=Number(d.entry.seq)||0;
+   const res=await applyIncomingDelta(targetRoom,d.entry,true);
+   if(res.ok&&inSeq===curSeq+1)DELTA_SEQ.set(targetRoom,inSeq);
+   else if(inSeq>curSeq+1)syncDeltaMessages(targetRoom);
+   else if(!res.ok)syncDeltaMessages(targetRoom);
+   if(res.added&&room===targetRoom){
     if(d.entry.by&&d.entry.by!==me)mergeLastSeen({[d.entry.by]:Number(d.entry.ts)||Date.now()},targetRoom);
     render();
-    if(VIEW==='chat'&&!document.hidden&&d.entry.by&&d.entry.by!==me)sendReadReceipt(targetRoom,Number(d.entry.seq)||0);
+    if(VIEW==='chat'&&!document.hidden&&d.entry.by&&d.entry.by!==me)sendReadReceipt(targetRoom,Math.max(inSeq,DELTA_SEQ.get(targetRoom)||0));
    }
    return;
   }
@@ -2210,7 +2304,9 @@ async function subscribe(){
     delSet.add(d.id);
     const dMap=getDeltaMap(targetRoom);
     const removed=dMap.delete(d.id);
-    if(Number(d.seq)>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,Number(d.seq));
+    scheduleDeltaCacheSave(targetRoom);
+    if(Number(d.seq)===(DELTA_SEQ.get(targetRoom)||0)+1)DELTA_SEQ.set(targetRoom,Number(d.seq));
+    else if(Number(d.seq)>(DELTA_SEQ.get(targetRoom)||0)+1)syncDeltaMessages(targetRoom);
     if(removed&&room===targetRoom)render();
    }
    return;
@@ -2362,7 +2458,7 @@ async function subscribe(){
      if(closed||room!==targetRoom)return;
      if(!wasOpen){
       wsFailStreak++;
-      connectTransport(true);
+      setTimeout(()=>{if(!closed&&room===targetRoom)connectTransport(true)},60);
      }else{
       scheduleReconnect();
      }
@@ -2440,12 +2536,16 @@ async function subscribe(){
    setState(false,true,false);closeTransport();connectTransport();syncDeltaMessages(targetRoom);syncRoom(targetRoom);
   }
  },10000);
+ let _fbTick=0;
  fallbackTimer=setInterval(()=>{
   if(closed||room!==targetRoom||document.hidden||LOCKED||!navigator.onLine)return;
+  _fbTick++;
   const alive=(ws&&ws.readyState===1)||(es&&es.readyState===EventSource.OPEN);
   if(!sseOpen||!alive){
    syncDeltaMessages(targetRoom);
    syncRoom(targetRoom);
+  }else if(_fbTick%4===0){
+   syncDeltaMessages(targetRoom);
   }
  },4500);
  sendPresence('online');
@@ -2525,7 +2625,7 @@ async function sendOutboxItem(targetRoom,entry){
    let ack=null;
    if(WS_ACTIVE&&WS_SEND){
     ack=await new Promise(resolve=>{
-     const timer=setTimeout(()=>{WS_ACK_WAITERS.delete(m.id);resolve(null)},6500);
+     const timer=setTimeout(()=>{WS_ACK_WAITERS.delete(m.id);resolve(null)},3000);
      WS_ACK_WAITERS.set(m.id,{resolve,timer});
      const sent=WS_SEND({type:'msg:send',...payload});
      if(!sent){clearTimeout(timer);WS_ACK_WAITERS.delete(m.id);resolve(null)}
@@ -2539,11 +2639,14 @@ async function sendOutboxItem(targetRoom,entry){
    }
    if(ack?.ok){
     const seq=Number(ack.seq)||0;
-    if(seq>(DELTA_SEQ.get(targetRoom)||0))DELTA_SEQ.set(targetRoom,seq);
+    const curSeq=DELTA_SEQ.get(targetRoom)||0;
     const finalMsg={...m,...(entry._mediaRef?{mediaRef:entry._mediaRef}:{}),seq,ts:Number(ack.ts)||m.ts||Date.now()};
     getDeltaMap(targetRoom).set(finalMsg.id,finalMsg);
+    scheduleDeltaCacheSave(targetRoom);
     PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==m.id);
     outboxDelete(m.id).catch(()=>{});
+    if(seq===curSeq+1)DELTA_SEQ.set(targetRoom,seq);
+    else if(seq>curSeq+1)syncDeltaMessages(targetRoom);
     if(room===targetRoom)render();
     return true;
    }
@@ -4624,6 +4727,7 @@ const ACT={
   if(dm&&dm.by===me&&dm.k==='m'){
    getDeletedSet(targetRoom).add(id);
    getDeltaMap(targetRoom).delete(id);
+   scheduleDeltaCacheSave(targetRoom);
    render();
    if(WS_ACTIVE&&WS_SEND&&WS_SEND({type:'msg:del',id}))return true;
    try{
