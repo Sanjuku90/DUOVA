@@ -2870,8 +2870,11 @@ export function attachWebSocketServer(httpServer) {
       return denyWsUpgrade(socket, '401 Unauthorized');
     }
     const state = rooms.get(code);
-    if (!state || isRoomExpired(code)) {
-      if (state && isRoomExpired(code)) expireRoom(code);
+    if (!state) {
+      return denyWsUpgrade(socket, deletedRooms.has(code) ? '410 Gone' : '404 Not Found');
+    }
+    if (isRoomExpired(code)) {
+      expireRoom(code);
       return denyWsUpgrade(socket, '410 Gone');
     }
     const ip = getClientIp(req);
@@ -2943,8 +2946,19 @@ export function attachWebSocketServer(httpServer) {
         return;
       }
 
-      if (!rooms.has(code) || isRoomExpired(code)) {
-        sendSafe(ws, { type: 'deleted' });
+      if (!rooms.has(code)) {
+        if (deletedRooms.has(code)) {
+          sendSafe(ws, { type: 'deleted' });
+          try { ws.close(4010, 'room_gone'); } catch {}
+        } else {
+          sendSafe(ws, { type: 'room_missing' });
+          try { ws.close(4004, 'room_missing'); } catch {}
+        }
+        return;
+      }
+      if (isRoomExpired(code)) {
+        expireRoom(code);
+        sendSafe(ws, { type: 'deleted', reason: 'expired' });
         try { ws.close(4010, 'room_gone'); } catch {}
         return;
       }

@@ -1418,7 +1418,7 @@ async function api(url,opts){
   }
   return data;
  }catch(e){
-  const isNetRetryable=!_retried&&!e?.status&&e?.name!=='AbortError'&&!PAGE_UNLOADING&&!document.hidden&&navigator.onLine!==false&&(method==='GET'||cleanUrl==='/api/rooms/restore'||cleanUrl.endsWith('/sse-token'));
+  const isNetRetryable=!_retried&&!e?.status&&e?.name!=='AbortError'&&!PAGE_UNLOADING&&!document.hidden&&navigator.onLine!==false&&(method==='GET'||cleanUrl==='/api/rooms/restore'||cleanUrl.endsWith('/sse-token')||(method==='POST'&&cleanUrl.endsWith('/messages')));
   if(isNetRetryable){
    if(timer)clearTimeout(timer);
    await new Promise(r=>setTimeout(r,350));
@@ -1599,12 +1599,23 @@ async function uploadEncryptedMedia(targetRoom,dataUrl,kind){
  const mid='m_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
  const enc=await encryptMediaBlob(dataUrl,rkey);
  const joinTok=await deriveJoinToken(rkey);
- await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/media',{
-  method:'POST',
-  headers:authHeaders(joinTok),
-  body:JSON.stringify({id:mid,mime:enc.mime,iv:enc.iv,ct:enc.ct,kind})
- });
- await mediaCachePut(mid,dataUrl);
+ async function uploadMediaPost(joinTok){
+  return api('/api/rooms/'+encodeURIComponent(targetRoom)+'/media',{
+   method:'POST',
+   headers:authHeaders(joinTok),
+   body:JSON.stringify({id:mid,mime:enc.mime,iv:enc.iv,ct:enc.ct,kind})
+  });
+ }
+ try{
+  await uploadMediaPost(joinTok);
+ }catch(err){
+  if(err?.status===404&&await restoreRoomIfMissing(targetRoom)){
+   await uploadMediaPost(joinTok);
+  }else{
+   throw err;
+  }
+ }
+ mediaCachePut(mid,dataUrl).catch(()=>{});
  return mid;
 }
 function attachHydratedMedia(msg,ref,dataUrl){
@@ -2276,7 +2287,7 @@ function enter(c,g){
  }
 }
 window.addEventListener('popstate',()=>{if(room&&!history.state?.duovaRoom)detach(true)});
-let resyncSse=()=>{},forceSseReconnect=()=>{};
+let resyncSse=()=>{},forceSseReconnect=()=>{},recycleSse=()=>{};
 const SSE_DIAG={sseOpen:false,reconnects:0,handoffs:0,lastPingAt:0,reconnecting:false,restored:false};
 let _secMod=null,_secModP=null,_accMod=null,_accModP=null;
 function loadSecMod(){
@@ -2300,7 +2311,31 @@ function syncNetStrip(){
  el.innerHTML='<div class="net-strip-wrap"><button type="button" class="net-pill" data-a="retrysse" role="status" aria-live="polite"><span class="net-spin" aria-hidden="true"></span><span>Reconnexion…</span><span class="net-pill-act">Réessayer</span></button></div>';
 }
 let SYNC_BUSY=false,SYNC_BUSY_AT=0;
+const _RESTORE_INFLIGHT=new Map();
 const _KEY_ERR_TOASTED=new Set();
+async function restoreRoomIfMissing(targetRoom){
+ if(!targetRoom||LOCKED||!navigator.onLine)return null;
+ const rkey=getRoomKey(targetRoom);
+ if(!rkey)return null;
+ if(_RESTORE_INFLIGHT.has(targetRoom))return _RESTORE_INFLIGHT.get(targetRoom);
+ const p=(async()=>{
+  try{
+   const local=(room===targetRoom&&G&&!G._compact)?G:(HOME?.[targetRoom]&&!HOME[targetRoom]._compact?HOME[targetRoom]:await cacheGetRoom(targetRoom));
+   if(!local||local._compact)return null;
+   const rs=await S.restore(targetRoom,local);
+   if(rs&&room===targetRoom)apply(rs);
+   else if(rs&&HOME)HOME[targetRoom]=rs;
+   return rs||null;
+  }catch(e){
+   if(e?.deleted&&room===targetRoom)gone(targetRoom,Boolean(e.expired));
+   return null;
+  }finally{
+   _RESTORE_INFLIGHT.delete(targetRoom);
+  }
+ })();
+ _RESTORE_INFLIGHT.set(targetRoom,p);
+ return p;
+}
 async function syncRoom(targetRoom=room){
  if(!targetRoom||room!==targetRoom||LOCKED||!navigator.onLine)return;
  if(SYNC_BUSY&&Date.now()-SYNC_BUSY_AT<8000)return;
@@ -2314,12 +2349,10 @@ async function syncRoom(targetRoom=room){
    return;
   }
   if(!s){
-   const local=(G&&!G._compact)?G:(await cacheGetRoom(targetRoom));
-   if(local&&!local._compact&&getRoomKey(targetRoom)){
-    const rs=await S.restore(targetRoom,local).catch(e=>{if(e.deleted)throw e;return null});
-    if(room===targetRoom&&rs)apply(rs);
-   }else if(!local){
-    gone(targetRoom);
+   const rs=await restoreRoomIfMissing(targetRoom);
+   if(!rs){
+    const local=(G&&!G._compact)?G:(await cacheGetRoom(targetRoom));
+    if(!local&&room===targetRoom)gone(targetRoom);
    }
    return;
   }
@@ -2337,7 +2370,7 @@ async function syncRoom(targetRoom=room){
 function resyncActive(){
  if(!ready||LOCKED)return;
  if(room){
-  syncDeltaMessages(room);syncRoom(room);sendPresence(REC?'recording':'online');resyncSse();
+  syncDeltaMessages(room);syncRoom(room);sendPresence(REC?'recording':'online');resyncSse();flushFailedOutbox(room);
  }else if(name&&!ACCT){
   loadHome();
  }
@@ -2349,7 +2382,7 @@ function scheduleResync(delayMs=180){
 async function subscribe(){
  stop();
  clearInterval(PRES_INT);
- resyncSse=()=>{};forceSseReconnect=()=>{};
+ resyncSse=()=>{};forceSseReconnect=()=>{};recycleSse=()=>{};
  WS_SEND=null;WS_ACTIVE=false;
  const targetRoom=room;
  let es=null,ws=null,closed=false,sseOpen=false,connecting=false,backoff=400,lastSseAt=Date.now(),hasOpened=false;
@@ -2466,6 +2499,7 @@ async function subscribe(){
    closeTransport();stop();render();return;
   }
   if(d.type==='deleted')gone(targetRoom,d.reason==='expired');
+  else if(d.type==='room_missing'){syncRoom(targetRoom);recycleSse();}
   else if(d.type==='expiration'&&d.expiration){
    saveRoomExp(targetRoom,d.expiration);
    if(room===targetRoom)render();
@@ -2587,7 +2621,7 @@ async function subscribe(){
      clearInterval(wsPingTimer);
      wsPingTimer=setInterval(()=>{
       if(ws&&ws.readyState===1)try{ws.send('{"type":"ping"}')}catch{}
-     },18000);
+     },12000);
      syncDeltaMessages(targetRoom);
      syncRoom(targetRoom);
      flushFailedOutbox(targetRoom);
@@ -2621,7 +2655,7 @@ async function subscribe(){
   }catch(err){
    if(closed||room!==targetRoom)return;
    if(err?.status===410||err?.data?.deleted){gone(targetRoom,Boolean(err?.data?.expired));return}
-   if(err?.status===404){await syncRoom(targetRoom);scheduleReconnect(1600);return}
+   if(err?.status===404){await syncRoom(targetRoom);scheduleReconnect(500);return}
    if(err?.status===401){scheduleReconnect(1500);return}
    window.DUOVA_TELEMETRY?.track('sse_connect_fail',{status:err?.status||0},'system','warn');
    scheduleReconnect(err?.status===403?8000:backoff);
@@ -2648,14 +2682,22 @@ async function subscribe(){
  resyncSse=()=>{
   if(closed||room!==targetRoom||LOCKED||!navigator.onLine)return;
   const alive=(ws&&ws.readyState===1)||(es&&es.readyState===EventSource.OPEN);
-  if(!alive||Date.now()-lastSseAt>38000){
-   backoff=600;wsFailStreak=0;
+  if(!alive||Date.now()-lastSseAt>24000){
+   backoff=400;wsFailStreak=0;
+   closeTransport();
    connectTransport();
   }
  };
+ recycleSse=()=>{
+  if(closed||room!==targetRoom||LOCKED||!navigator.onLine||connecting)return;
+  backoff=400;wsFailStreak=0;
+  setState(false,hasOpened,false);
+  closeTransport();
+  connectTransport();
+ };
  forceSseReconnect=()=>{
   if(closed||room!==targetRoom||LOCKED)return;
-  backoff=600;wsFailStreak=0;
+  backoff=400;wsFailStreak=0;
   SSE_DIAG.handoffs++;
   setState(false,navigator.onLine,true);
   closeTransport();
@@ -2664,7 +2706,7 @@ async function subscribe(){
   syncRoom(targetRoom);
  };
  stop=()=>{
-  closed=true;resyncSse=()=>{};forceSseReconnect=()=>{};
+  closed=true;resyncSse=()=>{};forceSseReconnect=()=>{};recycleSse=()=>{};
   connObj?.removeEventListener?.('change',onConnChange);
   clearNetTimers();
   clearTimeout(reconnTimer);reconnTimer=null;
@@ -2682,10 +2724,10 @@ async function subscribe(){
   const alive=(ws&&ws.readyState===1)||(es&&es.readyState===EventSource.OPEN);
   if(!alive&&!reconnTimer&&!connecting){
    connectTransport();
-  }else if(alive&&Date.now()-lastSseAt>45000&&!connecting){
+  }else if(alive&&Date.now()-lastSseAt>28000&&!connecting){
    setState(false,true,false);closeTransport();connectTransport();syncDeltaMessages(targetRoom);syncRoom(targetRoom);
   }
- },10000);
+ },8000);
  let _fbTick=0;
  fallbackTimer=setInterval(()=>{
   if(closed||room!==targetRoom||document.hidden||LOCKED||!navigator.onLine)return;
@@ -2740,14 +2782,53 @@ function sk(g){
 }
 const makeMsgId=()=>Math.random().toString(36).slice(2,9);
 const post=(g,m)=>{if(m.id){const ex=g.msgs.find(x=>x.id===m.id);if(ex)return ex}const msg={ts:Date.now(),...m,id:m.id||makeMsgId()};g.msgs.push(msg);if(g.msgs.length>400)g.msgs.splice(0,g.msgs.length-400);return msg};
+const _OUTBOX_RETRY_TIMERS=new Map();
+function scheduleOutboxRetry(targetRoom,entry){
+ if(!targetRoom||!entry||!entry.msg?.id||!navigator.onLine)return;
+ const attempts=Number(entry._autoRetries)||0;
+ if(attempts>=3)return;
+ const id=entry.msg.id;
+ if(_OUTBOX_RETRY_TIMERS.has(id))return;
+ const delay=[1500,4000,8000][attempts]||8000;
+ entry._autoRetries=attempts+1;
+ const t=setTimeout(()=>{
+  _OUTBOX_RETRY_TIMERS.delete(id);
+  if(!navigator.onLine)return;
+  const live=PENDING_OUTBOX.find(x=>x.room===targetRoom&&x.msg?.id===id);
+  if(live&&live._failed&&!live._inFlight)sendOutboxItem(targetRoom,live);
+ },delay);
+ _OUTBOX_RETRY_TIMERS.set(id,t);
+}
 async function sendOutboxItem(targetRoom,entry){
- if(!entry||!targetRoom)return false;
- entry._failed=false;entry._sending=true;
- await outboxPut(entry).catch(()=>{});
- if(room===targetRoom)render();
+ if(!entry||!targetRoom||entry._inFlight)return false;
+ const wasFailed=Boolean(entry._failed);
+ entry._failed=false;entry._sending=true;entry._inFlight=true;
+ // Persist asynchronously so IndexedDB stalls on iOS Safari never block message dispatch.
+ outboxPut(entry).catch(()=>{});
+ if(wasFailed&&room===targetRoom)render();
  const m=entry.msg||{};
  const rkey=getRoomKey(targetRoom);
  const canDelta=Boolean(m.k==='m'&&!m.once&&rkey&&window.crypto?.subtle&&typeof encryptMessageDelta==='function');
+ const finishOk=(seq,ts,payload,useCloudMirror=true)=>{
+  const prevTimer=_OUTBOX_RETRY_TIMERS.get(m.id);
+  if(prevTimer){clearTimeout(prevTimer);_OUTBOX_RETRY_TIMERS.delete(m.id)}
+  entry._sending=false;entry._failed=false;entry._inFlight=false;entry._autoRetries=0;
+  const curSeq=DELTA_SEQ.get(targetRoom)||0;
+  const finalMsg={...m,...(entry._mediaRef?{mediaRef:entry._mediaRef}:{}),seq,ts:Number(ts)||m.ts||Date.now()};
+  getDeltaMap(targetRoom).set(finalMsg.id,finalMsg);
+  scheduleDeltaCacheSave(targetRoom);
+  PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==m.id);
+  outboxDelete(m.id).catch(()=>{});
+  if(seq>0){
+   if(seq===curSeq+1)DELTA_SEQ.set(targetRoom,seq);
+   else if(seq>curSeq+1)syncDeltaMessages(targetRoom);
+  }
+  if(useCloudMirror&&payload&&window.DUOVA_CLOUD?.getState?.().signedIn){
+   deriveJoinToken(rkey).then(jt=>window.DUOVA_CLOUD.pushMessage(targetRoom,jt,payload,seq,me)).catch(()=>{});
+  }
+  if(room===targetRoom)render();
+  return true;
+ };
  if(canDelta){
   try{
    const wireMsg={...m};
@@ -2764,7 +2845,7 @@ async function sendOutboxItem(targetRoom,entry){
      const mid=await uploadEncryptedMedia(targetRoom,m.audio,'audio');
      entry._mediaRef={id:mid,kind:'audio',dur:m.dur||0};mediaIds.push(mid);
     }
-    if(entry._mediaRef){entry._mediaIds=mediaIds;await outboxPut(entry).catch(()=>{})}
+    if(entry._mediaRef){entry._mediaIds=mediaIds;outboxPut(entry).catch(()=>{})}
    }
    if(entry._mediaRef){
     wireMsg.mediaRef=entry._mediaRef;
@@ -2772,41 +2853,82 @@ async function sendOutboxItem(targetRoom,entry){
    }
    const cipher=await encryptMessageDelta(wireMsg,rkey);
    const payload={id:m.id,ts:m.ts||Date.now(),cipher,mediaIds,kind:mediaKind};
+   const sendHttp=async()=>{
+    const joinTok=await deriveJoinToken(rkey);
+    try{
+     return await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages',{
+      method:'POST',timeoutMs:8000,headers:authHeaders(joinTok),body:JSON.stringify(payload)
+     });
+    }catch(httpErr){
+     if(httpErr?.status===404){
+      const restored=await restoreRoomIfMissing(targetRoom);
+      if(restored){
+       return await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages',{
+        method:'POST',timeoutMs:8000,headers:authHeaders(joinTok),body:JSON.stringify(payload)
+       });
+      }
+     }
+     throw httpErr;
+    }
+   };
    let ack=null;
    if(WS_ACTIVE&&WS_SEND){
-    ack=await new Promise(resolve=>{
-     const timer=setTimeout(()=>{WS_ACK_WAITERS.delete(m.id);resolve(null)},4000);
-     WS_ACK_WAITERS.set(m.id,{resolve,timer});
+    let wsDone=false;
+    const wsAckPromise=new Promise(resolve=>{
+     const timer=setTimeout(()=>{WS_ACK_WAITERS.delete(m.id);if(!wsDone){wsDone=true;resolve({__wsTimeout:true})}},6000);
+     WS_ACK_WAITERS.set(m.id,{
+      resolve:val=>{if(!wsDone){wsDone=true;resolve(val)}},
+      timer
+     });
      const sent=WS_SEND({type:'msg:send',...payload});
-     if(!sent){clearTimeout(timer);WS_ACK_WAITERS.delete(m.id);resolve(null)}
+     if(!sent){clearTimeout(timer);WS_ACK_WAITERS.delete(m.id);wsDone=true;resolve(null)}
     });
-    if(ack&&!ack.ok)ack=null;
+    const earlyResult=await Promise.race([
+     wsAckPromise,
+     new Promise(resolve=>setTimeout(()=>resolve({__wsSlow:true}),1000))
+    ]);
+    if(earlyResult?.ok){
+     ack=earlyResult;
+    }else if(earlyResult?.__wsSlow){
+     // WS did not ack within 1s: race HTTP POST in parallel so half-open sockets never stall sending.
+     const httpPromise=sendHttp().then(r=>({src:'http',res:r})).catch(err=>({src:'http',err}));
+     const raceRes=await Promise.race([
+      wsAckPromise.then(r=>({src:'ws',res:r})),
+      httpPromise
+     ]);
+     if(raceRes.src==='ws'&&raceRes.res?.ok){
+      ack=raceRes.res;
+     }else if(raceRes.src==='http'&&raceRes.res?.ok){
+      ack=raceRes.res;
+      if(!wsDone){
+       const w=WS_ACK_WAITERS.get(m.id);
+       if(w){clearTimeout(w.timer);WS_ACK_WAITERS.delete(m.id)}
+       if(room===targetRoom)recycleSse();
+      }
+     }else if(raceRes.src==='ws'){
+      const httpFinal=await httpPromise;
+      if(httpFinal.res?.ok)ack=httpFinal.res;
+      else if(httpFinal.err)throw httpFinal.err;
+     }else{
+      const wsFinal=await wsAckPromise;
+      if(wsFinal?.ok)ack=wsFinal;
+      else if(raceRes.err)throw raceRes.err;
+     }
+    }
    }
    if(!ack){
-    const joinTok=await deriveJoinToken(rkey);
-    ack=await api('/api/rooms/'+encodeURIComponent(targetRoom)+'/messages',{
-     method:'POST',headers:authHeaders(joinTok),body:JSON.stringify(payload)
-    });
+    ack=await sendHttp();
    }
    if(ack?.ok){
-    const seq=Number(ack.seq)||0;
-    const curSeq=DELTA_SEQ.get(targetRoom)||0;
-    const finalMsg={...m,...(entry._mediaRef?{mediaRef:entry._mediaRef}:{}),seq,ts:Number(ack.ts)||m.ts||Date.now()};
-    getDeltaMap(targetRoom).set(finalMsg.id,finalMsg);
-    scheduleDeltaCacheSave(targetRoom);
-    PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==m.id);
-    outboxDelete(m.id).catch(()=>{});
-    if(seq===curSeq+1)DELTA_SEQ.set(targetRoom,seq);
-    else if(seq>curSeq+1)syncDeltaMessages(targetRoom);
-    if(window.DUOVA_CLOUD?.getState?.().signedIn){
-     deriveJoinToken(rkey).then(jt=>window.DUOVA_CLOUD.pushMessage(targetRoom,jt,payload,seq,me)).catch(()=>{});
-    }
-    if(room===targetRoom)render();
-    return true;
+    return finishOk(Number(ack.seq)||0,ack.ts,payload,true);
    }
   }catch(err){
-   if(err?.status===410||err?.data?.deleted){gone(targetRoom,Boolean(err?.data?.expired));return false}
-   if(window.DUOVA_CLOUD?.getState?.().signedIn&&(!err?.status||err.status>=500)){
+   if(err?.status===410||err?.data?.deleted){
+    entry._sending=false;entry._inFlight=false;
+    gone(targetRoom,Boolean(err?.data?.expired));
+    return false;
+   }
+   if(window.DUOVA_CLOUD?.getState?.().signedIn&&(!err?.status||err.status>=500||err.status===404)){
     try{
      const jt=await deriveJoinToken(rkey);
      const wireMsg={...m};
@@ -2815,19 +2937,14 @@ async function sendOutboxItem(targetRoom,entry){
      const payload={id:m.id,ts:m.ts||Date.now(),cipher,kind:m.video?'video':m.img?'img':m.audio?'audio':'m'};
      const okCloud=await window.DUOVA_CLOUD.pushMessage(targetRoom,jt,payload,0,me);
      if(okCloud){
-      const finalMsg={...m,...(entry._mediaRef?{mediaRef:entry._mediaRef}:{}),seq:0,ts:payload.ts};
-      getDeltaMap(targetRoom).set(finalMsg.id,finalMsg);
-      scheduleDeltaCacheSave(targetRoom);
-      PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==m.id);
-      outboxDelete(m.id).catch(()=>{});
-      if(room===targetRoom)render();
-      return true;
+      return finishOk(0,payload.ts,null,false);
      }
     }catch{}
    }
   }
-  entry._sending=false;entry._failed=true;
+  entry._sending=false;entry._failed=true;entry._inFlight=false;
   outboxPut(entry).catch(()=>{});
+  scheduleOutboxRetry(targetRoom,entry);
   if(room===targetRoom)render();
   return false;
  }
@@ -2840,19 +2957,21 @@ async function sendOutboxItem(targetRoom,entry){
   },targetRoom,'','',true);
  }catch{}
  if(r){
+  entry._sending=false;entry._failed=false;entry._inFlight=false;entry._autoRetries=0;
   PENDING_OUTBOX=PENDING_OUTBOX.filter(x=>x.msg.id!==entry.msg.id);
   outboxDelete(entry.msg.id).catch(()=>{});
   if(room===targetRoom)render();
   return true;
  }
- entry._sending=false;entry._failed=true;
+ entry._sending=false;entry._failed=true;entry._inFlight=false;
  outboxPut(entry).catch(()=>{});
+ scheduleOutboxRetry(targetRoom,entry);
  if(room===targetRoom)render();
  return false;
 }
 function flushFailedOutbox(targetRoom=room){
  if(!targetRoom||!navigator.onLine)return;
- const failed=PENDING_OUTBOX.filter(x=>x.room===targetRoom&&x._failed&&!x._sending);
+ const failed=PENDING_OUTBOX.filter(x=>x.room===targetRoom&&x._failed&&!x._inFlight);
  if(!failed.length)return;
  failed.forEach(entry=>{sendOutboxItem(targetRoom,entry)});
 }
