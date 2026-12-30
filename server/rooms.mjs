@@ -7,11 +7,13 @@ import {
   appendDeltaMessage,
   deleteDeltaMessage,
   getDeltaMessages,
+  getRoomLastSeen,
   getRoomMsgSeq,
   getRoomReadSeq,
   markDeltaRead,
   persistMessageLogs,
   purgeRoomMessages,
+  recordRoomLastSeen,
   registerMessageRoutes,
 } from './messages.mjs';
 export { persistMessageLogs };
@@ -74,17 +76,27 @@ export const lastTouchSave = new Map();
 
 export function recordLastSeen(code, pid, ts = Date.now()) {
   if (!code || !pid) return;
+  const safeTs = Number.isFinite(Number(ts)) && Number(ts) > 0 ? Math.floor(Number(ts)) : Date.now();
   let map = lastSeenState.get(code);
   if (!map) {
     map = {};
     lastSeenState.set(code, map);
   }
-  map[pid] = ts;
+  if (safeTs > (Number(map[pid]) || 0)) {
+    map[pid] = safeTs;
+  }
+  recordRoomLastSeen(code, pid, safeTs);
 }
 
 export function getLastSeenMap(code) {
-  const map = lastSeenState.get(code);
-  return map ? { ...map } : {};
+  const persisted = getRoomLastSeen(code);
+  const mem = lastSeenState.get(code) || {};
+  const merged = { ...persisted };
+  for (const [pid, ts] of Object.entries(mem)) {
+    const n = Number(ts) || 0;
+    if (n > (Number(merged[pid]) || 0)) merged[pid] = n;
+  }
+  return merged;
 }
 
 const ROOM_CODE_RE = /^[A-Z0-9]{5}$/;
@@ -1680,6 +1692,9 @@ export function registerRoomRoutes(app) {
     if (!isMem && !isJoinAuthorized(code, state, creds)) {
       return res.status(403).json({ error: 'Lien secret requis pour accéder à ce duo.' });
     }
+    if (isMem && creds?.pid) {
+      recordLastSeen(code, creds.pid, Date.now());
+    }
     const auth = roomAuth.get(code);
     const cap = normalizeMaxPlayers(state.maxPlayers, 2);
     const needsCodeWrap = Boolean(isMem && auth?.joinHash && !auth?.codeWrap && (state.players?.length || 0) < cap);
@@ -2253,10 +2268,10 @@ export function registerRoomRoutes(app) {
     res.flushHeaders?.();
     res.write('retry: 30000\nevent: ping\ndata: {}\n\n');
 
-    const snapshot = presenceState.get(code);
-    if (snapshot) {
-      res.write(`data: ${JSON.stringify({ type: 'presence_snapshot', map: snapshot })}\n\n`);
-    }
+    if (entry.pid) recordLastSeen(code, entry.pid, Date.now());
+    const freshSnap = getFreshPresence(code);
+    const lastSeenSnap = getLastSeenMap(code);
+    res.write(`data: ${JSON.stringify({ type: 'presence_snapshot', map: freshSnap, lastSeen: lastSeenSnap })}\n\n`);
 
     let subs = listeners.get(code);
     if (!subs) {
@@ -2788,6 +2803,7 @@ export function registerRoomRoutes(app) {
     expireRoom,
     isMemberAuthorized,
     touchRoomActivity,
+    recordLastSeen,
     broadcast,
     notifyDeltaPush,
   });

@@ -60,7 +60,7 @@ function loadLog(code) {
   const existing = msgLogs.get(c);
   if (existing) return existing;
 
-  const store = { seq: 0, entries: [], deleted: [], byId: new Map(), readSeq: {} };
+  const store = { seq: 0, entries: [], deleted: [], byId: new Map(), readSeq: {}, lastSeen: {} };
   const fp = safeLogPath(c);
   if (fp && fs.existsSync(fp)) {
     try {
@@ -74,12 +74,24 @@ function loadLog(code) {
             }
           }
         }
+        if (raw.lastSeen && typeof raw.lastSeen === 'object' && !Array.isArray(raw.lastSeen)) {
+          for (const [pid, val] of Object.entries(raw.lastSeen)) {
+            const n = Number(val);
+            if (ID_RE.test(pid) && Number.isFinite(n) && n > 0) {
+              store.lastSeen[pid] = Math.floor(n);
+            }
+          }
+        }
         if (Array.isArray(raw.entries)) {
           for (const e of raw.entries) {
             if (!e || typeof e !== 'object' || !ID_RE.test(String(e.id || ''))) continue;
             store.entries.push(e);
             store.byId.set(e.id, e);
             if (Number.isInteger(e.seq) && e.seq > store.seq) store.seq = e.seq;
+            if (e.by && ID_RE.test(String(e.by)) && Number.isFinite(Number(e.ts)) && Number(e.ts) > 0) {
+              const t = Math.floor(Number(e.ts));
+              if (t > (store.lastSeen[e.by] || 0)) store.lastSeen[e.by] = t;
+            }
           }
         }
         if (Array.isArray(raw.deleted)) {
@@ -114,6 +126,7 @@ async function flushLogAsync(code) {
       const payload = JSON.stringify({
         seq: store.seq,
         readSeq: store.readSeq || {},
+        lastSeen: store.lastSeen || {},
         entries: store.entries,
         deleted: store.deleted,
       });
@@ -166,7 +179,7 @@ export function persistMessageLogs() {
       const tmp = `${fp}.${process.pid}.tmp`;
       fs.writeFileSync(
         tmp,
-        JSON.stringify({ seq: store.seq, readSeq: store.readSeq || {}, entries: store.entries, deleted: store.deleted }),
+        JSON.stringify({ seq: store.seq, readSeq: store.readSeq || {}, lastSeen: store.lastSeen || {}, entries: store.entries, deleted: store.deleted }),
         { mode: 0o600 }
       );
       fs.renameSync(tmp, fp);
@@ -242,6 +255,8 @@ export function appendDeltaMessage({ code, pid, id, ts, cipher, mediaIds, kind }
 
   store.entries.push(entry);
   store.byId.set(entry.id, entry);
+  if (!store.lastSeen) store.lastSeen = {};
+  if (safeTs > (store.lastSeen[cleanPid] || 0)) store.lastSeen[cleanPid] = safeTs;
   if (store.entries.length > MAX_DELTA_ENTRIES) {
     const removed = store.entries.splice(0, store.entries.length - MAX_DELTA_ENTRIES);
     for (const r of removed) {
@@ -307,6 +322,7 @@ export function getDeltaMessages(code, afterSeq = 0, limit = 150) {
   return {
     seq: store.seq,
     readSeq: { ...(store.readSeq || {}) },
+    lastSeen: { ...(store.lastSeen || {}) },
     entries,
     deleted,
   };
@@ -320,6 +336,28 @@ export function getRoomMsgSeq(code) {
 export function getRoomReadSeq(code) {
   const c = String(code || '').toUpperCase();
   return { ...(loadLog(c).readSeq || {}) };
+}
+
+export function getRoomLastSeen(code) {
+  const c = String(code || '').toUpperCase();
+  return { ...(loadLog(c).lastSeen || {}) };
+}
+
+export function recordRoomLastSeen(code, pid, ts = Date.now()) {
+  const c = String(code || '').toUpperCase();
+  const cleanPid = String(pid || '').trim();
+  const safeTs = Number.isFinite(Number(ts)) && Number(ts) > 0 ? Math.floor(Number(ts)) : Date.now();
+  if (!ROOM_CODE_RE.test(c) || !ID_RE.test(cleanPid)) return;
+  const store = loadLog(c);
+  if (!store.lastSeen) store.lastSeen = {};
+  const prev = Number(store.lastSeen[cleanPid]) || 0;
+  if (safeTs <= prev) return;
+  store.lastSeen[cleanPid] = safeTs;
+  store._dirty = true;
+  // Throttle disk writes for frequent presence heartbeats (only save if >= 15s newer or first time)
+  if (!prev || safeTs - prev >= 15000) {
+    scheduleLogSave(c);
+  }
 }
 
 export function markDeltaRead({ code, pid, seq }) {
@@ -337,6 +375,9 @@ export function markDeltaRead({ code, pid, seq }) {
     return { ok: true, pid: cleanPid, seq: prev, changed: false };
   }
   store.readSeq[cleanPid] = safeSeq;
+  if (!store.lastSeen) store.lastSeen = {};
+  const now = Date.now();
+  if (now > (store.lastSeen[cleanPid] || 0)) store.lastSeen[cleanPid] = now;
   store._dirty = true;
   scheduleLogSave(c);
   return { ok: true, pid: cleanPid, seq: safeSeq, changed: true };
@@ -444,6 +485,7 @@ export function registerMessageRoutes(app, roomsStore) {
     if (result.error) {
       return res.status(400).json({ error: result.error });
     }
+    roomsStore.recordLastSeen?.(code, creds.pid, Date.now());
     roomsStore.touchRoomActivity?.(code, { save: false, async: true });
     if (!result.duplicate) {
       roomsStore.broadcast(code, { type: 'msg:new', entry: result.entry }, creds.pid);
@@ -482,6 +524,7 @@ export function registerMessageRoutes(app, roomsStore) {
     if (result.error) {
       return res.status(400).json({ error: result.error });
     }
+    roomsStore.recordLastSeen?.(code, creds.pid, Date.now());
     if (result.changed) {
       roomsStore.broadcast(code, { type: 'msg:read', pid: result.pid, seq: result.seq }, creds.pid);
     }
@@ -502,6 +545,7 @@ export function registerMessageRoutes(app, roomsStore) {
     if (result.error) {
       return res.status(result.status || 400).json({ error: result.error });
     }
+    roomsStore.recordLastSeen?.(code, auth.creds.pid, Date.now());
     roomsStore.touchRoomActivity?.(code, { save: false, async: true });
     return res.status(201).json({ ok: true, id: result.id, sizeBytes: result.sizeBytes });
   });

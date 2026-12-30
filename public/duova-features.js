@@ -88,7 +88,7 @@
   const wfPeaks = new Map();
   const wfPending = new Set();
   const RESUME_KEY = 'aov_aud_resume';
-  const WF_BARS = 24;
+  const WF_BARS = 34;
 
   function fallbackPeaks(id) {
     let seed = 0;
@@ -96,8 +96,12 @@
     for (let i = 0; i < s.length; i++) seed = (seed * 31 + s.charCodeAt(i)) % 997;
     const arr = [];
     for (let i = 0; i < WF_BARS; i++) {
-      const v = (seed * (i + 3) + i * 19) % 100;
-      arr.push(0.24 + (v / 100) * 0.72);
+      const t = i / (WF_BARS - 1);
+      const env = Math.sin(t * Math.PI) * 0.65 + 0.35;
+      const pulse = Math.abs(Math.sin((i + (seed % 7)) * 0.78)) * 0.55 + Math.abs(Math.cos((i * 1.37 + seed) * 0.52)) * 0.45;
+      const jitter = ((seed * (i + 3) + i * 19) % 100) / 100;
+      const v = (pulse * 0.68 + jitter * 0.32) * env;
+      arr.push(Math.max(0.18, Math.min(1, 0.16 + v * 0.88)));
     }
     return arr;
   }
@@ -190,9 +194,9 @@
     const effRatio = ratio > 0 ? ratio : (res && res.d > 0 ? Math.min(1, res.t / res.d) : 0);
     let out = '';
     for (let i = 0; i < peaks.length; i++) {
-      const h = Math.round(peaks[i] * 92);
+      const h = Math.round(peaks[i] * 100);
       const on = effRatio > 0 && (i + 0.5) / peaks.length <= effRatio ? ' on' : '';
-      out += `<span class="wbar${on}" style="height:${Math.max(18, h)}%"></span>`;
+      out += `<span class="wbar${on}" style="height:${Math.max(16, h)}%"></span>`;
     }
     return out;
   }
@@ -221,11 +225,18 @@
     if (!scrubWave) return;
     const { wave, id } = scrubWave;
     scrubWave = null;
+    wave.classList.remove('is-scrubbing');
     const r = wave.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
     ctx?.seekAudio?.(id, ratio, true);
   });
-  document.addEventListener('pointercancel', () => { scrubWave = null; });
+  document.addEventListener('pointercancel', () => {
+    if (scrubWave) scrubWave.wave.classList.remove('is-scrubbing');
+    scrubWave = null;
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('.aplay-wave')) e.stopPropagation();
+  }, true);
 
   // ═══════════════════════════════════════════════════════════
   // 2. SIGNALISATION E2EE (APPELS + WATCH PARTY + RÉACTIONS)
