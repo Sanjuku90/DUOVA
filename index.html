@@ -94,12 +94,13 @@ const deskRail=document.getElementById('desk-rail');
 const globalSheets=document.getElementById('global-sheets');
 const IN_FRAME=(()=>{try{return window.self!==window.top}catch{return true}})();
 const _MEM_LS=new Map();
+const _MEM_LS_DIRTY=Object.create(null);
 const _RAW_LS=(()=>{try{const s=window.localStorage,k='__duova_t';s.setItem(k,'1');s.removeItem(k);return s}catch{return null}})();
 const LS={
- getItem(k){try{return _RAW_LS?_RAW_LS.getItem(k):(_MEM_LS.get(k)??null)}catch{return _MEM_LS.get(k)??null}},
- setItem(k,v){const s=String(v);_MEM_LS.set(k,s);try{if(_RAW_LS)_RAW_LS.setItem(k,s)}catch{}},
- removeItem(k){_MEM_LS.delete(k);try{if(_RAW_LS)_RAW_LS.removeItem(k)}catch{}},
- keys(){try{return _RAW_LS?Object.keys(_RAW_LS):[..._MEM_LS.keys()]}catch{return [..._MEM_LS.keys()]}}
+ getItem(k){if(_MEM_LS_DIRTY[k])return _MEM_LS.get(k)??null;try{return _RAW_LS?_RAW_LS.getItem(k):(_MEM_LS.get(k)??null)}catch{return _MEM_LS.get(k)??null}},
+ setItem(k,v){const s=String(v);_MEM_LS.set(k,s);try{if(_RAW_LS){_RAW_LS.setItem(k,s);delete _MEM_LS_DIRTY[k]}else{_MEM_LS_DIRTY[k]=1}}catch{_MEM_LS_DIRTY[k]=1}},
+ removeItem(k){_MEM_LS.delete(k);delete _MEM_LS_DIRTY[k];try{if(_RAW_LS)_RAW_LS.removeItem(k)}catch{}},
+ keys(){const ks=Object.create(null);try{Object.keys(_MEM_LS_DIRTY).forEach(x=>ks[x]=1);if(_RAW_LS)Object.keys(_RAW_LS).forEach(x=>ks[x]=1);else _MEM_LS.forEach((_,x)=>ks[x]=1)}catch{_MEM_LS.forEach((_,x)=>ks[x]=1)}return Object.keys(ks)}
 };
 let me=LS.getItem('aov_player_id');
 if(!me){me=genUuid();LS.setItem('aov_player_id',me)}
@@ -114,7 +115,7 @@ const authHeaders=(joinTok='')=>({'X-Duova-Pid':me,'X-Duova-Secret':PSEC,...(IS_
 const MAX_GROUP_PLAYERS=10;
 let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'',ACCESS_DENIED='';
 let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
-let SETUP=false,SETUP_GAME='',SETUP_STEP=0,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:0,rounds:0,jokers:2,gagesMode:false};
+let SETUP=false,SETUP_GAME='',SETUP_STEP=0,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2,gagesMode:false};
 let VEL_CFG={theme:'mix',count:8,mode:'guess',playMode:'room'};
 let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
 let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,HOME_JOIN_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
@@ -1355,13 +1356,22 @@ async function resolveKeyFromCode(c){
 
 const S={
  async get(c,joinTok='',keyOverride=''){
-  const rkey=keyOverride||getRoomKey(c);
+  let rkey=keyOverride||getRoomKey(c);
   const tok=joinTok||(rkey?await deriveJoinToken(rkey):'');
   try{
    const d=await api('/api/rooms/'+encodeURIComponent(c),{headers:authHeaders(tok)});
    if(d.expiration)saveRoomExp(c,d.expiration);
    if(c===room&&d.presence)syncPresenceMap(d.presence);
-   if(d.needsCodeWrap&&rkey&&d.state?.players?.some(p=>p.id===me))syncCodeWrap(c,rkey);
+   if(!rkey&&d.state?.cipher){
+    if(d.codeWrap&&typeof unwrapRoomKeyForCode==='function'){
+     try{rkey=await unwrapRoomKeyForCode(c,d.codeWrap)}catch{}
+    }
+    if(!rkey){
+     try{rkey=await resolveKeyFromCode(c)}catch{}
+    }
+    if(rkey&&!keyOverride)setRoomKey(c,rkey);
+   }
+   if(d.needsCodeWrap&&!d.codeWrap&&rkey&&d.state?.players?.some(p=>p.id===me))syncCodeWrap(c,rkey);
    const dec=await decryptRoomState(d.state,rkey).catch(err=>{
     window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'crypto',severity:'error',source:'S.get:decryptRoomState',meta:{roomCode:c}});
     throw err;
@@ -1550,7 +1560,7 @@ function enter(c,g){
  HOME[c]=G;
  ACCT=false;PROF_INFO_OPEN=false;SHOW_SYNC=false;MENU=false;ROOM_SET_OPEN=false;
  if(window.DuovaNative?.setActiveRoom)try{window.DuovaNative.setActiveRoom(c)}catch{}
- VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:0,rounds:0,jokers:2,gagesMode:false};
+ VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2,gagesMode:false};
  LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;INV_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;VEL_SUBMITTING=false;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  const incomingShared=SHARED_MEDIA;SHARED_MEDIA=null;
  const incomingText=PENDING_QUICK_REPLY||SHARED_TEXT||'';PENDING_QUICK_REPLY='';SHARED_TEXT='';
@@ -1595,6 +1605,7 @@ function syncNetStrip(){
  el.innerHTML='<div class="net-strip-wrap"><button type="button" class="net-pill" data-a="retrysse" role="status" aria-live="polite"><span class="net-spin" aria-hidden="true"></span><span>Reconnexion…</span><span class="net-pill-act">Réessayer</span></button></div>';
 }
 let SYNC_BUSY=false;
+const _KEY_ERR_TOASTED=new Set();
 async function syncRoom(targetRoom=room){
  if(!targetRoom||room!==targetRoom||LOCKED||!navigator.onLine||SYNC_BUSY)return;
  SYNC_BUSY=true;
@@ -1611,9 +1622,14 @@ async function syncRoom(targetRoom=room){
    }
    return;
   }
+  _KEY_ERR_TOASTED.delete(targetRoom);
   apply(s);
  }catch(e){
   if(e?.deleted&&room===targetRoom)gone(targetRoom,Boolean(e.expired));
+  else if(String(e?.message||'').includes('Lien secret requis')&&room===targetRoom&&!_KEY_ERR_TOASTED.has(targetRoom)){
+   _KEY_ERR_TOASTED.add(targetRoom);
+   toast('Clé secrète manquante sur cet appareil. Rentre avec le lien complet (#CODE.clé).');
+  }
  }
  finally{SYNC_BUSY=false}
 }
@@ -1727,7 +1743,9 @@ async function subscribe(){
       if(room===targetRoom&&G){G.ritual=d.ritual;render()}
      }else if(d.type==='state'){
       if(room===targetRoom&&G&&!G._compact&&Number(d.state?.rev)<=(G.rev||0))return;
-      const dec=await decryptRoomState(d.state,getRoomKey(targetRoom)).catch(err=>{
+      const rkey=getRoomKey(targetRoom);
+      if(!rkey&&d.state?.cipher){syncRoom(targetRoom);return}
+      const dec=await decryptRoomState(d.state,rkey).catch(err=>{
        window.DUOVA_TELEMETRY?.captureError(err,{crashKind:'crypto',severity:'error',source:'sse:decryptRoomState',meta:{roomCode:targetRoom}});
        throw err;
       });
@@ -3979,7 +3997,7 @@ const ACT={
   SETUP_GAME='';SETUP_STEP=0;render();
  },
  setupstep(d){
-  const maxByGame={aov:0,velours:2,pool:0,ludo:0,blackcard:0};
+  const maxByGame={aov:3,velours:2,pool:0,ludo:0,blackcard:0};
   const max=maxByGame[SETUP_GAME]??0;
   SETUP_STEP=Math.max(0,Math.min(max,SETUP_STEP+(Number(d)||0)));
   render();
@@ -7594,27 +7612,31 @@ function setupSheetHtml(){
  const optRow=(on,act,title,desc='')=>`<button type="button" class="ghub-opt${on?' on':''}" data-a="${act}"><span class="ghub-opt-txt"><b>${esc(title)}</b>${desc?`<small>${esc(desc)}</small>`:''}</span><span class="ghub-opt-chk" aria-hidden="true">${on?'✓':''}</span></button>`;
  let title=gamesMeta[SETUP_GAME]?.title||'Jeu',stepIdx=SETUP_STEP,totalSteps=1,stepHtml='',footHtml='';
  if(SETUP_GAME==='aov'){
-  totalSteps=1;
-  const ambKeys=piqOk?['leger','profond','fou','piquant']:['leger','profond','fou'];
-  const ambOpts=ambKeys.map(k=>`<button type="button" class="ghub-opt${SETUP_CFG.ambiance===k?' on':''}" data-a="setambiance:${k}"><span class="ghub-opt-txt"><b>${esc(AMBIANCES[k].label)}</b></span></button>`).join('')
-   +`<button type="button" class="ghub-opt${SETUP_CFG.ambiance==='progressive'?' on':''}" data-a="setambiance:progressive"><span class="ghub-opt-txt"><b>Progressive</b></span></button>`
-   +`<button type="button" class="ghub-opt${SETUP_CFG.ambiance==='surprise'?' on':''}" data-a="setambiance:surprise"><span class="ghub-opt-txt"><b>Surprise</b></span></button>`;
-  const advChip=(on,act,lbl)=>`<button type="button" class="ghub-chip${on?' on':''}" data-a="${act}">${esc(lbl)}</button>`;
-  const advSummary=`${SETUP_CFG.timer?SETUP_CFG.timer+' s':'Sans chrono'} · ${SETUP_CFG.rounds?SETUP_CFG.rounds+' manches':'Illimité'} · ${SETUP_CFG.jokers} joker${SETUP_CFG.jokers>1?'s':''}${SETUP_CFG.gagesMode?' · Gages':''}`;
-  const advHtml=SETUP_OPTS_OPEN
-   ?`<div class="ghub-adv-box">
-     <div class="ghub-adv-grp"><small>Chrono par tour</small><div class="ghub-chip-row">${TIMERS.map(sec=>advChip(SETUP_CFG.timer===sec,`settimer:${sec}`,sec?`${sec}s`:'Sans')).join('')}</div></div>
-     <div class="ghub-adv-grp"><small>Manches</small><div class="ghub-chip-row">${ROUNDS.map(n=>advChip(SETUP_CFG.rounds===n,`setrounds:${n}`,n?`${n}`:'Illimité')).join('')}</div></div>
-     <div class="ghub-adv-grp"><small>Jokers</small><div class="ghub-chip-row">${JOKERS_OPT.map(n=>advChip(SETUP_CFG.jokers===n,`setjokers:${n}`,`${n}`)).join('')}</div></div>
-     <div class="ghub-row-sw"><div><b>Mode gages bonus</b><small>Propose un gage facultatif quand tu passes.</small></div><button type="button" class="ios-sw${SETUP_CFG.gagesMode?' on':''}" data-a="togglegages" role="switch" aria-checked="${!!SETUP_CFG.gagesMode}"><span></span></button></div>
-    </div>`
-   :'';
-  stepHtml=`<h3 class="ghub-q">Quelle ambiance ?</h3>
-   <div class="ghub-opts cols2">${ambOpts}</div>
-   <button type="button" class="ghub-adv-btn" data-a="togglesetupopts" aria-expanded="${!!SETUP_OPTS_OPEN}"><span>${SETUP_OPTS_OPEN?'Masquer les options':'Options'}</span><small>${esc(advSummary)} ${SETUP_OPTS_OPEN?'▴':'▾'}</small></button>
-   ${advHtml}
-   <button type="button" class="ghub-link" data-a="openlimits">${isCouple&&!piqOk?'Limites & Mode Piquant ›':'Confort & limites ›'}</button>`;
-  footHtml=`<button class="btn" data-a="startgame">Lancer la partie</button>`;
+  totalSteps=4;
+  if(stepIdx===0){
+   const ambKeys=piqOk?['leger','profond','fou','piquant']:['leger','profond','fou'];
+   const opts=ambKeys.map(k=>optRow(SETUP_CFG.ambiance===k,`setambiance:${k}`,AMBIANCES[k].label,AMBIANCES[k].desc||'')).join('')
+    +optRow(SETUP_CFG.ambiance==='progressive','setambiance:progressive','Progressive','Monte en intensité au fil des manches')
+    +optRow(SETUP_CFG.ambiance==='surprise','setambiance:surprise','Surprise','Mélange aléatoire à chaque carte');
+   stepHtml=`<h3 class="ghub-q">Quelle ambiance ?</h3><div class="ghub-opts">${opts}</div><button type="button" class="ghub-link" data-a="openlimits">${isCouple&&!piqOk?'Limites & Mode Piquant ›':'Confort & limites ›'}</button>`;
+   footHtml=`<button class="btn" data-a="setupstep:1">Suivant ›</button>`;
+  }else if(stepIdx===1){
+   const desc={0:'Prendre son temps sans pression',30:'Rythme vif et spontané',60:'Équilibré pour la plupart des défis',90:'Confortable pour les grands défis'};
+   stepHtml=`<h3 class="ghub-q">Chrono par tour ?</h3><div class="ghub-opts">${TIMERS.map(sec=>optRow(SETUP_CFG.timer===sec,`settimer:${sec}`,sec?`${sec} secondes`:'Sans chrono',desc[sec]||'')).join('')}</div>`;
+   footHtml=`<button class="btn" data-a="setupstep:1">Suivant ›</button>`;
+  }else if(stepIdx===2){
+   const desc={0:'On s’arrête quand on veut',6:'Partie express (10 min)',10:'Format idéal pour ce soir',16:'Grande session complète'};
+   stepHtml=`<h3 class="ghub-q">Combien de manches ?</h3><div class="ghub-opts">${ROUNDS.map(n=>optRow(SETUP_CFG.rounds===n,`setrounds:${n}`,n?`${n} manches`:'Illimité',desc[n]||'')).join('')}</div>`;
+   footHtml=`<button class="btn" data-a="setupstep:1">Suivant ›</button>`;
+  }else{
+   const ambLbl=SETUP_CFG.ambiance==='surprise'?'Surprise':SETUP_CFG.ambiance==='progressive'?'Progressive':(AMBIANCES[SETUP_CFG.ambiance]?.label||'Léger');
+   const sum=`${ambLbl} · ${SETUP_CFG.timer?SETUP_CFG.timer+' s':'Sans chrono'} · ${SETUP_CFG.rounds?SETUP_CFG.rounds+' manches':'Illimité'} · ${SETUP_CFG.jokers} joker${SETUP_CFG.jokers>1?'s':''}${SETUP_CFG.gagesMode?' · Gages':''}`;
+   stepHtml=`<h3 class="ghub-q">Jokers &amp; gages</h3>
+    <div class="ghub-opts">${JOKERS_OPT.map(n=>optRow(SETUP_CFG.jokers===n,`setjokers:${n}`,`${n} joker${n>1?'s':''} par joueur`,n===1?'Pour les joueurs courageux':n===2?'Équilibre recommandé':'Pour garder la main')).join('')}</div>
+    <div class="ghub-row-sw"><div><b>Mode gages bonus</b><small>Propose un gage facultatif quand tu passes une carte.</small></div><button type="button" class="ios-sw${SETUP_CFG.gagesMode?' on':''}" data-a="togglegages" role="switch" aria-checked="${!!SETUP_CFG.gagesMode}"><span></span></button></div>
+    <p class="ghub-summary">${esc(sum)}</p>`;
+   footHtml=`<button class="btn" data-a="startgame">Lancer la partie</button>`;
+  }
  }else if(SETUP_GAME==='velours'){
   totalSteps=3;
   const rel=g.relation||'couple';

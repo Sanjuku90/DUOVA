@@ -1355,6 +1355,7 @@ export function registerRoomRoutes(app) {
       expiration: getRoomExpiration(code),
       ritual: getRoomRitual(code),
       ...(needsCodeWrap ? { needsCodeWrap: true } : {}),
+      ...(isMem && auth?.codeWrap ? { codeWrap: auth.codeWrap } : {}),
     });
   });
 
