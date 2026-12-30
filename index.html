@@ -122,7 +122,7 @@ let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
 let SETUP=false,SETUP_GAME='',SETUP_STEP=0,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2,gagesMode:false};
 let VEL_CFG={theme:'mix',count:8,mode:'guess',playMode:'room'};
 let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
-let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,HOME_JOIN_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
+let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,CREATE_STEP=1,HOME_JOIN_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
 let HOME_BAR_POS=LS.getItem('aov_home_bar_pos')==='bottom'?'bottom':'top';
 let HOME_ORDER=(()=>{try{const a=JSON.parse(LS.getItem('aov_room_order')||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string'):[]}catch{return[]}})();
 let ROOM_DRAG=null,BAR_DRAG=null,DRAG_RENDER_DEFERRED=false;
@@ -3302,8 +3302,11 @@ const ACT={
  },
  onbtab(t){ONB_TAB=t==='import'?'import':'new';render()},
  cycletheme(){const isDark=THEME_MODE==='dark'||(!THEME_MODE&&window.matchMedia('(prefers-color-scheme: dark)').matches);applyTheme(isDark?'light':'dark');render()},
- create(){CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};CREATE_OPEN=true;CREATE_OPTS_OPEN=false;render()},
- cancelcreate(){CREATE_OPEN=false;CREATE_OPTS_OPEN=false;render()},
+ create(){CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};CREATE_STEP=1;CREATE_OPEN=true;CREATE_OPTS_OPEN=false;render()},
+ cancelcreate(){CREATE_OPEN=false;CREATE_OPTS_OPEN=false;CREATE_STEP=1;render()},
+ createnext(){const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);if(CREATE_STEP<3){CREATE_STEP+=1;render()}},
+ createback(){const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);if(CREATE_STEP>1){CREATE_STEP-=1;render()}},
+ creategoto(s){const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);const n=Number(s);if(n>=1&&n<=3){CREATE_STEP=n;render()}},
  togglecreateopts(){const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);CREATE_OPTS_OPEN=!CREATE_OPTS_OPEN;render()},
  setcreatekind(k){
   const dn=$('cduoname')?.value;if(dn!==undefined)CREATE_CFG.duoName=dn.slice(0,40);
@@ -3332,7 +3335,7 @@ const ACT={
   const relLbl=RELATIONS[g.relation]?.label||'Duo';
   const maxP=roomMaxPlayers(g);
   post(g,{k:'sys',t:maxP>2?`Groupe ${dn?dn+' · ':''}${relLbl} créé (max ${maxP} pers.). Partage le lien secret pour inviter le groupe.`:`Salon ${dn?dn+' · ':''}${relLbl} créé. Partage le lien secret pour inviter ${relCfg(g).otherWord}.`});
-  CREATE_OPEN=false;
+  CREATE_OPEN=false;CREATE_STEP=1;
   try{await S.add(c,g)}catch(e){delRoomKey(c);return toast(e.message)}
   window.DUOVA_TELEMETRY?.track('room_create',{relation:g.relation,entity:g.entity,ambiance:g.defaultAmbiance,maxPlayers:maxP},'room','info');
   enter(c,g);
@@ -7089,7 +7092,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&e.target.id==='code'){e.preventDefault();e.target.value='';e.target.closest('.home-pill')?.classList.remove('has-code','is-editing');e.target.blur();return}
  if(e.key==='Enter'&&e.target.id==='nm'&&!e.isComposing){e.preventDefault();ACT.setname()}
  if(e.key==='Enter'&&(e.target.id==='nm-edit'||e.target.id==='bio-edit')&&!e.isComposing){e.preventDefault();ACT.saveprofinfo()}
- if(e.key==='Enter'&&e.target.id==='cduoname'&&!e.isComposing){e.preventDefault();ACT.confirmcreate()}
+ if(e.key==='Enter'&&e.target.id==='cduoname'&&!e.isComposing){e.preventDefault();if(CREATE_STEP<3)ACT.createnext();else ACT.confirmcreate()}
  if(e.key==='Enter'&&e.target.id==='tcode'&&!e.isComposing){e.preventDefault();ACT.usetransfer()}
  if(e.key==='Enter'&&e.target.id==='code'&&!e.isComposing){e.preventDefault();ACT.join()}
  if(e.key==='Enter'&&e.target.id==='mprev-cap'&&!e.isComposing){e.preventDefault();ACT.sendmedia()}
@@ -8658,25 +8661,108 @@ function syncSimulAndTimers(){
 
 function createSheetHtml(){
  if(!CREATE_OPEN)return '';
+ const step=CREATE_STEP>=1&&CREATE_STEP<=3?CREATE_STEP:1;
  const isGrp=CREATE_CFG.kind==='group';
- const relShort={couple:'Couple',potes:'Potes',famille:'Famille',colocs:'Colocs',distance:'À distance',decouverte:'Découverte'};
- const kindSeg=`<div class="seg"><button class="${!isGrp?'on':''}" data-a="setcreatekind:duo">En duo</button><button class="${isGrp?'on':''}" data-a="setcreatekind:group">En groupe</button></div>`;
- const relEntries=isGrp?Object.entries(RELATIONS).filter(([k])=>k!=='couple'):Object.entries(RELATIONS);
- const relPills=relEntries.map(([k,v])=>`<button type="button" class="rel-pill-btn${CREATE_CFG.relation===k?' on':''}" data-a="setcreaterel:${k}">${relIcon(k)}<span>${esc(relShort[k]||v.label)}</span></button>`).join('');
- const ambLbl=(AMBIANCES[CREATE_CFG.ambiance]?.label||'Léger').toLowerCase();
- const optsSummary=isGrp?`${CREATE_CFG.maxPlayers} pers. · ${ambLbl}`:`Ambiance ${ambLbl}`;
- const capRow=isGrp?`<div class="sheet-row"><span class="sheet-lbl">Taille du groupe</span><div class="seg seg4">${[4,6,8,10].map(n=>`<button class="${CREATE_CFG.maxPlayers===n?'on':''}" data-a="setcreatemax:${n}">${n} pers.</button>`).join('')}</div></div>`:'';
- const ambChips=['leger','profond','fou'].map(k=>`<button class="${CREATE_CFG.ambiance===k?'on':''}" data-a="setcreateamb:${k}">${esc(AMBIANCES[k].label)}</button>`).join('');
- const optsBody=CREATE_OPTS_OPEN?`<div class="create-opts-box">${capRow}<div class="sheet-row"><span class="sheet-lbl">Ambiance de jeu</span><div class="seg seg3">${ambChips}</div></div></div>`:'';
- return `<div class="sheet-bg" data-sheet="create" data-a="cancelcreate"><div class="sheet-card sheet-scroll create-sheet" data-stop="1">
+ const curRelKey=RELATIONS[CREATE_CFG.relation]?CREATE_CFG.relation:(isGrp?'potes':'couple');
+ const curRel=RELATIONS[curRelKey]||RELATIONS.couple;
+ const curAccent=/^#[0-9a-f]{3,8}$/i.test(curRel.accent||'')?curRel.accent:'#3b82f6';
+ const curAmbKey=['leger','profond','fou'].includes(CREATE_CFG.ambiance)?CREATE_CFG.ambiance:'leger';
+ const curAmb=AMBIANCES[curAmbKey]||AMBIANCES.leger;
+ const relMeta={
+  couple:{t:'Couple',s:'À deux, en amour'},
+  potes:{t:'Potes',s:'Sans filtre'},
+  famille:{t:'Famille',s:'Proches & racines'},
+  colocs:{t:'Colocs',s:'Vie commune'},
+  distance:{t:'À distance',s:'Malgré les km'},
+  decouverte:{t:'Découverte',s:'Nouveau duo'}
+ };
+ const ambMeta={
+  leger:{ico:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'},
+  profond:{ico:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>'},
+  fou:{ico:'<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>'}
+ };
+ const icoDuo='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+ const icoGrp='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="7" r="3.5"/><path d="M5 20v-1.5a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5V20"/><circle cx="5" cy="9.5" r="2.2"/><circle cx="19" cy="9.5" r="2.2"/></svg>';
+ const icoArrow='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>';
+ const icoBack='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+ const icoClose='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+ const icoCheck='<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+ const stepsBar=`<div class="cr-steps" role="progressbar" aria-valuemin="1" aria-valuemax="3" aria-valuenow="${step}" aria-label="Étape ${step} sur 3">${[1,2,3].map(n=>`<button type="button" class="cr-step-dot${n===step?' is-cur':(n<step?' is-done':'')}" data-a="creategoto:${n}" aria-label="Aller à l’étape ${n}"></button>`).join('')}</div>`;
+ const titles={
+  1:{t:isGrp?'Nouveau groupe':'Nouveau duo',s:'Salon privé chiffré de bout en bout'},
+  2:{t:'Type de lien',s:'Adapte les questions et la couleur'},
+  3:{t:'Ambiance de départ',s:'Modifiable à tout moment'}
+ };
+ let bodyHtml='';
+ if(step===1){
+  const capBlock=isGrp?`<div class="cr-sec">
+   <div class="cr-sec-hd"><span class="cr-lbl">Capacité</span><span class="cr-hint">Jusqu’à ${CREATE_CFG.maxPlayers} membres</span></div>
+   <div class="cr-seg is-4">${[4,6,8,10].map(n=>`<button type="button" class="cr-seg-btn${CREATE_CFG.maxPlayers===n?' is-on':''}" data-a="setcreatemax:${n}" aria-pressed="${CREATE_CFG.maxPlayers===n}">${n}</button>`).join('')}</div>
+  </div>`:'';
+  bodyHtml=`<div class="cr-kind-grid" role="radiogroup" aria-label="Format du salon">
+   <button type="button" role="radio" aria-checked="${!isGrp}" class="cr-kind${!isGrp?' is-on':''}" data-a="setcreatekind:duo">
+    <span class="cr-kind-ico">${icoDuo}</span>
+    <span class="cr-kind-txt"><b>En duo</b><small>À deux, en privé</small></span>
+   </button>
+   <button type="button" role="radio" aria-checked="${isGrp}" class="cr-kind${isGrp?' is-on':''}" data-a="setcreatekind:group">
+    <span class="cr-kind-ico">${icoGrp}</span>
+    <span class="cr-kind-txt"><b>En groupe</b><small>3 à 10 membres</small></span>
+   </button>
+  </div>
+  ${capBlock}
+  <div class="cr-sec">
+   <div class="cr-sec-hd"><label class="cr-lbl" for="cduoname">Nom du salon</label><span class="cr-hint">Optionnel</span></div>
+   <input id="cduoname" class="cr-inp" maxlength="40" placeholder="${isGrp?'Ex. Road trip été, La coloc…':'Ex. Nous deux, Soirées chill…'}" value="${esc(CREATE_CFG.duoName)}" autocomplete="off">
+  </div>`;
+ }else if(step===2){
+  const relEntries=isGrp?Object.entries(RELATIONS).filter(([k])=>k!=='couple'):Object.entries(RELATIONS);
+  const relTiles=relEntries.map(([k,v],idx)=>{
+   const meta=relMeta[k]||{t:v.label,s:v.desc||''};
+   const acc=/^#[0-9a-f]{3,8}$/i.test(v.accent||'')?v.accent:'#3b82f6';
+   const isOn=curRelKey===k;
+   const spanLast=isGrp&&idx===relEntries.length-1&&relEntries.length%2===1?' is-wide':'';
+   return `<button type="button" class="cr-rel${isOn?' is-on':''}${spanLast}" style="--tile-acc:${esc(acc)}" data-a="setcreaterel:${k}" aria-pressed="${isOn}">
+    <span class="cr-rel-ico">${relIcon(k)}</span>
+    <span class="cr-rel-txt"><b>${esc(meta.t)}</b><small>${esc(meta.s)}</small></span>
+   </button>`;
+  }).join('');
+  bodyHtml=`<div class="cr-rel-grid">${relTiles}</div>`;
+ }else{
+  const ambList=['leger','profond','fou'].map(k=>{
+   const a=AMBIANCES[k];
+   const isOn=curAmbKey===k;
+   return `<button type="button" class="cr-amb${isOn?' is-on':''}" data-a="setcreateamb:${k}" aria-pressed="${isOn}">
+    <span class="cr-amb-ico">${ambMeta[k]?.ico||''}</span>
+    <span class="cr-amb-txt"><b>${esc(a.label)}</b><small>${esc(a.desc||'')}</small></span>
+    <span class="cr-amb-chk" aria-hidden="true">${isOn?icoCheck:''}</span>
+   </button>`;
+  }).join('');
+  const displayName=(CREATE_CFG.duoName||'').trim()||(isGrp?'Nouveau groupe':'Nouveau duo');
+  const formatTxt=isGrp?`${CREATE_CFG.maxPlayers} membres max`:'À deux';
+  bodyHtml=`<div class="cr-amb-list">${ambList}</div>
+  <div class="cr-summary">
+   <span class="cr-rel-ico" style="--tile-acc:${esc(curAccent)}">${relIcon(curRelKey)}</span>
+   <span class="cr-sum-txt"><b>${esc(displayName)}</b><small>${esc((relMeta[curRelKey]?.t||curRel.label)+' · '+formatTxt+' · '+curAmb.label)}</small></span>
+  </div>`;
+ }
+ const ctaHtml=step<3
+  ?`<button type="button" class="cr-cta" data-a="createnext"><span>Continuer</span>${icoArrow}</button>`
+  :`<button type="button" class="cr-cta" data-a="confirmcreate"><span>${isGrp?'Créer le groupe':'Créer le duo'}</span>${icoArrow}</button>`;
+ return `<div class="sheet-bg" data-sheet="create" data-a="cancelcreate"><div class="sheet-card sheet-scroll cr-sheet" data-stop="1" style="--cr-acc:${esc(curAccent)}">
   <span class="sheet-handle" aria-hidden="true"></span>
-  <div class="sheet-head"><h2>${isGrp?'Nouveau groupe':'Nouveau duo'}</h2><button class="ibtn" data-a="cancelcreate" aria-label="Fermer">✕</button></div>
-  ${kindSeg}
-  <input id="cduoname" class="inp" maxlength="40" placeholder="${isGrp?'Nom du groupe (optionnel)':'Nom du duo (optionnel)'}" value="${esc(CREATE_CFG.duoName)}">
-  <div class="sheet-row"><span class="sheet-lbl">Relation</span><div class="rel-pills">${relPills}</div></div>
-  <button type="button" class="create-opts-btn${CREATE_OPTS_OPEN?' open':''}" data-a="togglecreateopts" aria-expanded="${CREATE_OPTS_OPEN?'true':'false'}"><span>Options · ${esc(optsSummary)}</span><span class="chev" aria-hidden="true">›</span></button>
-  ${optsBody}
-  <button class="btn" data-a="confirmcreate">${isGrp?'Créer le groupe':'Créer le duo'}</button>
+  <div class="cr-glow" aria-hidden="true"></div>
+  <div class="cr-nav">
+   ${step>1?`<button type="button" class="cr-nav-btn" data-a="createback" aria-label="Étape précédente">${icoBack}</button>`:'<span class="cr-nav-sp" aria-hidden="true"></span>'}
+   ${stepsBar}
+   <button type="button" class="cr-close" data-a="cancelcreate" aria-label="Fermer">${icoClose}</button>
+  </div>
+  <div class="cr-hd-txt">
+   <span class="cr-step-lbl">Étape ${step} sur 3</span>
+   <h2>${esc(titles[step].t)}</h2>
+   <p>${esc(titles[step].s)}</p>
+  </div>
+  <div class="cr-body" data-step="${step}">${bodyHtml}</div>
+  ${ctaHtml}
  </div></div>`;
 }
 
