@@ -41,6 +41,8 @@ const VALID_ID_RE = /^[a-zA-Z0-9_\-]+$/;
 const VALID_KINDS = new Set(['m', 'img', 'video', 'audio']);
 const MAX_CIPHER_CT = 24000;
 const MAX_STATE_CIPHER_CT = 260000;
+const MAX_SIGNAL_CT = 32768;
+const SIGNAL_TTL_MS = 45000;
 const MAX_ROOM_CODES = 50;
 
 let app = null;
@@ -55,6 +57,7 @@ let anonUnavailable = false;
 let syncing = false;
 let lastError = '';
 let activeUnsub = null;
+let activeSignalUnsub = null;
 let activeRoomCode = '';
 let activeJoinToken = '';
 let activeHandlers = null;
@@ -480,10 +483,44 @@ async function pullMessages(roomCode, joinToken, handlers = {}) {
   return processed;
 }
 
+async function pushSignal(roomCode, joinToken, signalId, kind, env, byPid = '') {
+  if (!canUseCloud() || !isSafeRoomCode(roomCode) || !isSafeMsgId(signalId)) return false;
+  if (!['call', 'watch', 'react'].includes(kind)) return false;
+  const safeCipher = sanitizeCipherMap(env, MAX_SIGNAL_CT);
+  const safePid = isSafePid(byPid) ? byPid : 'unknown';
+  if (!safeCipher) return false;
+  const sigPath = `rooms/${roomCode}/signals/${signalId}`;
+  try {
+    await ensureRoomMembership(roomCode, joinToken);
+    await setDoc(doc(db, 'rooms', roomCode, 'signals', signalId), {
+      id: signalId,
+      roomId: roomCode,
+      byUid: currentUser.uid,
+      byPid: safePid,
+      kind,
+      cipher: safeCipher,
+      clientTs: Math.max(1, Date.now()),
+      createdAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.CREATE, sigPath);
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
 function detachRoom() {
   if (activeUnsub) {
     try { activeUnsub(); } catch {}
     activeUnsub = null;
+  }
+  if (activeSignalUnsub) {
+    try { activeSignalUnsub(); } catch {}
+    activeSignalUnsub = null;
   }
   activeRoomCode = '';
   activeJoinToken = '';
@@ -546,6 +583,42 @@ async function attachRoom(roomCode, joinToken, handlers = {}) {
         } catch {}
       }
     );
+    if (typeof handlers.onSignal === 'function') {
+      const sigColPath = `rooms/${roomCode}/signals`;
+      const sq = query(
+        collection(db, 'rooms', roomCode, 'signals'),
+        orderBy('clientTs', 'desc'),
+        limit(30)
+      );
+      activeSignalUnsub = onSnapshot(
+        sq,
+        (snapshot) => {
+          if (activeRoomCode !== roomCode) return;
+          const now = Date.now();
+          for (const change of snapshot.docChanges()) {
+            if (change.type !== 'added') continue;
+            const data = change.doc.data();
+            if (!data || !data.id || !data.cipher || data.kind !== 'call') continue;
+            const ts = Number(data.clientTs) || 0;
+            if (!ts || now - ts > SIGNAL_TTL_MS) continue;
+            handlers.onSignal({
+              type: 'signal',
+              sid: data.id,
+              kind: data.kind,
+              from: data.byPid || '',
+              env: data.cipher,
+              ts,
+              fromCloud: true,
+            });
+          }
+        },
+        (error) => {
+          try {
+            handleFirestoreError(error, OperationType.LIST, sigColPath);
+          } catch {}
+        }
+      );
+    }
   } catch (error) {
     lastError = formatFriendlyError(error);
     notifyListeners();
@@ -673,6 +746,7 @@ window.DUOVA_CLOUD = {
   pushMessage,
   pushRoomState,
   pullRoomState,
+  pushSignal,
   markDeleted,
   pullMessages,
   attachRoom,

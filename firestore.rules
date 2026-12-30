@@ -159,6 +159,40 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidCallSignal(data, roomId, signalId) {
+      return data.id is string &&
+        data.id == signalId &&
+        isValidMsgId(data.id) &&
+        data.roomId is string &&
+        data.roomId == roomId &&
+        isValidRoomCode(data.roomId) &&
+        data.byUid is string &&
+        data.byUid == request.auth.uid &&
+        data.byUid.size() >= 1 &&
+        data.byUid.size() <= 128 &&
+        data.byUid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.byPid is string &&
+        data.byPid.size() >= 1 &&
+        data.byPid.size() <= 64 &&
+        data.byPid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.kind is string &&
+        (data.kind == 'call' || data.kind == 'watch' || data.kind == 'react') &&
+        data.cipher is map &&
+        data.cipher.keys().hasAll(['v', 'iv', 'ct']) &&
+        data.cipher.keys().hasOnly(['v', 'iv', 'ct']) &&
+        data.cipher.v is int &&
+        data.cipher.v == 1 &&
+        data.cipher.iv is string &&
+        data.cipher.iv.size() >= 8 &&
+        data.cipher.iv.size() <= 64 &&
+        data.cipher.ct is string &&
+        data.cipher.ct.size() >= 4 &&
+        data.cipher.ct.size() <= 32768 &&
+        data.clientTs is int &&
+        data.clientTs > 0 &&
+        data.createdAt is timestamp;
+    }
+
     // --- Collection: /users/{userId}/private/sync ---
     match /users/{userId}/private/{docId} {
       allow get: if isSignedIn() && isValidId(userId) && docId == 'sync' && request.auth.uid == userId;
@@ -309,6 +343,30 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['byUid', 'rev', 'cipher', 'clientTs', 'updatedAt']) &&
           isRoomMember(roomId);
         allow delete: if false;
+      }
+
+      // --- Subcollection: /rooms/{roomId}/signals/{signalId} ---
+      match /signals/{signalId} {
+        allow get: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isValidMsgId(signalId) &&
+          isRoomMember(roomId);
+        allow list: if isSignedIn() &&
+          isValidRoomCode(roomId) &&
+          isRoomMember(roomId);
+        allow create: if isVerifiedUser() &&
+          isValidRoomCode(roomId) &&
+          isValidMsgId(signalId) &&
+          incoming().keys().hasAll(['id', 'roomId', 'byUid', 'byPid', 'kind', 'cipher', 'clientTs', 'createdAt']) &&
+          incoming().keys().hasOnly(['id', 'roomId', 'byUid', 'byPid', 'kind', 'cipher', 'clientTs', 'createdAt']) &&
+          isValidCallSignal(incoming(), roomId, signalId) &&
+          incoming().createdAt == request.time &&
+          isRoomMember(roomId);
+        allow update: if false;
+        allow delete: if isVerifiedUser() &&
+          isValidRoomCode(roomId) &&
+          isValidMsgId(signalId) &&
+          isRoomMember(roomId);
       }
     }
   }

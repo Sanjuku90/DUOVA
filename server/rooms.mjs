@@ -2311,6 +2311,197 @@ export function registerRoomRoutes(app) {
     res.on('error', cleanup);
   });
 
+  const lastCallPushAt = new Map();
+  let rtcConfigCache = { at: 0, iceServers: null };
+
+  function countOtherActiveSockets(code, excludePid) {
+    const pids = new Set();
+    const sseSubs = listeners.get(code);
+    if (sseSubs) {
+      for (const res of sseSubs) {
+        if (res && !res.writableEnded && !res.destroyed && res._duovaPid && res._duovaPid !== excludePid) {
+          pids.add(res._duovaPid);
+        }
+      }
+    }
+    const wsSubs = wsListeners.get(code);
+    if (wsSubs) {
+      for (const ws of wsSubs) {
+        if (ws && ws.readyState === 1 && ws._duovaPid && ws._duovaPid !== excludePid) {
+          pids.add(ws._duovaPid);
+        }
+      }
+    }
+    return pids.size;
+  }
+
+  async function notifyCallPush(code, roomState, callerPid) {
+    const now = Date.now();
+    const prev = lastCallPushAt.get(code) || 0;
+    if (now - prev < 12000) return;
+    lastCallPushAt.set(code, now);
+
+    const caller = (roomState?.players || []).find((p) => p && p.id === callerPid);
+    const callerTitle = caller?.name || 'DUOVA';
+    const normalPayload = JSON.stringify({
+      title: callerTitle,
+      body: 'Appel vocal entrant · Touche pour répondre',
+      url: `/?join=${code}`,
+      tag: `duova-call-${code}`,
+      room: code,
+      kind: 'call',
+      discreet: false,
+    });
+    const discreetPayload = JSON.stringify({
+      title: 'DUOVA',
+      body: 'Appel vocal entrant',
+      url: `/?join=${code}`,
+      tag: `duova-call-${code}`,
+      room: code,
+      kind: 'call',
+      discreet: true,
+    });
+
+    const roomMap = vapidKeys ? pushSubs.get(code) : null;
+    if (roomMap) {
+      const deliveries = [];
+      for (const [pid, list] of Object.entries(roomMap)) {
+        if (pid === callerPid || !Array.isArray(list)) continue;
+        for (const item of list) {
+          const targetSub = item?.sub || item;
+          if (!targetSub?.endpoint || !isSafePushUrl(targetSub.endpoint)) continue;
+          deliveries.push({ pid, targetSub, payload: item?.discreet ? discreetPayload : normalPayload });
+        }
+      }
+      if (deliveries.length) {
+        const results = await Promise.allSettled(
+          deliveries.map((d) => webpush.sendNotification(d.targetSub, d.payload, PUSH_OPTIONS))
+        );
+        let changed = false;
+        const dead = new Set();
+        results.forEach((r, idx) => {
+          if (r.status === 'fulfilled') pushStats.sent += 1;
+          else if (r.reason && (r.reason.statusCode === 404 || r.reason.statusCode === 410)) {
+            pushStats.expiredCleaned += 1;
+            dead.add(`${deliveries[idx].pid}|${deliveries[idx].targetSub.endpoint}`);
+            changed = true;
+          } else pushStats.failed += 1;
+        });
+        if (changed && dead.size) {
+          for (const [pid, list] of Object.entries(roomMap)) {
+            if (!Array.isArray(list)) continue;
+            roomMap[pid] = list.filter((item) => !dead.has(`${pid}|${(item?.sub || item)?.endpoint || ''}`));
+          }
+          persistPushAsync();
+        }
+      }
+    }
+
+    const fcmMap = fcmReady ? fcmSubs.get(code) : null;
+    if (fcmMap) {
+      const fcmDeliveries = [];
+      for (const [pid, list] of Object.entries(fcmMap)) {
+        if (pid === callerPid || !Array.isArray(list)) continue;
+        for (const item of list) {
+          if (!item?.token) continue;
+          fcmDeliveries.push({
+            pid,
+            token: item.token,
+            data: {
+              roomCode: code,
+              type: 'call',
+              title: item.discreet ? 'DUOVA' : callerTitle,
+              body: item.discreet ? 'Appel vocal entrant' : 'Appel vocal entrant · Touche pour répondre',
+              discreet: item.discreet ? '1' : '0',
+              tag: `duova-call-${code}`,
+            },
+          });
+        }
+      }
+      if (fcmDeliveries.length) {
+        try {
+          const fcmRes = await sendFcmMessages(fcmDeliveries);
+          let fcmChanged = false;
+          const deadTokens = new Set();
+          fcmRes.forEach((r) => {
+            if (r.ok) pushStats.sent += 1;
+            else if (r.unregistered) {
+              pushStats.expiredCleaned += 1;
+              deadTokens.add(`${r.delivery.pid}|${r.delivery.token}`);
+              fcmChanged = true;
+            } else pushStats.failed += 1;
+          });
+          if (fcmChanged && deadTokens.size) {
+            for (const [pid, list] of Object.entries(fcmMap)) {
+              if (!Array.isArray(list)) continue;
+              fcmMap[pid] = list.filter((item) => !deadTokens.has(`${pid}|${item?.token || ''}`));
+            }
+            persistFcmAsync();
+          }
+        } catch {
+          pushStats.failed += fcmDeliveries.length;
+        }
+      }
+    }
+  }
+
+  async function resolveRtcIceServers() {
+    const base = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+    ];
+    const now = Date.now();
+    if (rtcConfigCache.iceServers && now - rtcConfigCache.at < 30 * 60 * 1000) {
+      return rtcConfigCache.iceServers;
+    }
+    const list = [...base];
+    const rawTurn = String(process.env.TURN_URLS || process.env.TURN_URL || '').trim();
+    if (rawTurn) {
+      const urls = rawTurn.split(',').map((u) => u.trim()).filter((u) => /^turns?:/i.test(u));
+      if (urls.length) {
+        const entry = { urls };
+        if (process.env.TURN_USERNAME) entry.username = String(process.env.TURN_USERNAME);
+        if (process.env.TURN_CREDENTIAL) entry.credential = String(process.env.TURN_CREDENTIAL);
+        list.push(entry);
+      }
+    }
+    const meteredApp = String(process.env.METERED_APP_NAME || '').trim().replace(/[^a-zA-Z0-9-]/g, '');
+    const meteredKey = String(process.env.METERED_API_KEY || '').trim();
+    if (meteredApp && meteredKey) {
+      try {
+        const ctrl = new AbortController();
+        const tmo = setTimeout(() => ctrl.abort(), 3500);
+        const r = await fetch(
+          `https://${meteredApp}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(meteredKey)}`,
+          { signal: ctrl.signal }
+        );
+        clearTimeout(tmo);
+        if (r.ok) {
+          const data = await r.json();
+          if (Array.isArray(data)) {
+            for (const s of data) {
+              if (s && s.urls) list.push(s);
+            }
+          }
+        }
+      } catch {}
+    }
+    rtcConfigCache = { at: now, iceServers: list };
+    return list;
+  }
+
+  app.get('/api/rtc-config', rateLimit('rtc-cfg', 60, 60000), async (_req, res) => {
+    const iceServers = await resolveRtcIceServers();
+    const hasTurn = iceServers.some((s) => {
+      const u = Array.isArray(s?.urls) ? s.urls : [s?.urls || ''];
+      return u.some((x) => /^turns?:/i.test(String(x)));
+    });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json({ iceServers, hasTurn });
+  });
+
   app.post('/api/rooms/:code/signal', rateLimit('signal', 240, 60000), (req, res) => {
     const code = String(req.params.code || '').toUpperCase();
     if (!/^[A-Z0-9]{5}$/.test(code)) {
@@ -2351,14 +2542,22 @@ export function registerRoomRoutes(app) {
     ) {
       return res.status(400).json({ error: 'Signal chiffré invalide.' });
     }
+    const rawSid = String(req.body?.sid || '').trim();
+    const sid = /^[a-zA-Z0-9_-]{4,64}$/.test(rawSid) ? rawSid : '';
+    const fromPid = String(creds.pid || '').slice(0, 64);
+    const delivered = countOtherActiveSockets(code, fromPid);
     broadcast(code, {
       type: 'signal',
       kind,
-      from: String(creds.pid || '').slice(0, 64),
+      from: fromPid,
       env: { v: 1, iv: env.iv, ct: env.ct },
       ts: Date.now(),
+      ...(sid ? { sid } : {}),
     });
-    return res.status(200).json({ ok: true });
+    if (kind === 'call' && req.body?.notify === 'call') {
+      notifyCallPush(code, current, fromPid).catch(() => {});
+    }
+    return res.status(200).json({ ok: true, delivered });
   });
 
   // ── Médias Watch Party chiffrés E2EE (vidéo/audio choisis sur le téléphone) ──

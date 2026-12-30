@@ -56,6 +56,8 @@
     minimized: false,
     connected: false,
     reconnecting: false,
+    peerOffline: false,
+    hasTurn: false,
     audioBlocked: false,
     iceRestarted: false,
     startedAt: 0,
@@ -74,10 +76,37 @@
     savedMetaThemes: null,
   };
 
-  function getIceServers() {
+  let rtcCache = { at: 0, iceServers: null, hasTurn: false };
+
+  async function loadIceServers() {
     if (Array.isArray(window.DUOVA_ICE_SERVERS) && window.DUOVA_ICE_SERVERS.length) {
+      const hasTurn = window.DUOVA_ICE_SERVERS.some((s) => {
+        const u = Array.isArray(s?.urls) ? s.urls : [s?.urls || ''];
+        return u.some((x) => /^turns?:/i.test(String(x)));
+      });
+      call.hasTurn = hasTurn;
       return window.DUOVA_ICE_SERVERS;
     }
+    const now = Date.now();
+    if (rtcCache.iceServers && now - rtcCache.at < 10 * 60 * 1000) {
+      call.hasTurn = rtcCache.hasTurn;
+      return rtcCache.iceServers;
+    }
+    try {
+      const ctrl = new AbortController();
+      const tmo = setTimeout(() => ctrl.abort(), 1800);
+      const r = await fetch('/api/rtc-config', { signal: ctrl.signal, cache: 'no-store' });
+      clearTimeout(tmo);
+      if (r.ok) {
+        const d = await r.json();
+        if (Array.isArray(d?.iceServers) && d.iceServers.length) {
+          rtcCache = { at: now, iceServers: d.iceServers, hasTurn: Boolean(d.hasTurn) };
+          call.hasTurn = rtcCache.hasTurn;
+          return rtcCache.iceServers;
+        }
+      }
+    } catch {}
+    call.hasTurn = false;
     return DEFAULT_ICE_SERVERS;
   }
 
@@ -245,14 +274,19 @@
     }
   }
 
-  async function sendCallSignal(payload, retries = 0) {
+  async function sendCallSignal(payload, retries = 0, opts = null) {
     const full = call.callId ? { ...payload, callId: call.callId } : payload;
     for (let i = 0; i <= retries; i++) {
-      const ok = await sendSignal('call', full);
-      if (ok) return true;
+      if (typeof H.sendCallSignal === 'function') {
+        const res = await H.sendCallSignal(full, opts);
+        if (res?.ok) return res;
+      } else {
+        const ok = await sendSignal('call', full);
+        if (ok) return { ok: true, delivered: 1, httpOk: true, cloudOk: false };
+      }
       if (i < retries) await new Promise((r) => setTimeout(r, 350 * (i + 1)));
     }
-    return false;
+    return { ok: false, delivered: 0, httpOk: false, cloudOk: false };
   }
 
   function stopRingTone() {
@@ -424,6 +458,7 @@
     call.minimized = false;
     call.connected = false;
     call.reconnecting = false;
+    call.peerOffline = false;
     call.audioBlocked = false;
     call.iceRestarted = false;
     call.startedAt = 0;
@@ -454,6 +489,7 @@
     const changed = !call.connected || call.reconnecting || call.state !== 'active';
     call.connected = true;
     call.reconnecting = false;
+    call.peerOffline = false;
     call.iceRestarted = false;
     if (!call.startedAt) call.startedAt = Date.now();
     call.state = 'active';
@@ -496,22 +532,25 @@
       return;
     }
     if (cs === 'failed' || is === 'failed') {
+      const failMsg = call.hasTurn
+        ? 'Connexion audio impossible · Vérifie ton réseau.'
+        : 'Réseau trop strict (4G/Wi-Fi).';
       if (!call.iceRestarted) {
         tryIceRestart(pc).then((ok) => {
           if (!ok && call.pc === pc && call.state !== 'idle') {
-            toast('Connexion audio impossible · Vérifie ton réseau.');
+            toast(failMsg);
             cleanupCall();
           }
         });
         clearDisconnectTimer();
         call.disconnectTimer = setTimeout(() => {
           if (call.pc === pc && !['connected', 'completed'].includes(pc.iceConnectionState) && pc.connectionState !== 'connected') {
-            toast('Connexion audio impossible · Vérifie ton réseau.');
+            toast(failMsg);
             cleanupCall();
           }
         }, 7000);
       } else {
-        toast('Connexion audio impossible · Vérifie ton réseau.');
+        toast(failMsg);
         cleanupCall();
       }
       return;
@@ -560,8 +599,9 @@
   }
 
   async function ensureCallPc(peerId) {
+    const iceServers = await loadIceServers();
     const pc = new RTCPeerConnection({
-      iceServers: getIceServers(),
+      iceServers,
       iceCandidatePoolSize: 2,
     });
     call.pc = pc;
@@ -621,6 +661,7 @@
     call.minimized = false;
     call.connected = false;
     call.reconnecting = false;
+    call.peerOffline = false;
     call.audioBlocked = false;
     call.iceRestarted = false;
     call.pendingIce = [];
@@ -640,13 +681,19 @@
       const pc = await ensureCallPc(call.peerId);
       const offer = await pc.createOffer({ offerToReceiveAudio: true });
       await pc.setLocalDescription(offer);
-      const sent = await sendCallSignal(
+      const res = await sendCallSignal(
         { type: 'offer', sdp: offer.sdp, to: call.peerId, callerName: ctx?.getMyName?.() || '' },
-        1
+        1,
+        { notify: 'call' }
       );
-      if (!sent && call.pc === pc) {
+      if (!res?.ok && call.pc === pc) {
         toast('Impossible d’envoyer l’appel.');
         cleanupCall();
+        return;
+      }
+      if (call.state === 'calling' && res?.httpOk && res.delivered === 0) {
+        call.peerOffline = true;
+        renderCallOverlay();
       }
     } catch (e) {
       if (e?.message !== 'cancelled') {
@@ -673,8 +720,8 @@
       await flushPendingIce(pc);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
-      const sent = await sendCallSignal({ type: 'answer', sdp: answer.sdp, to: call.peerId }, 1);
-      if (!sent && call.pc === pc) {
+      const res = await sendCallSignal({ type: 'answer', sdp: answer.sdp, to: call.peerId }, 1);
+      if (!res?.ok && call.pc === pc) {
         toast('Impossible de répondre à l’appel.');
         cleanupCall();
       }
@@ -870,7 +917,7 @@
     const statusLine = isIncoming
       ? (call.ringMuted ? 'Sonnerie coupée' : 'Appel vocal entrant…')
       : isCalling
-        ? 'Appel en cours…'
+        ? (call.peerOffline ? 'Notification envoyée…' : 'Appel en cours…')
         : call.reconnecting
           ? 'Reconnexion…'
           : call.connected

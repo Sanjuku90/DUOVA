@@ -217,6 +217,60 @@
         }
       },
       "required": ["roomId", "byUid", "rev", "cipher", "clientTs", "createdAt", "updatedAt"]
+    },
+    "CallSignal": {
+      "title": "CallSignal",
+      "description": "Ephemeral end-to-end encrypted WebRTC signaling message (offer, answer, ICE, hangup) relayed in real time via Firestore.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Client-generated signal ID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Parent room code matching the path parameter.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^[A-Z0-9]{5}$"
+        },
+        "byUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the sender.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "byPid": {
+          "type": "string",
+          "description": "DUOVA local player ID of the sender.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "description": "Signal channel category.",
+          "enum": ["call", "watch", "react"]
+        },
+        "cipher": {
+          "type": "object",
+          "description": "AES-GCM encrypted signal payload ({ v: 1, iv: base64, ct: base64 })."
+        },
+        "clientTs": {
+          "type": "integer",
+          "description": "Epoch millisecond timestamp for freshness filtering and ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set on creation."
+        }
+      },
+      "required": ["id", "roomId", "byUid", "byPid", "kind", "cipher", "clientTs", "createdAt"]
     }
   },
   "firestore": {
@@ -239,6 +293,10 @@
     "/rooms/{roomId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/EncryptedMessage" },
       "description": "Subcollection of durable E2EE delta messages belonging to a room."
+    },
+    "/rooms/{roomId}/signals/{signalId}": {
+      "schema": { "$ref": "#/entities/CallSignal" },
+      "description": "Ephemeral E2EE WebRTC call signaling documents relayed across instances in real time."
     }
   }
 }

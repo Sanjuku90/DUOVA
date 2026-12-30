@@ -1799,6 +1799,9 @@ function cloudHandlersForRoom(targetRoom){
     scheduleDeltaCacheSave(targetRoom);
     if(room===targetRoom)render();
    }
+  },
+  onSignal(ev){
+   if(ev&&room===targetRoom)window.DUOVA_FEATS?.onSignal?.(ev,targetRoom);
   }
  };
 }
@@ -10411,6 +10414,7 @@ window.DUOVA_FEATS?.init?.({
   return Boolean(r);
  },
  authHeaders:jt=>authHeaders(jt),
+ restoreRoom:c=>restoreRoomIfMissing(c),
  toast:m=>toast(m),
  mutateRoom:(fn,kOverride)=>mut(fn,room,'',kOverride||''),
  async rekeyRoom(fn){

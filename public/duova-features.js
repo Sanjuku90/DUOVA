@@ -241,21 +241,102 @@
   // ═══════════════════════════════════════════════════════════
   // 2. SIGNALISATION E2EE (APPELS + WATCH PARTY + RÉACTIONS)
   // ═══════════════════════════════════════════════════════════
-  async function sendSignal(kind, payload, targetRoom) {
+  function makeSignalId() {
+    try {
+      const a = new Uint8Array(6);
+      crypto.getRandomValues(a);
+      return 's_' + Date.now().toString(36) + '_' + Array.from(a, (b) => b.toString(16).padStart(2, '0')).join('');
+    } catch {
+      return 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    }
+  }
+
+  async function sendSignal(kind, payload, targetRoom, opts = null) {
     const room = targetRoom || ctx?.getRoom?.();
     const rkey = room ? ctx?.getRoomKey?.(room) : '';
     if (!room || !rkey || typeof window.encryptSignalPayload !== 'function') return false;
     try {
       const env = await window.encryptSignalPayload(payload, rkey);
       const joinTok = typeof window.deriveJoinToken === 'function' ? await window.deriveJoinToken(rkey) : '';
-      const res = await fetch(`/api/rooms/${encodeURIComponent(room)}/signal`, {
+      const sid = kind === 'call' ? makeSignalId() : '';
+      const bodyObj = {
+        kind,
+        env,
+        ...(sid ? { sid } : {}),
+        ...(opts?.notify ? { notify: String(opts.notify) } : {}),
+      };
+      const doPost = () => fetch(`/api/rooms/${encodeURIComponent(room)}/signal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(ctx?.authHeaders?.(joinTok) || {}) },
-        body: JSON.stringify({ kind, env }),
+        body: JSON.stringify(bodyObj),
       });
+      const res = await doPost();
+      if (res.status === 404 && typeof ctx?.restoreRoom === 'function') {
+        const restored = await ctx.restoreRoom(room).catch(() => false);
+        if (restored) {
+          const retry = await doPost();
+          return retry.ok;
+        }
+      }
       return res.ok;
     } catch {
       return false;
+    }
+  }
+
+  async function sendCallSignal(payload, opts = null) {
+    const room = opts?.targetRoom || ctx?.getRoom?.();
+    const rkey = room ? ctx?.getRoomKey?.(room) : '';
+    if (!room || !rkey || typeof window.encryptSignalPayload !== 'function') {
+      return { ok: false, delivered: 0, cloudOk: false };
+    }
+    try {
+      const env = await window.encryptSignalPayload(payload, rkey);
+      const joinTok = typeof window.deriveJoinToken === 'function' ? await window.deriveJoinToken(rkey) : '';
+      const sid = makeSignalId();
+      const bodyObj = {
+        kind: 'call',
+        sid,
+        env,
+        ...(opts?.notify ? { notify: String(opts.notify) } : {}),
+      };
+
+      const httpPromise = (async () => {
+        try {
+          const doPost = () => fetch(`/api/rooms/${encodeURIComponent(room)}/signal`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(ctx?.authHeaders?.(joinTok) || {}) },
+            body: JSON.stringify(bodyObj),
+          });
+          let res = await doPost();
+          if (res.status === 404 && typeof ctx?.restoreRoom === 'function') {
+            const restored = await ctx.restoreRoom(room).catch(() => false);
+            if (restored) res = await doPost();
+          }
+          if (!res.ok) return { ok: false, delivered: 0 };
+          const data = await res.json().catch(() => ({}));
+          return { ok: true, delivered: Number(data?.delivered) || 0 };
+        } catch {
+          return { ok: false, delivered: 0 };
+        }
+      })();
+
+      const cloudPromise = (
+        window.DUOVA_CLOUD?.getState?.().signedIn &&
+        typeof window.DUOVA_CLOUD?.pushSignal === 'function'
+      )
+        ? window.DUOVA_CLOUD.pushSignal(room, joinTok, sid, 'call', env, ctx?.getMe?.() || '').catch(() => false)
+        : Promise.resolve(false);
+
+      const [httpRes, cloudOk] = await Promise.all([httpPromise, cloudPromise]);
+      return {
+        ok: Boolean(httpRes.ok || cloudOk),
+        delivered: httpRes.delivered,
+        httpOk: httpRes.ok,
+        cloudOk: Boolean(cloudOk),
+      };
+    } catch {
+      return { ok: false, delivered: 0, cloudOk: false };
     }
   }
 
@@ -618,6 +699,7 @@
     toast,
     ensureRoot,
     sendSignal,
+    sendCallSignal,
     getCtx: () => ctx,
     openSafetyNumber,
     openKeyRotation,
@@ -625,6 +707,19 @@
   };
 
   let callSignalChain = Promise.resolve();
+  const seenCallSids = new Set();
+  const seenCallSidOrder = [];
+  function markCallSidSeen(sid) {
+    if (!sid) return false;
+    if (seenCallSids.has(sid)) return true;
+    seenCallSids.add(sid);
+    seenCallSidOrder.push(sid);
+    if (seenCallSidOrder.length > 256) {
+      const oldest = seenCallSidOrder.shift();
+      if (oldest) seenCallSids.delete(oldest);
+    }
+    return false;
+  }
 
   window.DUOVA_FEATS = {
     init(hooks) { ctx = hooks; },
@@ -648,6 +743,7 @@
       const rkey = ctx?.getRoomKey?.(targetRoom);
       if (!rkey || typeof window.decryptSignalPayload !== 'function') return;
       if (ev.kind === 'call') {
+        if (ev.sid && markCallSidSeen(ev.sid)) return;
         callSignalChain = callSignalChain
           .then(async () => {
             const data = await window.decryptSignalPayload(ev.env, rkey);
