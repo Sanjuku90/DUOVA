@@ -68,6 +68,7 @@
     queue: [],
     queueOpen: false,
     histOpen: false,
+    menuTab: 'settings', // 'settings' | 'queue' | 'hist'
     loopMode: 'off', // 'off' | 'all' | 'one'
     shuffle: false,
     lastHistSaveAt: 0,
@@ -138,6 +139,7 @@
     more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5.5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18.5" cy="12" r="1.8"/></svg>',
     chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14a3 3 0 0 1-3 3H8l-4 3.5V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3z"/></svg>',
     chevDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+    chevRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
     smile: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 2 3.5 2 3.5-2 3.5-2"/><circle cx="9.2" cy="9.8" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="9.8" r="1" fill="currentColor" stroke="none"/></svg>',
     send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></svg>',
     clapper: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="2.6"/><path d="M4 8 6.5 3.5h13L21 8"/><path d="m8 3.5 2 4.5m4-4.5 2 4.5"/></svg>',
@@ -156,6 +158,7 @@
     grip: '<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="5" cy="3.5" r="1.2"/><circle cx="11" cy="3.5" r="1.2"/><circle cx="5" cy="8" r="1.2"/><circle cx="11" cy="8" r="1.2"/><circle cx="5" cy="12.5" r="1.2"/><circle cx="11" cy="12.5" r="1.2"/></svg>',
     timer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>',
     host: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17h16l-1.5-9-4.5 3.5L12 5l-2 6.5L5.5 8z"/><path d="M6 20h12"/></svg>',
+    menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
   };
 
   function fmtWpTime(sec) {
@@ -1009,6 +1012,7 @@
     const isDetached = forceDetached || Boolean(wp.room && (wp.detached || activeRoom !== wp.room));
     const detachedPrefix = wp.room && isDetached ? `Salon ${esc(wp.room)} · ` : '';
     wrap.innerHTML = `<span class="wp-av-stack">${avHtml}${extra}</span><span class="wp-vcount">${detachedPrefix}${lbl}</span>`;
+    updateWpMenuMeta();
   }
 
   function fmtWpMsgTime(ts) {
@@ -1212,20 +1216,48 @@
     return true;
   }
 
+  function getWpMenuMetaText() {
+    const statusTxt = wp.uploading || (wp.ytNeedTap ? 'En attente' : (wp.playing ? 'En lecture' : 'En pause'));
+    const count = Math.max(1, getActiveWpViewers().length);
+    const peopleTxt = count === 1 ? '1 personne' : `${count} personnes`;
+    return `${statusTxt} · ${peopleTxt}`;
+  }
+
+  function updateWpMenuMeta() {
+    const metaEl = document.getElementById('wp-menu-meta');
+    if (metaEl) {
+      const nextMeta = getWpMenuMetaText();
+      if (metaEl.textContent !== nextMeta) metaEl.textContent = nextMeta;
+    }
+    const titleEl = document.getElementById('wp-menu-title');
+    if (titleEl) {
+      const stageTitle = wp.title || (wp.kind === 'youtube' ? 'YouTube' : wp.kind === 'audio' ? 'Audio' : wp.kind === 'video' ? 'Vidéo' : 'Watch Party');
+      const nextTitle = wp.url ? stageTitle : 'Watch Party';
+      if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
+    }
+  }
+
   function renderWpQueueBadge() {
     const n = wp.queue.length;
-    document.querySelectorAll('#duova-wp-box [data-fx="wp-queue-toggle"] span').forEach((el) => {
-      el.textContent = n ? `File (${n})` : 'File';
+    document.querySelectorAll('#duova-wp-menu [data-fx="wp-queue-toggle"] em, #duova-wp-box [data-fx="wp-queue-toggle"] span').forEach((el) => {
+      if (el.tagName === 'EM') el.textContent = n ? String(n) : '';
+      else el.textContent = n ? `File (${n})` : 'File';
     });
   }
 
   function buildWpHistListHtml() {
     const list = loadWpHistory();
-    if (!list.length) return `<div class="wp-queue-empty">Aucun historique récent pour ce salon.</div>`;
-    return `<div class="wp-queue-list">${list.map((it, idx) => {
-      const thumb = it.thumb ? `<img class="wp-q-thumb" src="${esc(it.thumb)}" alt="" loading="lazy">` : `<span class="wp-q-thumb is-fallback">${it.kind === 'audio' ? '♪' : '▶'}</span>`;
-      const resumeTxt = it.time >= 8 ? `Reprendre ${fmtWpTime(it.time)}${it.duration > 0 ? ` / ${fmtWpTime(it.duration)}` : ''}` : (it.provider || (it.kind === 'audio' ? 'Audio' : 'Vidéo'));
-      return `<div class="wp-q-item"><button type="button" class="wp-q-play" data-fx="wp-hist-play:${idx}" title="Lire / reprendre">${thumb}<span class="wp-q-meta"><b>${esc(it.title)}</b><small>${esc(resumeTxt)}</small></span></button></div>`;
+    if (!list.length) {
+      return `<div class="wp-m-empty">${WP_ICO.history}<b>Aucun historique</b><p>Les vidéos regardées dans ce salon apparaîtront ici.</p></div>`;
+    }
+    return `<div class="wp-m-media-list">${list.map((it, idx) => {
+      const thumb = it.thumb
+        ? `<img class="wp-m-media-thumb" src="${esc(it.thumb)}" alt="" loading="lazy">`
+        : `<span class="wp-m-media-thumb is-fallback">${it.kind === 'audio' ? '♪' : '▶'}</span>`;
+      const resumeTxt = it.time >= 8
+        ? `Reprendre à ${fmtWpTime(it.time)}${it.duration > 0 ? ` / ${fmtWpTime(it.duration)}` : ''}`
+        : (it.provider || (it.kind === 'audio' ? 'Audio' : 'Vidéo'));
+      return `<button type="button" class="wp-m-media-row" data-fx="wp-hist-play:${idx}" title="Lire / reprendre">${thumb}<span class="wp-m-media-meta"><b>${esc(it.title)}</b><small>${esc(resumeTxt)}</small></span><span class="wp-m-row-chev" aria-hidden="true">${WP_ICO.chevRight}</span></button>`;
     }).join('')}</div>`;
   }
 
@@ -1265,101 +1297,147 @@
   }
 
   function buildWpSettingsPopHtml() {
+    const tab = wp.menuTab === 'queue' || wp.menuTab === 'hist' ? wp.menuTab : 'settings';
     const effVol = wp.muted ? 0 : Math.round(wp.volume ?? 100);
-    const duckTag = wp.duckSources.size > 0 && !wp.muted ? `<span class="wp-duck-tag">Atténué</span>` : '';
-    const ccItem = wp.kind === 'youtube'
-      ? `<button type="button" id="wp-cc-btn" class="wp-pop-chip${wp.cc ? ' is-active' : ''}" data-fx="wp-cc" aria-pressed="${wp.cc ? 'true' : 'false'}" title="Sous-titres individuels">${WP_ICO.cc}<span>CC</span></button>`
-      : (wp.kind === 'video' || wp.kind === 'hls')
-        ? `<button type="button" id="wp-cc-btn" class="wp-pop-chip${wp.subUrl && wp.subEnabled ? ' is-active' : ''}" data-fx="wp-sub-pick" title="Charger des sous-titres .srt / .vtt">${WP_ICO.cc}<span>${wp.subName ? 'ST' : 'SRT/VTT'}</span></button>`
-        : '';
-    const pipItem = (wp.kind === 'video' || wp.kind === 'hls')
-      ? `<button type="button" id="wp-pip-btn" class="wp-pop-chip" data-fx="wp-pip" title="Image dans l’image (PiP)">${WP_ICO.pip}<span>PiP</span></button>`
-      : '';
-    const ytExtItem = wp.kind === 'youtube' && wp.embedId
-      ? `<a id="wp-yt-ext" class="wp-pop-chip" href="https://www.youtube.com/watch?v=${esc(wp.embedId)}" target="_blank" rel="noopener noreferrer" title="Ouvrir sur YouTube">${WP_ICO.ext}<span>YouTube</span></a>`
-      : '';
-    const posItem = wp.hall
-      ? `<button type="button" class="wp-pop-chip" data-fx="wp-close" title="Fermer la Watch Party">${WP_ICO.close}<span>Fermer</span></button>`
-      : `<button type="button" class="wp-pop-chip" data-fx="wp-pos" title="${wp.dockBottom ? 'Placer en haut' : 'Placer en bas'}">${WP_ICO.pos}<span>${wp.dockBottom ? 'Haut' : 'Bas'}</span></button>`;
-    const queueBtn = `<button type="button" class="wp-pop-chip${wp.queueOpen ? ' is-active' : ''}" data-fx="wp-queue-toggle" aria-expanded="${wp.queueOpen ? 'true' : 'false'}" title="File d’attente partagée">${WP_ICO.queue}<span>${wp.queue.length ? `File (${wp.queue.length})` : 'File'}</span></button>`;
-    const histBtn = `<button type="button" class="wp-pop-chip${wp.histOpen ? ' is-active' : ''}" data-fx="wp-hist-toggle" aria-expanded="${wp.histOpen ? 'true' : 'false'}" title="Historique récent">${WP_ICO.history}<span>Récents</span></button>`;
-    const cdBtn = `<button type="button" class="wp-pop-chip" data-fx="wp-countdown" title="Lancer un décompte 3-2-1 synchronisé">${WP_ICO.timer}<span>3-2-1</span></button>`;
-    const nextBtn = wp.queue.length
-      ? `<button type="button" class="wp-pop-chip" data-fx="wp-next" title="Vidéo suivante">${WP_ICO.next}<span>Suivant</span></button>`
-      : '';
+    const isMuted = wp.muted || effVol === 0;
+    const duckTag = wp.duckSources.size > 0 && !wp.muted ? `<span class="wp-m-duck">Atténué</span>` : '';
+    const stageTitle = wp.title || (wp.kind === 'youtube' ? 'YouTube' : wp.kind === 'audio' ? 'Audio' : wp.kind === 'video' ? 'Vidéo' : 'Watch Party');
+    const thumbSrc = wp.thumb || (wp.kind === 'youtube' && wp.embedId ? `https://i.ytimg.com/vi/${esc(wp.embedId)}/hqdefault.jpg` : '');
+    const headThumbHtml = thumbSrc
+      ? `<img class="wp-m-thumb" src="${esc(thumbSrc)}" alt="">`
+      : `<span class="wp-m-thumb is-fallback">${wp.kind === 'audio' ? '♪' : WP_ICO.film}</span>`;
+
     const liveLbl = wp.kind === 'youtube' ? 'Ambiance' : 'Temps réel';
     const ambNote = wp.kind === 'youtube' && wp.ambMode !== 'off'
-      ? `<p class="wp-amb-note">YouTube bloque l’accès aux pixels : halo basé sur la miniature.</p>`
+      ? `<p class="wp-m-note">Halo calculé à partir de la miniature YouTube.</p>`
       : wp.provider === 'twitch'
-        ? `<p class="wp-amb-note">Twitch ne permet pas la synchro play/pause automatique : utilise le lecteur Twitch.</p>`
+        ? `<p class="wp-m-note">Twitch gère lecture et pause depuis son propre lecteur.</p>`
         : '';
     const subBarHtml = wp.subName && (wp.kind === 'video' || wp.kind === 'hls')
-      ? `<div class="wp-sub-bar"><span>ST : ${esc(wp.subName)}</span><div><button type="button" data-fx="wp-sub-toggle">${wp.subEnabled ? 'Masquer' : 'Afficher'}</button> <button type="button" data-fx="wp-sub-clear">Retirer</button></div></div>`
+      ? `<div class="wp-m-sub"><span>ST · ${esc(wp.subName)}</span><div class="wp-m-sub-acts"><button type="button" data-fx="wp-sub-toggle">${wp.subEnabled ? 'Masquer' : 'Afficher'}</button><button type="button" class="is-danger" data-fx="wp-sub-clear">Retirer</button></div></div>`
       : '';
+
     const me = ctx?.getMe?.() || '';
     const amHost = Boolean(me && (!wp.hostPid || wp.hostPid === me));
     const hostMembers = ctx?.getWatchMembers?.() || [];
     const hostName = wp.hostPid === me ? 'Toi' : (hostMembers.find((m) => m.id === wp.hostPid)?.name || 'Hôte');
-    const hostRowHtml = `<div class="wp-host-row"><span>${wp.hostOnly ? `${WP_ICO.host} ` : ''}${wp.hostOnly ? `Contrôle hôte · ${esc(hostName)}` : 'Contrôle partagé (tous)'}</span><div>${amHost ? `<button type="button" class="${wp.hostOnly ? 'is-on' : ''}" data-fx="wp-host-toggle">${wp.hostOnly ? 'Verrouillé' : 'Verrouiller'}</button>` : `<button type="button" data-fx="wp-host-claim">Devenir hôte</button>`}</div></div>`;
+    const hostRowHtml = `<div class="wp-m-ctrl-row">
+        <span class="wp-m-row-ico">${WP_ICO.host}</span>
+        <span class="wp-m-row-txt"><b>${wp.hostOnly ? 'Contrôle hôte' : 'Contrôle partagé'}</b><small>${wp.hostOnly ? `Réservé à ${esc(hostName)}` : 'Tout le salon peut contrôler'}</small></span>
+        ${amHost
+          ? `<button type="button" class="wp-m-toggle${wp.hostOnly ? ' is-on' : ''}" data-fx="wp-host-toggle">${wp.hostOnly ? 'Verrouillé' : 'Verrouiller'}</button>`
+          : `<button type="button" class="wp-m-toggle" data-fx="wp-host-claim">Devenir hôte</button>`}
+      </div>`;
+
+    const nextQueueItem = wp.queue[0];
+    const nextActionRow = nextQueueItem
+      ? `<button type="button" class="wp-m-item" data-fx="wp-next"><span class="wp-m-item-ico">${WP_ICO.next}</span><span class="wp-m-item-txt"><b>Vidéo suivante</b><small>${esc(nextQueueItem.title)}</small></span><span class="wp-m-row-chev" aria-hidden="true">${WP_ICO.chevRight}</span></button>`
+      : '';
+    const pipActionRow = (wp.kind === 'video' || wp.kind === 'hls')
+      ? `<button type="button" id="wp-pip-btn" class="wp-m-item" data-fx="wp-pip"><span class="wp-m-item-ico">${WP_ICO.pip}</span><span class="wp-m-item-txt"><b>Image dans l’image</b></span><span class="wp-m-row-chev" aria-hidden="true">${WP_ICO.chevRight}</span></button>`
+      : '';
+    const ccActionRow = wp.kind === 'youtube'
+      ? `<button type="button" id="wp-cc-btn" class="wp-m-item${wp.cc ? ' is-active' : ''}" data-fx="wp-cc" aria-pressed="${wp.cc ? 'true' : 'false'}"><span class="wp-m-item-ico">${WP_ICO.cc}</span><span class="wp-m-item-txt"><b>Sous-titres</b></span><span class="wp-m-item-val" id="wp-cc-state">${wp.cc ? 'Activés' : 'Désactivés'}</span></button>`
+      : (wp.kind === 'video' || wp.kind === 'hls')
+        ? `<button type="button" id="wp-cc-btn" class="wp-m-item${wp.subUrl && wp.subEnabled ? ' is-active' : ''}" data-fx="wp-sub-pick"><span class="wp-m-item-ico">${WP_ICO.cc}</span><span class="wp-m-item-txt"><b>Sous-titres</b></span><span class="wp-m-item-val" id="wp-cc-state">${wp.subName ? (wp.subEnabled ? 'Actifs' : 'Masqués') : 'SRT / VTT'}</span></button>`
+        : '';
+    const ytExtRow = wp.kind === 'youtube' && wp.embedId
+      ? `<a id="wp-yt-ext" class="wp-m-item" href="https://www.youtube.com/watch?v=${esc(wp.embedId)}" target="_blank" rel="noopener noreferrer"><span class="wp-m-item-ico">${WP_ICO.ext}</span><span class="wp-m-item-txt"><b>Ouvrir sur YouTube</b></span><span class="wp-m-row-chev" aria-hidden="true">${WP_ICO.chevRight}</span></a>`
+      : '';
+    const posOrCloseRow = wp.hall
+      ? `<button type="button" class="wp-m-item is-danger" data-fx="wp-close"><span class="wp-m-item-ico">${WP_ICO.close}</span><span class="wp-m-item-txt"><b>Fermer la Watch Party</b></span></button>`
+      : `<button type="button" class="wp-m-item" data-fx="wp-pos"><span class="wp-m-item-ico">${WP_ICO.pos}</span><span class="wp-m-item-txt"><b>Position du lecteur</b></span><span class="wp-m-item-val">${wp.dockBottom ? 'En bas' : 'En haut'}</span></button>`;
+
     const loopLbl = wp.loopMode === 'one' ? 'Boucle 1' : wp.loopMode === 'all' ? 'Boucle' : 'Boucle off';
-    const queueHtml = wp.queueOpen
-      ? `<div class="wp-queue-box">
-          <div class="wp-queue-form">
-            <input id="wp-q-inp" type="url" placeholder="Ajouter un lien à la suite…" autocomplete="off">
-            <button type="button" class="wp-q-add" data-fx="wp-queue-add" aria-label="Ajouter">${WP_ICO.plus}</button>
-          </div>
-          <div class="wp-q-bar">
-            <button type="button" class="wp-q-mode${wp.loopMode !== 'off' ? ' is-on' : ''}" data-fx="wp-loop">${WP_ICO.repeat}<span>${loopLbl}</span></button>
-            <button type="button" class="wp-q-mode${wp.shuffle ? ' is-on' : ''}" data-fx="wp-shuffle">${WP_ICO.shuffle}<span>Aléatoire</span></button>
-            <button type="button" class="wp-q-mode" data-fx="wp-next"${wp.queue.length ? '' : ' disabled'}>${WP_ICO.next}<span>Suivant</span></button>
-          </div>
-          ${wp.queue.length
-            ? `<div class="wp-queue-list" id="wp-queue-list">${wp.queue.map((it, idx) => {
-              const thumb = it.thumb ? `<img class="wp-q-thumb" src="${esc(it.thumb)}" alt="" loading="lazy">` : `<span class="wp-q-thumb is-fallback">${idx + 1}</span>`;
-              const srcLbl = it.provider === 'youtube' ? 'YouTube' : it.provider === 'vimeo' ? 'Vimeo' : it.provider === 'dailymotion' ? 'Dailymotion' : it.provider === 'twitch' ? 'Twitch' : it.kind === 'hls' ? 'HLS' : it.kind === 'audio' ? 'Audio' : 'Vidéo';
-              return `<div class="wp-q-item" draggable="true" data-qid="${esc(it.id)}"><button type="button" class="wp-q-grip" data-qgrip="${esc(it.id)}" aria-label="Glisser pour réordonner" title="Glisser pour réordonner">${WP_ICO.grip}</button><button type="button" class="wp-q-play" data-fx="wp-queue-play:${esc(it.id)}" title="Lire maintenant">${thumb}<span class="wp-q-meta"><b>${esc(it.title)}</b><small>${esc(srcLbl)}${it.addedBy ? ` · ${esc(it.addedBy)}` : ''}</small></span></button><div class="wp-q-acts"><button type="button" class="wp-q-mv" data-fx="wp-queue-up:${esc(it.id)}"${idx === 0 ? ' disabled' : ''} aria-label="Monter">${WP_ICO.up}</button><button type="button" class="wp-q-mv" data-fx="wp-queue-dn:${esc(it.id)}"${idx === wp.queue.length - 1 ? ' disabled' : ''} aria-label="Descendre">${WP_ICO.down}</button><button type="button" class="wp-q-rm" data-fx="wp-queue-rm:${esc(it.id)}" aria-label="Retirer">${WP_ICO.close}</button></div></div>`;
-            }).join('')}</div>`
-            : `<div class="wp-queue-empty">File vide — ajoute un lien pour enchaîner sans couper la lecture.</div>`}
-        </div>`
-      : '';
-    const histHtml = wp.histOpen
-      ? `<div class="wp-queue-box"><div class="wp-q-hist-hd">Récents du salon</div>${buildWpHistListHtml()}</div>`
-      : '';
-    return `<div class="wp-pop" id="wp-pop">
-      <div class="wp-pop-vol">
-        ${WP_ICO.vol}
-        <input id="wp-vol" class="wp-seek wp-vol-range" type="range" min="0" max="100" step="1" value="${effVol}" style="--wp-pct:${effVol}%" aria-label="Volume">
-        <b id="wp-vol-lbl">${effVol}%</b>${duckTag}
-      </div>
-      <div class="wp-rate-row" role="group" aria-label="Vitesse">
-        ${WP_RATES.map((r) => `<button type="button" class="wp-rate-chip${r === wp.rate ? ' on' : ''}" data-fx="wp-setrate:${r}">${r}×</button>`).join('')}
-      </div>
-      <div class="wp-amb-seg" role="group" aria-label="Mode Ambilight">
-        <span class="wp-amb-lbl">${WP_ICO.ambilight}<span>Halo</span></span>
-        <div class="wp-amb-opts">
-          <button type="button" class="wp-amb-opt${wp.ambMode === 'live' ? ' on' : ''}" data-fx="wp-ambmode:live">${liveLbl}</button>
-          <button type="button" class="wp-amb-opt${wp.ambMode === 'soft' ? ' on' : ''}" data-fx="wp-ambmode:soft">Doux</button>
-          <button type="button" class="wp-amb-opt${wp.ambMode === 'off' ? ' on' : ''}" data-fx="wp-ambmode:off">Off</button>
+    const queueCount = wp.queue.length;
+
+    const settingsBodyHtml = `<section class="wp-m-section" aria-label="Audio et lecture">
+        <div class="wp-m-sec-lbl">Audio et lecture</div>
+        <div class="wp-m-vol">
+          <button type="button" id="wp-menu-mutebtn" class="wp-m-mute${isMuted ? ' is-muted' : ''}" data-fx="wp-mute" data-ico="${isMuted ? 'm' : 'v'}" aria-label="${isMuted ? 'Activer le son' : 'Couper le son'}">${isMuted ? WP_ICO.mute : WP_ICO.vol}</button>
+          <input id="wp-vol" class="wp-seek wp-vol-range" type="range" min="0" max="100" step="1" value="${effVol}" style="--wp-pct:${effVol}%" aria-label="Volume">
+          <span class="wp-m-vol-val"><b id="wp-vol-lbl">${effVol}%</b>${duckTag}</span>
         </div>
-      </div>
-      ${ambNote}
-      ${hostRowHtml}
-      ${subBarHtml}
-      <div class="wp-pop-grid">
-        ${queueBtn}
-        ${histBtn}
-        ${cdBtn}
-        ${nextBtn}
-        ${pipItem}
-        ${ccItem}
-        <button type="button" class="wp-pop-chip" data-fx="wp-sync-req" title="Synchroniser">${WP_ICO.sync}<span>Sync</span></button>
-        <button type="button" class="wp-pop-chip" data-fx="wp-change" title="Changer de vidéo">${WP_ICO.change}<span>Changer</span></button>
-        ${posItem}
-        ${ytExtItem}
-      </div>
-      ${queueHtml}
-      ${histHtml}
-    </div>`;
+        <div class="wp-m-rate-block">
+          <span class="wp-m-rate-lbl">Vitesse</span>
+          <div class="wp-rate-row wp-m-rates" role="group" aria-label="Vitesse de lecture">
+            ${WP_RATES.map((r) => `<button type="button" class="wp-rate-chip${r === wp.rate ? ' on' : ''}" data-fx="wp-setrate:${r}">${r}×</button>`).join('')}
+          </div>
+        </div>
+      </section>
+      <section class="wp-m-section" aria-label="Salon et ambiance">
+        <div class="wp-m-sec-lbl">Salon</div>
+        <div class="wp-m-ctrl-row is-amb" role="group" aria-label="Halo lumineux">
+          <span class="wp-m-row-ico">${WP_ICO.ambilight}</span>
+          <span class="wp-m-row-txt"><b>Halo lumineux</b></span>
+          <div class="wp-m-seg">
+            <button type="button" class="wp-m-seg-opt${wp.ambMode === 'live' ? ' on' : ''}" data-fx="wp-ambmode:live">${liveLbl}</button>
+            <button type="button" class="wp-m-seg-opt${wp.ambMode === 'soft' ? ' on' : ''}" data-fx="wp-ambmode:soft">Doux</button>
+            <button type="button" class="wp-m-seg-opt${wp.ambMode === 'off' ? ' on' : ''}" data-fx="wp-ambmode:off">Off</button>
+          </div>
+        </div>
+        ${ambNote}
+        ${hostRowHtml}
+        ${subBarHtml}
+      </section>
+      <section class="wp-m-section is-list" aria-label="Actions rapides">
+        <div class="wp-m-sec-lbl">Actions</div>
+        <div class="wp-m-list">
+          <button type="button" class="wp-m-item" data-fx="wp-countdown"><span class="wp-m-item-ico">${WP_ICO.timer}</span><span class="wp-m-item-txt"><b>Décompte 3-2-1</b><small>Lancement synchronisé</small></span><span class="wp-m-row-chev" aria-hidden="true">${WP_ICO.chevRight}</span></button>
+          ${nextActionRow}
+          ${pipActionRow}
+          ${ccActionRow}
+          <button type="button" class="wp-m-item" data-fx="wp-sync-req"><span class="wp-m-item-ico">${WP_ICO.sync}</span><span class="wp-m-item-txt"><b>Synchroniser</b></span><span class="wp-m-row-chev" aria-hidden="true">${WP_ICO.chevRight}</span></button>
+          <button type="button" class="wp-m-item" data-fx="wp-change"><span class="wp-m-item-ico">${WP_ICO.change}</span><span class="wp-m-item-txt"><b>Changer de vidéo</b></span><span class="wp-m-row-chev" aria-hidden="true">${WP_ICO.chevRight}</span></button>
+          ${ytExtRow}
+          ${posOrCloseRow}
+        </div>
+      </section>`;
+
+    const queueBodyHtml = `<div class="wp-m-qwrap">
+        <div class="wp-m-qform">
+          <input id="wp-q-inp" type="url" placeholder="Coller un lien vidéo ou audio…" autocomplete="off">
+          <button type="button" class="wp-m-qadd" data-fx="wp-queue-add" aria-label="Ajouter à la file">${WP_ICO.plus}</button>
+        </div>
+        <div class="wp-m-qmodes">
+          <button type="button" class="wp-m-qmode${wp.loopMode !== 'off' ? ' is-on' : ''}" data-fx="wp-loop">${WP_ICO.repeat}<span>${loopLbl}</span></button>
+          <button type="button" class="wp-m-qmode${wp.shuffle ? ' is-on' : ''}" data-fx="wp-shuffle">${WP_ICO.shuffle}<span>Aléatoire</span></button>
+          <button type="button" class="wp-m-qmode" data-fx="wp-next"${queueCount ? '' : ' disabled'}>${WP_ICO.next}<span>Suivant</span></button>
+        </div>
+        ${queueCount
+          ? `<div class="wp-m-media-list" id="wp-queue-list">${wp.queue.map((it, idx) => {
+            const thumb = it.thumb
+              ? `<img class="wp-m-media-thumb" src="${esc(it.thumb)}" alt="" loading="lazy">`
+              : `<span class="wp-m-media-thumb is-fallback">${idx + 1}</span>`;
+            const srcLbl = it.provider === 'youtube' ? 'YouTube' : it.provider === 'vimeo' ? 'Vimeo' : it.provider === 'dailymotion' ? 'Dailymotion' : it.provider === 'twitch' ? 'Twitch' : it.kind === 'hls' ? 'HLS' : it.kind === 'audio' ? 'Audio' : 'Vidéo';
+            return `<div class="wp-q-item wp-m-qrow" draggable="true" data-qid="${esc(it.id)}"><button type="button" class="wp-q-grip" data-qgrip="${esc(it.id)}" aria-label="Glisser pour réordonner" title="Glisser pour réordonner">${WP_ICO.grip}</button><button type="button" class="wp-m-qplay" data-fx="wp-queue-play:${esc(it.id)}" title="Lire maintenant">${thumb}<span class="wp-m-media-meta"><b>${esc(it.title)}</b><small>${esc(srcLbl)}${it.addedBy ? ` · ${esc(it.addedBy)}` : ''}</small></span></button><div class="wp-m-qacts"><button type="button" class="wp-m-qbtn" data-fx="wp-queue-up:${esc(it.id)}"${idx === 0 ? ' disabled' : ''} aria-label="Monter">${WP_ICO.up}</button><button type="button" class="wp-m-qbtn" data-fx="wp-queue-dn:${esc(it.id)}"${idx === queueCount - 1 ? ' disabled' : ''} aria-label="Descendre">${WP_ICO.down}</button><button type="button" class="wp-m-qbtn is-rm" data-fx="wp-queue-rm:${esc(it.id)}" aria-label="Retirer">${WP_ICO.close}</button></div></div>`;
+          }).join('')}</div>`
+          : `<div class="wp-m-empty">${WP_ICO.queue}<b>File d’attente vide</b><p>Ajoute un lien pour enchaîner sans couper la lecture.</p></div>`}
+      </div>`;
+
+    const histBodyHtml = `<div class="wp-m-qwrap">${buildWpHistListHtml()}</div>`;
+
+    const activeBody = tab === 'queue' ? queueBodyHtml : tab === 'hist' ? histBodyHtml : settingsBodyHtml;
+    const tabIdx = tab === 'queue' ? 1 : tab === 'hist' ? 2 : 0;
+
+    return `<div class="wp-menu-bg" data-fx="wp-settings-close" aria-hidden="true"></div>
+      <aside class="wp-menu-drawer" id="wp-pop" role="dialog" aria-modal="true" aria-label="Menu Watch Party">
+        <div class="wp-m-head">
+          ${headThumbHtml}
+          <div class="wp-m-head-txt">
+            <b id="wp-menu-title">${esc(wp.url ? stageTitle : 'Watch Party')}</b>
+            <span id="wp-menu-meta">${esc(getWpMenuMetaText())}</span>
+          </div>
+          <button type="button" class="wp-m-close" data-fx="wp-settings-close" aria-label="Fermer le menu">${WP_ICO.close}</button>
+        </div>
+        <div class="wp-menu-tabs wp-m-tabs" role="tablist" aria-label="Sections du menu" style="--tab-i:${tabIdx}">
+          <button type="button" role="tab" class="wp-m-tab${tab === 'settings' ? ' is-active' : ''}" data-fx="wp-menu-tab:settings" aria-selected="${tab === 'settings' ? 'true' : 'false'}"><span>Réglages</span></button>
+          <button type="button" role="tab" class="wp-m-tab${tab === 'queue' ? ' is-active' : ''}" data-fx="wp-queue-toggle" aria-selected="${tab === 'queue' ? 'true' : 'false'}"><span>File</span><em>${queueCount ? queueCount : ''}</em></button>
+          <button type="button" role="tab" class="wp-m-tab${tab === 'hist' ? ' is-active' : ''}" data-fx="wp-hist-toggle" aria-selected="${tab === 'hist' ? 'true' : 'false'}"><span>Récents</span></button>
+          <span class="wp-m-tab-line" aria-hidden="true"></span>
+        </div>
+        <div class="wp-menu-body wp-m-body">${activeBody}</div>
+      </aside>`;
   }
 
   function bindWpQueueDrag() {
@@ -1446,20 +1524,163 @@
     bindWpQueueDrag();
   }
 
+  let wpMenuCloseTimer = 0;
+
+  function bindWpMenuSwipe(portal) {
+    const drawer = portal?.querySelector('.wp-menu-drawer');
+    const bg = portal?.querySelector('.wp-menu-bg');
+    if (!drawer || drawer.dataset.swipeBound === '1') return;
+    drawer.dataset.swipeBound = '1';
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+    let swiping = false;
+    let dx = 0;
+    const onDown = (ev) => {
+      if (ev.pointerType !== 'touch' && ev.pointerType !== 'pen') return;
+      if (ev.target?.closest?.('button, a, input, select, textarea, [role="tab"], [data-qgrip], [draggable="true"], .wp-m-seg, .wp-m-rates, .wp-m-vol')) return;
+      tracking = true;
+      swiping = false;
+      startX = ev.clientX;
+      startY = ev.clientY;
+      dx = 0;
+    };
+    const onMove = (ev) => {
+      if (!tracking) return;
+      const curX = ev.clientX - startX;
+      const curY = ev.clientY - startY;
+      if (!swiping) {
+        if (Math.abs(curY) > 10 && Math.abs(curY) >= Math.abs(curX) * 0.8) { tracking = false; return; }
+        if (curX > 24 && curX > Math.abs(curY) * 2) {
+          swiping = true;
+          drawer.classList.add('is-swiping');
+          if (bg) bg.style.transition = 'none';
+        } else {
+          return;
+        }
+      }
+      dx = Math.max(0, curX);
+      drawer.style.transform = `translate3d(${dx}px,0,0)`;
+      if (bg) {
+        const w = drawer.offsetWidth || 340;
+        bg.style.opacity = String(Math.max(0, 1 - (dx / w)));
+      }
+    };
+    const onEnd = () => {
+      if (!tracking) return;
+      tracking = false;
+      if (!swiping) return;
+      swiping = false;
+      const w = drawer.offsetWidth || 340;
+      const shouldClose = dx > Math.min(115, w * 0.34);
+      drawer.classList.remove('is-swiping');
+      if (bg) { bg.style.transition = ''; bg.style.opacity = ''; }
+      drawer.style.transform = '';
+      if (shouldClose) {
+        wp.settingsOpen = false;
+        syncWpSettingsPop();
+      }
+    };
+    drawer.addEventListener('pointerdown', onDown, { passive: true });
+    drawer.addEventListener('pointermove', onMove, { passive: true });
+    drawer.addEventListener('pointerup', onEnd, { passive: true });
+    drawer.addEventListener('pointercancel', onEnd, { passive: true });
+  }
+
   function syncWpSettingsPop() {
-    const existing = document.getElementById('wp-pop');
-    const deck = document.querySelector('#duova-wp-box .wp-deck');
+    let portal = document.getElementById('duova-wp-menu');
+    const shouldShow = Boolean(wp.open && wp.url && !wp.minimized && wp.settingsOpen);
     document.querySelectorAll('#duova-wp-box [data-fx="wp-settings"]').forEach((el) => {
-      el.classList.toggle('is-on', Boolean(wp.settingsOpen));
+      el.classList.toggle('is-on', shouldShow);
+      el.setAttribute('aria-expanded', shouldShow ? 'true' : 'false');
     });
-    if (!wp.settingsOpen) {
-      existing?.remove();
+    if (!shouldShow) {
+      if (!portal) return;
+      if (!portal.classList.contains('is-open')) return;
+      const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+      if (reduced || !wp.open || wp.minimized) {
+        clearTimeout(wpMenuCloseTimer);
+        portal.remove();
+        return;
+      }
+      portal.classList.remove('is-open');
+      clearTimeout(wpMenuCloseTimer);
+      wpMenuCloseTimer = setTimeout(() => {
+        if (!wp.settingsOpen) document.getElementById('duova-wp-menu')?.remove();
+      }, 240);
       return;
     }
-    if (!deck) return;
-    if (existing) existing.remove();
-    deck.insertAdjacentHTML('beforeend', buildWpSettingsPopHtml());
-    bindWpVolSlider();
+    clearTimeout(wpMenuCloseTimer);
+    if (!portal) {
+      portal = document.createElement('div');
+      portal.id = 'duova-wp-menu';
+      portal.className = 'wp-menu-portal';
+      portal.innerHTML = buildWpSettingsPopHtml();
+      const bodyEl = portal.querySelector('.wp-menu-body');
+      if (bodyEl) bodyEl.dataset.sig = bodyEl.innerHTML;
+      portal.classList.toggle('is-land-menu', Boolean(wp.landscape));
+      document.body.appendChild(portal);
+      bindWpMenuSwipe(portal);
+      bindWpVolSlider();
+      // Force initial off-screen layout before transitioning to .is-open
+      void portal.offsetWidth;
+      portal.classList.add('is-open');
+      return;
+    }
+    portal.classList.toggle('is-land-menu', Boolean(wp.landscape));
+    portal.classList.add('is-open');
+    const nextWrap = document.createElement('div');
+    nextWrap.innerHTML = buildWpSettingsPopHtml();
+
+    // Update header in place so the thumbnail never flickers or reloads
+    updateWpMenuMeta();
+    const curThumb = portal.querySelector('.wp-m-head .wp-m-thumb');
+    const nextThumb = nextWrap.querySelector('.wp-m-head .wp-m-thumb');
+    if (curThumb && nextThumb) {
+      if (curThumb.tagName === 'IMG' && nextThumb.tagName === 'IMG') {
+        const nextSrc = nextThumb.getAttribute('src') || '';
+        if (curThumb.getAttribute('src') !== nextSrc) curThumb.setAttribute('src', nextSrc);
+      } else if (curThumb.outerHTML !== nextThumb.outerHTML) {
+        curThumb.replaceWith(nextThumb);
+      }
+    }
+
+    // Update tabs in place so the underline indicator smoothly slides
+    const curTabs = portal.querySelector('.wp-menu-tabs');
+    const nextTabs = nextWrap.querySelector('.wp-menu-tabs');
+    if (curTabs && nextTabs) {
+      const nextIdx = nextTabs.style.getPropertyValue('--tab-i');
+      if (nextIdx && curTabs.style.getPropertyValue('--tab-i') !== nextIdx) {
+        curTabs.style.setProperty('--tab-i', nextIdx);
+      }
+      const curBtns = curTabs.querySelectorAll('[role="tab"]');
+      const nextBtns = nextTabs.querySelectorAll('[role="tab"]');
+      if (curBtns.length === nextBtns.length) {
+        curBtns.forEach((btn, i) => {
+          const nextCls = nextBtns[i].className;
+          if (btn.className !== nextCls) btn.className = nextCls;
+          const nextSel = nextBtns[i].getAttribute('aria-selected') || 'false';
+          if (btn.getAttribute('aria-selected') !== nextSel) btn.setAttribute('aria-selected', nextSel);
+          const em = btn.querySelector('em');
+          const nextEm = nextBtns[i].querySelector('em');
+          if (em && nextEm && em.textContent !== nextEm.textContent) em.textContent = nextEm.textContent;
+        });
+      }
+    }
+
+    // Replace body ONLY if its markup actually changed, preserving scrollTop
+    const curBody = portal.querySelector('.wp-menu-body');
+    const nextBody = nextWrap.querySelector('.wp-menu-body');
+    if (curBody && nextBody) {
+      const nextHtml = nextBody.innerHTML;
+      if (curBody.dataset.sig !== nextHtml) {
+        const prevScroll = curBody.scrollTop;
+        curBody.innerHTML = nextHtml;
+        curBody.dataset.sig = nextHtml;
+        curBody.scrollTop = prevScroll;
+        bindWpVolSlider();
+      }
+    }
   }
 
   async function submitWpHallChat() {
@@ -2029,6 +2250,7 @@
       extEl.href = `https://www.youtube.com/watch?v=${encodeURIComponent(wp.embedId)}`;
     }
     syncWpTitleMarquee();
+    updateWpMenuMeta();
     updateWpAmbilight();
   }
 
@@ -2687,14 +2909,29 @@
     const volInp = document.getElementById('wp-vol');
     if (volInp) {
       const effVol = wp.muted ? 0 : Math.round(wp.volume ?? 100);
-      volInp.value = String(effVol);
+      const effStr = String(effVol);
+      if (volInp.value !== effStr) volInp.value = effStr;
       volInp.style.setProperty('--wp-pct', `${effVol}%`);
     }
     const volLbl = document.getElementById('wp-vol-lbl');
-    if (volLbl) volLbl.textContent = `${wp.muted ? 0 : Math.round(wp.volume ?? 100)}%`;
+    if (volLbl) {
+      const nextVolTxt = `${wp.muted ? 0 : Math.round(wp.volume ?? 100)}%`;
+      if (volLbl.textContent !== nextVolTxt) volLbl.textContent = nextVolTxt;
+    }
+    const menuMuteBtn = document.getElementById('wp-menu-mutebtn');
+    if (menuMuteBtn) {
+      const isMuted = wp.muted || wp.volume === 0;
+      if (menuMuteBtn.dataset.ico !== (isMuted ? 'm' : 'v')) {
+        menuMuteBtn.innerHTML = isMuted ? WP_ICO.mute : WP_ICO.vol;
+        menuMuteBtn.dataset.ico = isMuted ? 'm' : 'v';
+      }
+      menuMuteBtn.classList.toggle('is-muted', isMuted);
+      menuMuteBtn.setAttribute('aria-label', isMuted ? 'Activer le son' : 'Couper le son');
+    }
+    updateWpMenuMeta();
     const rBtn = document.getElementById('wp-ratebtn');
     if (rBtn) rBtn.textContent = `${wp.rate}×`;
-    document.querySelectorAll('#duova-wp-box [data-fx^="wp-setrate:"]').forEach((el) => {
+    document.querySelectorAll('#duova-wp-menu [data-fx^="wp-setrate:"], #duova-wp-box [data-fx^="wp-setrate:"]').forEach((el) => {
       el.classList.toggle('on', Number(el.dataset.fx.split(':')[1]) === wp.rate);
     });
     const art = document.getElementById('wp-eq');
@@ -2704,7 +2941,8 @@
       const miniTime = wp.url && (wp.time > 0 || wp.duration > 0)
         ? ` · ${fmtWpTime(wp.time)}${wp.duration > 0 ? ` / ${fmtWpTime(wp.duration)}` : ''}`
         : '';
-      miniSt.textContent = `${statusTxt}${miniTime}`;
+      const nextMini = `${statusTxt}${miniTime}`;
+      if (miniSt.textContent !== nextMini) miniSt.textContent = nextMini;
     }
     const miniProg = document.getElementById('wp-mini-prog-bar');
     if (miniProg) {
@@ -2726,8 +2964,16 @@
     }
     const ccBtn = document.getElementById('wp-cc-btn');
     if (ccBtn) {
-      ccBtn.classList.toggle('is-active', wp.kind === 'youtube' ? Boolean(wp.cc) : Boolean(wp.subUrl && wp.subEnabled));
-      ccBtn.setAttribute('aria-pressed', (wp.kind === 'youtube' ? wp.cc : Boolean(wp.subUrl && wp.subEnabled)) ? 'true' : 'false');
+      const ccOn = wp.kind === 'youtube' ? Boolean(wp.cc) : Boolean(wp.subUrl && wp.subEnabled);
+      ccBtn.classList.toggle('is-active', ccOn);
+      ccBtn.setAttribute('aria-pressed', ccOn ? 'true' : 'false');
+      const ccState = document.getElementById('wp-cc-state');
+      if (ccState) {
+        const nextCc = wp.kind === 'youtube'
+          ? (wp.cc ? 'Activés' : 'Désactivés')
+          : (wp.subName ? (wp.subEnabled ? 'Actifs' : 'Masqués') : 'SRT / VTT');
+        if (ccState.textContent !== nextCc) ccState.textContent = nextCc;
+      }
     }
     syncWpMediaSession();
     updateWpAmbilight();
@@ -2819,6 +3065,7 @@
     if (!wp.open) {
       removeWpAmbilightEl();
       stopWpTimers();
+      document.getElementById('duova-wp-menu')?.remove();
       box?.remove();
       return;
     }
@@ -2834,12 +3081,15 @@
     const stageTitle = wp.title || (wp.kind === 'youtube' ? 'YouTube' : wp.kind === 'audio' ? 'Audio' : wp.kind === 'video' ? 'Vidéo' : 'Watch Party');
     const hallCount = Math.max(1, getActiveWpViewers().length);
     const hostTagHtml = wp.hostOnly ? `<span class="wp-host-tag" title="Contrôle réservé à l’hôte">Hôte</span>` : '';
-    const headerHtml = `<div class="wp-hd"><button type="button" class="wp-hd-expand" data-fx="wp-expand"><span class="wp-dot${wp.playing ? ' on' : ''}" id="wp-live-dot"></span><span class="wp-hd-txt"><span class="wp-hd-top"><b id="wp-title">${esc(wp.url ? stageTitle : 'Watch Party')}</b>${hostTagHtml}<span class="wp-lock-ico" title="Chiffré de bout en bout">${WP_ICO.lock}</span></span><span class="wp-viewers" id="wp-viewers"></span><span class="wp-mini-st" id="wp-mini-st">${esc(wp.uploading || (wp.playing ? 'En lecture' : 'En pause'))}</span></span></button>${wp.url ? `<button type="button" class="wp-ibtn wp-mini-play" data-fx="wp-toggle" aria-label="${wp.playing ? 'Pause' : 'Lecture'}">${wp.playing ? WP_ICO.pause : WP_ICO.play}</button>` : ''}<button type="button" class="wp-ibtn wp-hide-min" data-fx="wp-hall-toggle" title="Ouvrir la grande salle" aria-label="Grande salle">${WP_ICO.clapper}</button><button type="button" class="wp-ibtn wp-hide-min" data-fx="wp-min" title="Réduire (garder le chat)" aria-label="Réduire">${WP_ICO.min}</button><button type="button" class="wp-ibtn" data-fx="wp-close" title="Fermer" aria-label="Fermer">${WP_ICO.close}</button><span class="wp-mini-prog" aria-hidden="true"><i id="wp-mini-prog-bar"></i></span></div>`;
+    const menuHeaderBtn = wp.url
+      ? `<button type="button" class="wp-ibtn wp-hide-min wp-menu-btn${wp.settingsOpen ? ' is-on' : ''}" data-fx="wp-settings" title="Menu" aria-label="Menu" aria-expanded="${wp.settingsOpen ? 'true' : 'false'}">${WP_ICO.menu}</button>`
+      : '';
+    const headerHtml = `<div class="wp-hd"><button type="button" class="wp-hd-expand" data-fx="wp-expand"><span class="wp-dot${wp.playing ? ' on' : ''}" id="wp-live-dot"></span><span class="wp-hd-txt"><span class="wp-hd-top"><b id="wp-title">${esc(wp.url ? stageTitle : 'Watch Party')}</b>${hostTagHtml}<span class="wp-lock-ico" title="Chiffré de bout en bout">${WP_ICO.lock}</span></span><span class="wp-viewers" id="wp-viewers"></span><span class="wp-mini-st" id="wp-mini-st">${esc(wp.uploading || (wp.playing ? 'En lecture' : 'En pause'))}</span></span></button>${wp.url ? `<button type="button" class="wp-ibtn wp-mini-play" data-fx="wp-toggle" aria-label="${wp.playing ? 'Pause' : 'Lecture'}">${wp.playing ? WP_ICO.pause : WP_ICO.play}</button>` : ''}${menuHeaderBtn}<button type="button" class="wp-ibtn wp-hide-min" data-fx="wp-hall-toggle" title="Ouvrir la grande salle" aria-label="Grande salle">${WP_ICO.clapper}</button><button type="button" class="wp-ibtn wp-hide-min" data-fx="wp-min" title="Réduire (garder le chat)" aria-label="Réduire">${WP_ICO.min}</button><button type="button" class="wp-ibtn" data-fx="wp-close" title="Fermer" aria-label="Fermer">${WP_ICO.close}</button><span class="wp-mini-prog" aria-hidden="true"><i id="wp-mini-prog-bar"></i></span></div>`;
     const hallAmbBtn = wp.url
       ? `<button type="button" class="wp-hall-circle wp-hall-amb${wp.ambilight ? ' is-on' : ''}" data-fx="wp-amb" aria-pressed="${wp.ambilight ? 'true' : 'false'}" title="Rétroéclairage immersif (Ambilight)" aria-label="Ambilight">${WP_ICO.ambilight}</button>`
       : '';
     const hallRightBtn = wp.url
-      ? `<button type="button" class="wp-hall-circle wp-hall-more${wp.settingsOpen ? ' is-on' : ''}" data-fx="wp-settings" title="Paramètres" aria-label="Paramètres">${WP_ICO.more}</button>`
+      ? `<button type="button" class="wp-hall-circle wp-hall-more${wp.settingsOpen ? ' is-on' : ''}" data-fx="wp-settings" title="Menu" aria-label="Menu" aria-expanded="${wp.settingsOpen ? 'true' : 'false'}">${WP_ICO.menu}</button>`
       : `<button type="button" class="wp-hall-circle wp-hall-more" data-fx="wp-close" title="Fermer" aria-label="Fermer">${WP_ICO.close}</button>`;
     const hallHeaderHtml = `<div class="wp-hall-hd"><button type="button" class="wp-hall-circle" data-fx="wp-hall-toggle" title="Retour au mini lecteur" aria-label="Retour">${WP_ICO.back}</button><div class="wp-hall-brand"><span class="wp-hall-logo">${WP_ICO.brand}</span><b>DUOVA</b></div><div class="wp-hall-right"><span class="wp-hall-live"><span class="wp-dot${wp.playing && !wp.ytNeedTap ? ' on' : ''}" id="wp-hall-dot"></span><span class="wp-hall-avs" id="wp-hall-avs"></span><span class="wp-hall-live-txt">En direct</span><em id="wp-hall-count">${hallCount}</em></span>${hallAmbBtn}${hallRightBtn}</div></div>`;
     const hallMetaHtml = `<div class="wp-hall-vmeta${wp.playing && !wp.ytNeedTap ? ' is-playing' : ''}"${wp.url ? '' : ' hidden'}><span class="wp-now-eq" aria-hidden="true"><i></i><i></i><i></i></span><span class="wp-now-track"><span id="wp-hall-vtitle">${esc(stageTitle)}</span></span><span class="wp-lock-ico" title="Chiffré de bout en bout">${WP_ICO.lock}</span></div>`;
@@ -2892,18 +3142,18 @@
       ? `<div class="wp-seek-row"><input id="wp-seek" class="wp-seek" type="range" min="0" max="${Math.round(maxSeek * 10) / 10}" step="0.1" value="${Math.round((wp.time || 0) * 10) / 10}" style="--wp-pct:${pctSeek}%"><span class="wp-time" id="wp-time">${fmtWpTime(wp.time)}${wp.duration > 0 ? ` / ${fmtWpTime(wp.duration)}` : ''}</span></div>`
       : '';
 
-    const settingsPopHtml = wp.settingsOpen ? buildWpSettingsPopHtml() : '';
     const extraReactsHtml = wp.hallMoreReacts
       ? `<div class="wp-reacts-extra">${['🥰', '🎉', '🤩', '😭'].map((em) => `<button type="button" data-fx="wp-react:${em}" aria-label="Envoyer ${em}">${em}</button>`).join('')}</div>`
       : '';
 
     const controlsHtml = wp.url
-      ? `<div class="wp-deck">${seekHtml}<div class="wp-ctrls"><div class="wp-transport"><button type="button" class="wp-skip" data-fx="wp-back" aria-label="Reculer 10 secondes">${WP_ICO.rew}<span>10</span></button><button type="button" class="wp-play-fab" id="wp-playbtn" data-fx="wp-toggle" aria-label="${wp.playing ? 'Pause' : 'Lecture'}">${wp.playing ? WP_ICO.pause : WP_ICO.play}</button><button type="button" class="wp-skip" data-fx="wp-fwd" aria-label="Avancer 10 secondes"><span>10</span>${WP_ICO.fwd}</button></div><span class="wp-st${wp.playing ? ' is-playing' : ''}" id="wp-status">${esc(wp.uploading || (wp.playing ? 'En lecture' : 'En pause'))}</span><div class="wp-tools"><button type="button" class="wp-ibtn" id="wp-mutebtn" data-fx="wp-mute" aria-label="Son">${(wp.muted || wp.volume === 0) ? WP_ICO.mute : WP_ICO.vol}</button><button type="button" class="wp-ibtn${wp.settingsOpen ? ' is-on' : ''}" data-fx="wp-settings" title="Paramètres" aria-label="Paramètres">${WP_ICO.gear}</button><button type="button" class="wp-ibtn" id="wp-rot-btn" data-fx="wp-land" title="Plein écran" aria-label="Plein écran">${wp.landscape ? WP_ICO.unrotate : WP_ICO.full}</button></div></div><div class="wp-reacts">${['❤️', '🔥', '😂', '👏', '😮'].map((em) => `<button type="button" data-fx="wp-react:${em}" aria-label="Envoyer ${em}">${em}</button>`).join('')}<button type="button" class="wp-react-extra-btn" data-fx="wp-react:🥰" aria-label="Envoyer 🥰">🥰</button><span class="wp-react-sep" aria-hidden="true"></span><button type="button" class="wp-react-plus" data-fx="wp-hall-more-reacts" aria-label="Plus de réactions">${WP_ICO.plus}</button></div>${extraReactsHtml}${settingsPopHtml}</div>`
+      ? `<div class="wp-deck">${seekHtml}<div class="wp-ctrls"><div class="wp-transport"><button type="button" class="wp-skip" data-fx="wp-back" aria-label="Reculer 10 secondes">${WP_ICO.rew}<span>10</span></button><button type="button" class="wp-play-fab" id="wp-playbtn" data-fx="wp-toggle" aria-label="${wp.playing ? 'Pause' : 'Lecture'}">${wp.playing ? WP_ICO.pause : WP_ICO.play}</button><button type="button" class="wp-skip" data-fx="wp-fwd" aria-label="Avancer 10 secondes"><span>10</span>${WP_ICO.fwd}</button></div><span class="wp-st${wp.playing ? ' is-playing' : ''}" id="wp-status">${esc(wp.uploading || (wp.playing ? 'En lecture' : 'En pause'))}</span><div class="wp-tools"><button type="button" class="wp-ibtn" id="wp-mutebtn" data-fx="wp-mute" aria-label="Son">${(wp.muted || wp.volume === 0) ? WP_ICO.mute : WP_ICO.vol}</button><button type="button" class="wp-ibtn" id="wp-rot-btn" data-fx="wp-land" title="Plein écran" aria-label="Plein écran">${wp.landscape ? WP_ICO.unrotate : WP_ICO.full}</button></div></div><div class="wp-reacts">${['❤️', '🔥', '😂', '👏', '😮'].map((em) => `<button type="button" data-fx="wp-react:${em}" aria-label="Envoyer ${em}">${em}</button>`).join('')}<button type="button" class="wp-react-extra-btn" data-fx="wp-react:🥰" aria-label="Envoyer 🥰">🥰</button><span class="wp-react-sep" aria-hidden="true"></span><button type="button" class="wp-react-plus" data-fx="wp-hall-more-reacts" aria-label="Plus de réactions">${WP_ICO.plus}</button></div>${extraReactsHtml}</div>`
       : '';
 
     const hallChatHtml = `<div class="wp-hall-body"><div class="wp-hall-chat"><button type="button" class="wp-hall-chat-hd" data-fx="wp-hall-chat-toggle" aria-expanded="${wp.hallChatOpen ? 'true' : 'false'}"><span class="wp-hall-chat-ico">${WP_ICO.chat}</span><b>Chat du salon</b><span class="wp-hall-msgcount" id="wp-hall-msgcount"></span><span class="wp-hall-chev">${WP_ICO.chevDown}</span></button><div class="wp-hall-msgs" id="wp-hall-msgs"></div></div><div class="wp-hall-compose"><button type="button" class="wp-hall-cbtn" data-fx="wp-hall-stickers" aria-label="Stickers">${WP_ICO.smile}</button><input id="wp-hall-inp" type="text" placeholder="Écrire un message…" maxlength="500" autocomplete="off"><button type="button" class="wp-hall-send" data-fx="wp-hall-send" aria-label="Envoyer">${WP_ICO.send}</button></div></div>`;
 
     box.innerHTML = `${hallHeaderHtml}${headerHtml}${uploadBarHtml}${hallMetaHtml}${subInpHtml}${stageHtml}${controlsHtml}${hallChatHtml}`;
+    syncWpSettingsPop();
     applyMinPos(box);
     bindWpQueueDrag();
     bindWpMediaSessionHandlers();
@@ -3070,8 +3320,7 @@
         }
         if (wp.settingsOpen) {
           wp.settingsOpen = false;
-          document.getElementById('wp-pop')?.remove();
-          document.querySelectorAll('#duova-wp-box [data-fx="wp-settings"]').forEach((el) => el.classList.remove('is-on'));
+          syncWpSettingsPop();
           kickWpHud(wp.playing);
           return;
         }
@@ -3258,6 +3507,14 @@
       wp.settingsOpen = !wp.settingsOpen;
       syncWpSettingsPop();
       if (wp.settingsOpen) kickWpHud(false);
+    } else if (act === 'wp-settings-close') {
+      wp.settingsOpen = false;
+      syncWpSettingsPop();
+    } else if (act === 'wp-menu-tab') {
+      wp.menuTab = arg === 'queue' || arg === 'hist' ? arg : 'settings';
+      wp.queueOpen = wp.menuTab === 'queue';
+      wp.histOpen = wp.menuTab === 'hist';
+      syncWpSettingsPop();
     } else if (act === 'wp-mute') {
       wp.muted = !wp.muted;
       if (!wp.muted && wp.volume === 0) wp.volume = 80;
@@ -3363,12 +3620,14 @@
     } else if (act === 'wp-pip') {
       toggleWpPip();
     } else if (act === 'wp-queue-toggle') {
-      wp.queueOpen = !wp.queueOpen;
-      if (wp.queueOpen) wp.histOpen = false;
+      wp.menuTab = 'queue';
+      wp.queueOpen = true;
+      wp.histOpen = false;
       syncWpSettingsPop();
     } else if (act === 'wp-hist-toggle') {
-      wp.histOpen = !wp.histOpen;
-      if (wp.histOpen) wp.queueOpen = false;
+      wp.menuTab = 'hist';
+      wp.histOpen = true;
+      wp.queueOpen = false;
       syncWpSettingsPop();
     } else if (act === 'wp-hist-play') {
       const it = loadWpHistory()[Number(arg)];
@@ -3457,7 +3716,7 @@
     const target = ev.target;
     const box = document.getElementById('duova-wp-box');
     if (!box || !box.contains(target)) return;
-    if (target.closest('input, textarea, select, button, a, .wp-pop, .wp-hall-msgs, .wp-hall-compose')) return;
+    if (target.closest('input, textarea, select, button, a, .wp-pop, .wp-menu-drawer, .wp-hall-msgs, .wp-hall-compose')) return;
     const inHeader = Boolean(target.closest('.wp-hd, .wp-hall-hd'));
     const inStage = Boolean(wp.url && wp.kind !== 'audio' && !wp.ytNeedTap && target.closest('.wp-stage'));
     if (!inHeader && !inStage) return;
@@ -3599,6 +3858,25 @@
   };
   document.addEventListener('pause', stopMediaDuck, true);
   document.addEventListener('ended', stopMediaDuck, true);
+  document.addEventListener('keydown', (ev) => {
+    if (!wp.open || !wp.settingsOpen) return;
+    if (ev.key === 'Escape') {
+      wp.settingsOpen = false;
+      syncWpSettingsPop();
+      document.querySelector('#duova-wp-box [data-fx="wp-settings"]')?.focus?.();
+      return;
+    }
+    if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && ev.target?.closest?.('#duova-wp-menu [role="tab"]')) {
+      const order = ['settings', 'queue', 'hist'];
+      const cur = order.indexOf(wp.menuTab);
+      const nextIdx = (cur + (ev.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length;
+      wp.menuTab = order[nextIdx];
+      wp.queueOpen = wp.menuTab === 'queue';
+      wp.histOpen = wp.menuTab === 'hist';
+      syncWpSettingsPop();
+      document.querySelectorAll('#duova-wp-menu [role="tab"]')[nextIdx]?.focus?.();
+    }
+  });
 
   window.__DUOVA_FX_MODS__ = window.__DUOVA_FX_MODS__ || {};
   window.__DUOVA_FX_MODS__.watch = {
