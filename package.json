@@ -13,6 +13,7 @@
     "test:e2e": "node test/e2e/mobile.e2e.mjs"
   },
   "dependencies": {
+    "@vercel/speed-insights": "^2.1.1",
     "express": "^4.21.2",
     "hls.js": "^1.7.5",
     "web-push": "^4.0.0",
