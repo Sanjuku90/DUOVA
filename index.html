@@ -119,7 +119,7 @@ const authHeaders=(joinTok='')=>({'X-Duova-Pid':me,'X-Duova-Secret':PSEC,...(IS_
 const MAX_GROUP_PLAYERS=10;
 let room=null,G=null,stop=()=>{},ready=false,name=LS.getItem('aov_name')||'',ACCESS_DENIED='';
 let ACCT=false,VIEW='chat',CTAB='action',MENU=false,SEL_MSG=null;
-let SETUP=false,SETUP_GAME='',SETUP_STEP=0,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2,gagesMode:false};
+let SETUP=false,SETUP_GAME='',SETUP_STEP=0,SETUP_OPTS_OPEN=false,SETUP_TAB='aov',SETUP_CFG={ambiance:'leger',timer:60,rounds:0,jokers:2,gagesMode:false},DRAW_BUSY='';
 let VEL_CFG={theme:'mix',count:8,mode:'guess',playMode:'room'};
 let SPACE_TAB='wishlist',ROOM_SET_OPEN=false,DATE_FORM=false,MEMBERS_OPEN=false,POOL_OPP_ID='';
 let CREATE_OPEN=false,CREATE_OPTS_OPEN=false,CREATE_STEP=1,HOME_JOIN_OPEN=false,CREATE_CFG={kind:'duo',maxPlayers:10,duoName:'',relation:'couple',entity:'flamme',ambiance:'leger'};
@@ -1232,6 +1232,9 @@ function ensureShape(g){
  g.wishlist=Array.isArray(g.wishlist)?g.wishlist:[];
  g.dates=Array.isArray(g.dates)?g.dates:[];
  g.goals=Array.isArray(g.goals)?g.goals:[];
+ if(g.game&&typeof g.game==='object'){
+  if(!Number.isInteger(g.game.cur)||g.game.cur<0||g.game.cur>=Math.max(1,g.players.length))g.game.cur=0;
+ }
  if(g.ludo&&typeof g.ludo!=='object')g.ludo=null;
  if(g.pool&&typeof g.pool!=='object')g.pool=null;
  if(g.appearance&&typeof g.appearance==='object'){
@@ -2239,6 +2242,9 @@ function mut(fn,c=room,joinTok='',keyOverride='',silent=false){
    if(!silent)toast('Réseau chargé, réessaie.');
   }catch(e){
    if(e?.deleted){gone(c,Boolean(e.expired));return null}
+   if(!e?.status&&typeof window!=='undefined'){
+    window.DUOVA_TELEMETRY?.captureError?.(e,{crashKind:'runtime',severity:'error',source:'mut',meta:{roomCode:c}});
+   }
    if(!silent)toast(e.message||'Synchronisation impossible')
   }
   return null;
@@ -2327,7 +2333,7 @@ function detach(fromPop=false){
  cancelRec();cancelVid();stopAudio();resetRelAccent();
  window.DUOVA_CLOUD?.detachRoom?.();
  window.DUOVA_FEATS?.onRoomLeave?.();
- room=null;G=null;VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;VEL_SUBMITTING=false;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
+ room=null;G=null;VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;DRAW_BUSY='';LOOK_OPEN=false;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;VEL_SUBMITTING=false;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
   UNREAD_BELOW=0;LAST_MSG_COUNT=0;PULSE_UNTIL=0;REPLY=null;PENDING_MEDIA=null;VID_ONCE=false;PLUS_MENU=false;PICK_REACT=null;SEL_MSG=null;LIGHTBOX=null;EPHEMERAL=null;PRESENCE={};LAST_TYPING_AT=0;TYPING_LIVE=false;renderMediaPreview();
   if(!fromPop&&history.state?.duovaRoom){try{history.replaceState(null,'','/')}catch{}}
   if(PENDING_UPDATE_BUILD&&canSafelyReload()){
@@ -2351,7 +2357,7 @@ function enter(c,g){
  HOME[c]=G;
  ACCT=false;PROF_INFO_OPEN=false;SHOW_SYNC=false;MENU=false;ROOM_SET_OPEN=false;
  if(window.DuovaNative?.setActiveRoom)try{window.DuovaNative.setActiveRoom(c)}catch{}
- VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2,gagesMode:false};
+ VIEW='chat';SETUP=false;SETUP_GAME='';SETUP_STEP=0;DRAW_BUSY='';SETUP_CFG={ambiance:G.defaultAmbiance||'leger',timer:60,rounds:0,jokers:2,gagesMode:false};
  LOOK_OPEN=false;PROF_OPEN=false;PROF_DRAFT=null;PROF_RAW=null;EXP_OPEN=false;LIMITS_OPEN=false;RITUAL_OPEN=false;MEMBERS_OPEN=false;HOME_JOIN_OPEN=false;INV_OPEN=false;DEL_ASK=null;DEL_SIDE='';DEL_CONFIRM=null;POOL_OPP_ID='';KNOWME_ID=null;VEL_ID=null;VEL_DRAFT=null;VEL_REVEAL=null;VEL_SUBMITTING=false;clearTimeout(VEL_ADV_TIMER);MIRROR_ID=null;QUEST_ID=null;FILM_OPEN=false;BET_FORM=false;CAP_FORM=false;
  const incomingShared=SHARED_MEDIA;SHARED_MEDIA=null;
  const incomingText=PENDING_QUICK_REPLY||SHARED_TEXT||'';PENDING_QUICK_REPLY='';SHARED_TEXT='';
@@ -5412,14 +5418,42 @@ const ACT={
    post(g,{k:'sys',t:`${name} ${verb} · ${thLbl}${tm?` · ${tm}s`:''}${maxRounds?` · ${maxRounds} manches`:''}${gagesMode?' · Mode gages':''}`})
   })
  },
- draw(type){return mut(g=>{
-  const m=g.game;if(!m||m.turn||g.players.length<2||g.players[m.cur].id!==me)return false;
-  const dealt=deal(g,type,m.theme||'leger');
-  const dur=dealt.duel?(m.timerSec||45):(m.timerSec||0);
-  const cm=post(g,{k:'card',cardId:dealt.cardId,type,theme:dealt.ambKey,duel:dealt.duel,by:me,t:dealt.text,a:dealt.a,b:dealt.b});
-  m.turn={pid:me,type,ambiance:dealt.ambKey,duel:dealt.duel,duelDone:{},duelProofs:{},text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:dur};
-  window.DUOVA_TELEMETRY?.track('card_draw',{type,ambiance:dealt.ambKey,duel:Boolean(dealt.duel)},'game','info');
- })},
+ async draw(type){
+  const kind=['action','verite','prefer'].includes(type)?type:'';
+  if(!kind)return false;
+  if(DRAW_BUSY)return false;
+  if(!G?.game)return toast('Aucune partie en cours.');
+  if(G.game.turn)return toast('Une carte est déjà en cours.');
+  if((G.players?.length||0)<2)return toast('Attends que l’autre joueur rejoigne le salon.');
+  const curIdx0=Number.isInteger(G.game.cur)&&G.game.cur>=0&&G.game.cur<G.players.length?G.game.cur:0;
+  if(G.players[curIdx0]?.id!==me)return toast('C’est au tour de l’autre joueur de choisir.');
+  DRAW_BUSY=kind;
+  render();
+  try{
+   return await mut(g=>{
+    const m=g.game;
+    if(!m)return 'Aucune partie en cours.';
+    if(m.turn)return 'Une carte est déjà en cours.';
+    if(g.players.length<2)return 'Attends que l’autre joueur rejoigne le salon.';
+    const curIdx=Number.isInteger(m.cur)&&m.cur>=0&&m.cur<g.players.length?m.cur:0;
+    m.cur=curIdx;
+    if(g.players[curIdx]?.id!==me)return 'C’est au tour de l’autre joueur de choisir.';
+    const dealt=deal(g,kind,m.theme||'leger');
+    if(!dealt||!dealt.text)return 'Impossible de tirer une carte pour le moment.';
+    const dur=dealt.duel?(m.timerSec||45):(m.timerSec||0);
+    const cm=post(g,{k:'card',cardId:dealt.cardId,type:kind,theme:dealt.ambKey,duel:Boolean(dealt.duel),by:me,t:dealt.text,a:dealt.a,b:dealt.b});
+    m.turn={pid:me,type:kind,ambiance:dealt.ambKey,duel:Boolean(dealt.duel),duelDone:{},duelProofs:{},text:dealt.text,a:dealt.a,b:dealt.b,cardId:cm.id,state:'wait',startedAt:Date.now(),duration:dur};
+    window.DUOVA_TELEMETRY?.track('card_draw',{type:kind,ambiance:dealt.ambKey,duel:Boolean(dealt.duel)},'game','info');
+   });
+  }catch(err){
+   window.DUOVA_TELEMETRY?.captureError?.(err,{crashKind:'game',severity:'error',source:'ACT.draw',meta:{roomCode:room,type:kind}});
+   toast('Impossible de tirer la carte, réessaie.');
+   return null;
+  }finally{
+   DRAW_BUSY='';
+   if(room)render();
+  }
+ },
  dueldone(){return mut(g=>{
   const t=g.game?.turn;if(!t||!t.duel||t.state!=='wait')return false;
   const proof=t.duelProofs?.[me];
@@ -10128,7 +10162,7 @@ function chat(){
  }
  updateScrollBtn();try{notify(g)}catch{}
 
- const m=g.game,t=m?.turn,cur=m&&g.players[m.cur],oth=g.players.find(p=>p.id!==cur?.id);let p='';
+ const m=g.game,t=m?.turn,curIdx=m&&Number.isInteger(m.cur)&&m.cur>=0&&m.cur<g.players.length?m.cur:0,cur=m&&(g.players[curIdx]||g.players[0]),oth=g.players.find(p=>p.id!==cur?.id);let p='';
  if(s.urgent&&!s.ok&&o){
   p+=`<div class="urg-bar">${s.canFreeze?`${ICO.shield} Bouclier prêt · Envoie un message aujourd’hui pour sauver ${s.n} j`:`${ICO.clock} Plus que ${s.timeLeft} pour sauver votre flamme de ${s.n} j`}</div>`;
  }
@@ -10142,7 +10176,13 @@ function chat(){
    p=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div><p class="mut ctr">Partie prête · En attente de ${esc(otherName(g))}</p>`;
   }else if(!t){
    p=`<div class="tmeta"><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div>`;
-   p+=cur.id===me?`<div class="grid2"><button class="choice-btn" data-a="draw:action">Action</button><button class="choice-btn" data-a="draw:verite">Vérité</button><button class="choice-btn" style="grid-column:1/-1" data-a="draw:prefer">Tu préfères</button></div>`:`<p class="mut ctr">${esc(cur.name)} choisit…</p>`;
+   if(cur?.id===me){
+    const dDis=DRAW_BUSY?' disabled':'';
+    const dLbl=(k,lbl)=>DRAW_BUSY===k?'Tirage…':lbl;
+    p+=`<div class="grid2"><button type="button" class="choice-btn"${dDis} data-a="draw:action">${dLbl('action','Action')}</button><button type="button" class="choice-btn"${dDis} data-a="draw:verite">${dLbl('verite','Vérité')}</button><button type="button" class="choice-btn" style="grid-column:1/-1"${dDis} data-a="draw:prefer">${dLbl('prefer','Tu préfères')}</button></div>`;
+   }else{
+    p+=`<p class="mut ctr">${esc(cur?.name||otherName(g))} choisit…</p>`;
+   }
   }else if(t.state==='wait'){
    const canOfferGage=Boolean(m.gagesMode&&(t.ambiance||m.theme||'leger')!=='piquant');
    if(t.duration){p+=`<div class="tmeta"><span id="timer-val">${ICO.clock} ${t.duration}s</span><span>${esc(thLabel)}${roundInfo}</span><span>${ICO.joker} ${myJokers} · ${stopLink}</span></div><div class="tbar"><div id="timer-bar" class="tfill" style="width:100%"></div></div>`}

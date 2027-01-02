@@ -1310,7 +1310,7 @@ export function sanitizeRoomState(raw) {
     };
   }
 
-  if (!Array.isArray(raw.msgs) || raw.msgs.length > 130) return null;
+  if (!Array.isArray(raw.msgs) || raw.msgs.length > 400) return null;
   for (const m of raw.msgs) {
     if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
     if (m.img !== undefined && !isSafeDataUrl(m.img, 'img')) return null;

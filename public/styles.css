@@ -2964,6 +2964,8 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
 
 /* Floating Glass Game Control Panel */
 .panel{
+  position:relative;
+  z-index:15;
   flex:none;
   width:100%;
   min-width:0;
@@ -2996,6 +2998,8 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
   color:var(--text);
   font:600 13.5px -apple-system,"SF Pro Text","Plus Jakarta Sans",sans-serif;
   cursor:pointer;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
   padding:12px 10px 9px;
   white-space:nowrap;
   overflow:hidden;
@@ -3017,6 +3021,7 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
   width:18px;
   height:2px;
   border-radius:99px;
+  pointer-events:none;
   background:color-mix(in srgb,var(--gold) 68%,transparent);
 }
 
@@ -3037,7 +3042,8 @@ main.chat>.top .nav-back{font-size:15px;min-height:38px}
   }
   .choice-btn:hover::after{animation:cardSheenOnce .65s var(--ease-out) both}
 }
-.choice-btn:active{transform:scale(.97);border-color:var(--gold)}
+.choice-btn:active:not(:disabled){transform:scale(.97);border-color:var(--gold)}
+.choice-btn:disabled{opacity:.62;cursor:wait}
 
 /* Sheets & Modals with Apple Drawer & Interruptible Motion */
 .sheet-bg{
