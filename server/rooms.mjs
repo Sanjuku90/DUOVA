@@ -3008,20 +3008,34 @@ export function registerRoomRoutes(app) {
   });
 }
 
+function normalizeWsHost(rawHost, proto) {
+  let h = String(rawHost || '').trim().toLowerCase();
+  if (!h) return '';
+  if (h.startsWith('"') && h.endsWith('"')) h = h.slice(1, -1).trim();
+  const p = String(proto || '').split(',')[0].trim().toLowerCase();
+  if ((p === 'https' || p === 'wss') && h.endsWith(':443')) h = h.slice(0, -4);
+  else if ((p === 'http' || p === 'ws') && h.endsWith(':80')) h = h.slice(0, -3);
+  return h;
+}
+
 function isWsSameOrigin(req) {
   const origin = req.headers?.origin;
   if (!origin) return true;
   try {
     const originUrl = new URL(String(origin));
-    const originHost = originUrl.host.toLowerCase();
-    const originHostname = originUrl.hostname.toLowerCase();
-    const fwdHost = /host="?([^";,\s]+)/i.exec(String(req.headers?.forwarded || ''))?.[1] || '';
-    const xFwdHost = String(req.headers?.['x-forwarded-host'] || '').split(',')[0].trim().toLowerCase();
-    const rawHost = (xFwdHost || fwdHost || String(req.headers?.host || '')).split(',')[0].trim().toLowerCase();
-    if (rawHost && originHost === rawHost) return true;
-    const reqProto = String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
     const originProto = originUrl.protocol.replace(/:$/, '').toLowerCase();
-    if (xFwdHost && !xFwdHost.includes(':') && originHostname === xFwdHost && (!reqProto || originProto === reqProto)) {
+    const originHost = normalizeWsHost(originUrl.host, originProto);
+    const reqProto = String(req.headers?.['x-forwarded-proto'] || originProto).split(',')[0].trim().toLowerCase();
+    const fwdHost = /host="?([^";,\s]+)/i.exec(String(req.headers?.forwarded || ''))?.[1] || '';
+    const xFwdHost = String(req.headers?.['x-forwarded-host'] || '').split(',')[0].trim();
+    const directHost = String(req.headers?.host || '').split(',')[0].trim();
+    const candidates = [xFwdHost, fwdHost, directHost]
+      .map((h) => normalizeWsHost(h, reqProto))
+      .filter(Boolean);
+    if (candidates.includes(originHost)) return true;
+    const originHostname = originUrl.hostname.toLowerCase();
+    const normXFwd = normalizeWsHost(xFwdHost, reqProto);
+    if (normXFwd && !normXFwd.includes(':') && originHostname === normXFwd && (!reqProto || originProto === reqProto)) {
       return true;
     }
   } catch {

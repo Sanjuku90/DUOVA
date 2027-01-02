@@ -72,7 +72,16 @@ try {
         securityState.bannedUsers = saved.bannedUsers;
       }
       if (saved.manualIpBans && typeof saved.manualIpBans === 'object' && !Array.isArray(saved.manualIpBans)) {
-        securityState.manualIpBans = saved.manualIpBans;
+        const cleanedBans = {};
+        for (const [k, rule] of Object.entries(saved.manualIpBans)) {
+          const reason = String(rule?.reason || '');
+          const isLegacyXffFalsePositive =
+            rule?.kind === 'vpn' &&
+            /Chaîne proxy multi-sauts|En-tête X-Forwarded-For falsifié/i.test(reason) &&
+            !/Tor|NordVPN|ExpressVPN|Surfshark|Proton|Mullvad|Proxy anonyme|Proxy Via|Header Tor|Header VPN|Header Proxy/i.test(reason);
+          if (!isLegacyXffFalsePositive) cleanedBans[k] = rule;
+        }
+        securityState.manualIpBans = cleanedBans;
       }
       if (Array.isArray(saved.whitelistedIps)) {
         securityState.whitelistedIps = saved.whitelistedIps.filter((w) => w && isValidIpOrCidr(w.target));
@@ -382,21 +391,35 @@ export function rateLimit(name, max, windowMs) {
   };
 }
 
+function normalizeOriginHost(rawHost, proto) {
+  let h = String(rawHost || '').trim().toLowerCase();
+  if (!h) return '';
+  if (h.startsWith('"') && h.endsWith('"')) h = h.slice(1, -1).trim();
+  const p = String(proto || '').split(',')[0].trim().toLowerCase();
+  if ((p === 'https' || p === 'wss') && h.endsWith(':443')) h = h.slice(0, -4);
+  else if ((p === 'http' || p === 'ws') && h.endsWith(':80')) h = h.slice(0, -3);
+  return h;
+}
+
 export function verifySameOrigin(req, res, next) {
   if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
   const origin = req.get('origin');
   if (!origin) return next();
   try {
     const originUrl = new URL(origin);
-    const originHost = originUrl.host.toLowerCase();
-    const originHostname = originUrl.hostname.toLowerCase();
-    const fwdHost = /host="?([^";,\s]+)/i.exec(String(req.get('forwarded') || ''))?.[1] || '';
-    const xFwdHost = String(req.get('x-forwarded-host') || '').split(',')[0].trim().toLowerCase();
-    const rawHost = (xFwdHost || fwdHost || String(req.get('host') || '')).split(',')[0].trim().toLowerCase();
-    if (rawHost && originHost === rawHost) return next();
-    const reqProto = String(req.get('x-forwarded-proto') || req.protocol || '').split(',')[0].trim().toLowerCase();
     const originProto = originUrl.protocol.replace(/:$/, '').toLowerCase();
-    if (xFwdHost && !xFwdHost.includes(':') && originHostname === xFwdHost && (!reqProto || originProto === reqProto)) {
+    const originHost = normalizeOriginHost(originUrl.host, originProto);
+    const reqProto = String(req.get('x-forwarded-proto') || req.protocol || originProto).split(',')[0].trim().toLowerCase();
+    const fwdHost = /host="?([^";,\s]+)/i.exec(String(req.get('forwarded') || ''))?.[1] || '';
+    const xFwdHost = String(req.get('x-forwarded-host') || '').split(',')[0].trim();
+    const directHost = String(req.get('host') || '').split(',')[0].trim();
+    const candidates = [xFwdHost, fwdHost, directHost]
+      .map((h) => normalizeOriginHost(h, reqProto))
+      .filter(Boolean);
+    if (candidates.includes(originHost)) return next();
+    const originHostname = originUrl.hostname.toLowerCase();
+    const normXFwd = normalizeOriginHost(xFwdHost, reqProto);
+    if (normXFwd && !normXFwd.includes(':') && originHostname === normXFwd && (!reqProto || originProto === reqProto)) {
       return next();
     }
   } catch {
@@ -994,9 +1017,8 @@ export function enforceAccessControl(getRoomsStore) {
     const reqPath = req.path || req.originalUrl || '/';
     if (!isProtectedPath(reqPath)) return next();
 
-    const isHotRoomApi = /^\/api\/rooms\/[A-Z0-9]{5}(?:\/(?:presence|sse-token|events|signal|messages|media)(?:\/[A-Za-z0-9_-]{1,64})?)?$/i.test(reqPath);
     const ip = getClientIp(req);
-    const geo = await resolveGeoContext(req, ip, { skipNetwork: isHotRoomApi });
+    const geo = await resolveGeoContext(req, ip, { skipNetwork: true });
     req.duovaGeo = geo;
 
     const pid = clipText(req.get('x-duova-pid') || req.body?.pid || '', 64).trim();

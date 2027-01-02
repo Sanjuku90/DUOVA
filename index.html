@@ -1414,7 +1414,8 @@ async function api(url,opts){
    }else if(res.status>=500&&!cleanUrl.includes('/api/telemetry')){
     window.DUOVA_TELEMETRY?.captureError(new Error(data.error||`HTTP ${res.status}`),{crashKind:'api',severity:'error',source:`${method} ${cleanUrl}`,meta:{status:res.status,dur}});
    }
-   throw Object.assign(new Error(data.error||'Erreur serveur'),{status:res.status,data});
+   const fallbackMsg=res.status===403?'Action refusée par le serveur (403).':res.status===413?'Contenu trop volumineux.':(res.status===502||res.status===503||res.status===504)?'Serveur temporairement indisponible, réessaie.':`Erreur serveur (${res.status})`;
+   throw Object.assign(new Error(data.error||fallbackMsg),{status:res.status,data});
   }
   return data;
  }catch(e){
@@ -2223,6 +2224,11 @@ function mut(fn,c=room,joinTok='',keyOverride='',silent=false){
      }
     }catch(putErr){
      if(putErr?.deleted)throw putErr;
+     const st=Number(putErr?.status)||0;
+     if(st===404&&i<2){
+      continue;
+     }
+     if(st>=400&&st<500)throw putErr;
      if(i<2&&!PAGE_UNLOADING&&navigator.onLine!==false){
       await new Promise(rs=>setTimeout(rs,450*(i+1)));
       continue;
@@ -3836,7 +3842,6 @@ const ACT={
    credit(g,me);
   });
   if(ok){LUDO_GAME_ID=ok.ludo?.id||'';LUDO_OPTIMISTIC_GAME=null;LUDO_LAST_SEQ=0;LUDO_LOCAL_SEQ=-1;window.DUOVA_TELEMETRY?.track('ludo_start',{mode:usedMode},'game','info');render()}
-  else{toast('Impossible de lancer le Ludo, réessaie.')}
  },
  async ludoroll(){
   const apiObj=await ensureLudoApi();
@@ -5387,7 +5392,10 @@ const ACT={
  setjokers(n){SETUP_CFG.jokers=Math.max(1,Math.min(3,Number(n)||2));render()},
  togglegages(){SETUP_CFG.gagesMode=!SETUP_CFG.gagesMode;render()},
  startgame(){
+  if(!G)return toast('Salon en cours de chargement…');
+  if(G.game)return toast('Une partie est déjà en cours.');
   SETUP=false;SETUP_GAME='';SETUP_STEP=0;
+  render();
   return mut(g=>{
    if(g.game)return 'Une partie est déjà en cours.';
    const jokers={},scores={},metrics={};
@@ -5647,6 +5655,7 @@ const ACT={
  },
  async startvelours(){
   PLUS_MENU=false;SETUP=false;SETUP_GAME='';SETUP_STEP=0;
+  render();
   const rel=G?.relation||'couple';
   const theme=VEL_CFG.theme||'mix';
   const mode=VEL_CFG.mode==='self'?'self':'guess';
@@ -5674,7 +5683,6 @@ const ACT={
    createdId=cm.id;
   });
   if(ok&&createdId)ACT.openvelours(createdId);
-  else if(!ok)toast('Impossible de lancer le quiz, réessaie.');
  },
  openvelours(msgId){
   const m=G?.msgs?.find(x=>x.id===msgId&&x.k==='velours');
@@ -5877,6 +5885,7 @@ const ACT={
  },
  startblackcard(){
   PLUS_MENU=false;SETUP=false;
+  render();
   return mut(g=>{
    const monthKey=dayKey(g.tz).slice(0,7);
    if(g.blackCard?.lastMonth===monthKey)return 'La Carte Noire a déjà été tirée ce mois-ci.';
@@ -8125,6 +8134,9 @@ function render(){
   if(VIEW==='gallery'){resetChatViewport();return galleryView()}
   if(['space','wishlist','dates','goals','bets','capsules'].includes(VIEW)){resetChatViewport();return spaceView()}
   chat()
+ }catch(err){
+  console.error('render error',err);
+  try{window.DUOVA_TELEMETRY?.captureError?.(err,{crashKind:'render',severity:'error',source:'render:'+VIEW})}catch{}
  }finally{
   syncDeskRail();
   syncGlobalSheets();

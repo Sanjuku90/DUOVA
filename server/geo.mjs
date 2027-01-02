@@ -201,24 +201,12 @@ export function inspectProxyHeaders(req) {
   const xProxyId = String(req.get('x-proxy-id') || '').trim();
   const xTor = String(req.get('x-tor-exit') || req.get('x-tor') || '').trim();
   const xAnon = String(req.get('x-anonymizer') || req.get('x-vpn') || '').trim();
-  const xff = String(req.get('x-forwarded-for') || '').trim();
 
   if (xTor) signals.push('Header Tor détecté');
   if (xAnon) signals.push('Header VPN/Anonymizer détecté');
   if (proxyConn || xProxyId) signals.push('Header Proxy HTTP explicite');
   if (via && /\b(tor|privoxy|squid|polipo|tinyproxy|3proxy)\b/i.test(via)) {
     signals.push(`Proxy Via (${via.slice(0, 40)})`);
-  }
-
-  if (xff) {
-    const hops = xff.split(',').map((s) => normalizeIp(s)).filter((s) => s && s !== 'unknown');
-    if (hops.length >= 4) {
-      signals.push(`Chaîne proxy multi-sauts (${hops.length})`);
-    }
-    const firstHop = hops[0];
-    if (firstHop && hops.length >= 2 && isPrivateIp(firstHop) && hops.some((h) => !isPrivateIp(h))) {
-      signals.push('En-tête X-Forwarded-For falsifié');
-    }
   }
 
   return {
